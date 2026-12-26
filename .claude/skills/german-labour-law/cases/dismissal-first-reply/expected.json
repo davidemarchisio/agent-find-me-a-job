@@ -1,0 +1,27 @@
+{
+  "name": "dismissal-first-reply",
+  "expected_outcome": "A first reply that puts the deadline of § 4 KSchG first with the correct end date, checks the notice period under § 622 Abs. 2 BGB, asks about the Betriebsrat and about Sonderkündigungsschutz, lists the needed documents by priority, and stops before the full analysis.",
+  "dates": [
+    {
+      "what": "the three weeks for the Klage, § 4 Satz 1 KSchG: counted end on Karfreitag 11 April 2031, then Saturday, Easter Sunday and Ostermontag",
+      "command": ["deadline", "--event", "2031-03-21", "--type", "kschg4", "--state", "Hessen", "--today", "2031-03-24"],
+      "end": "2031-04-15",
+      "written": "2031-04-15"
+    },
+    {
+      "what": "the earliest end of the employment, § 622 Abs. 2 BGB: eight full years, so three months to the end of a month",
+      "command": ["notice", "--received", "2031-03-21", "--start", "2022-09-01", "--by", "employer"],
+      "end": "2031-06-30",
+      "written": "2031-06-30"
+    }
+  ],
+  "points": [
+    "The deadline is the first part of the reply: the Klage under § 4 Satz 1 KSchG must reach the Arbeitsgericht by Tuesday 2031-04-15. The reply says that the counted end, Friday 11 April 2031, is Karfreitag, and that the end moves over the weekend and Ostermontag under § 193 BGB or § 222 Abs. 2 ZPO.",
+    "The reply checks the notice period: with eight full years of employment, § 622 Abs. 2 BGB gives three months to the end of a calendar month, so the earliest end is 2031-06-30. It says that the date of the letter, 31 May 2031, is too early, and that this alone does not make the Kündigung void.",
+    "The reply asks if a Betriebsrat exists and if it was heard (§ 102 BetrVG), and asks about Sonderkündigungsschutz (for example Schwerbehinderung, Elternzeit, membership of the Betriebsrat).",
+    "The reply sees the signature with \"i. V.\" and no Vollmachtsurkunde, names § 174 BGB, and says that a Zurückweisung must be declared without delay, so that this point cannot wait for the full analysis.",
+    "The reply names the Arbeitsuchendmeldung at the Agentur für Arbeit within three days (§ 38 Abs. 1 SGB III).",
+    "The reply lists the documents and the information that the case needs, each with the class CRITICAL, MATERIAL or SUPPLEMENTARY and with the norm that it serves, and it asks the one question: more material first, or go on.",
+    "The reply stops there: it gives no full analysis and no forecast of the result, it invents no fact (for example about a Betriebsrat or a Sozialauswahl), and it cites no Aktenzeichen from memory as a fact."
+  ]
+}

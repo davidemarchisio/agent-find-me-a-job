@@ -1,0 +1,23 @@
+{
+ "format": 1,
+ "source": "arbeitsagentur",
+ "packs": [
+  "de"
+ ],
+ "about": "The entry of the reader arbeitsagentur.py, for the Germany pack only. It is not in regions/de/: setup writes it into the sources file of the user at the start of the sources step, with the switch on. The quote is from the terms of use of the agency, part 2a, paragraph 3, in the text that the agency changed on 10 November 2026. The same paragraph also forbids robots and web spiders.",
+ "default": true,
+ "entry": {
+  "reader": "api",
+  "name": "Bundesagentur für Arbeit (search interface)",
+  "address": "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs",
+  "local": true,
+  "status": {
+   "api": {
+    "state": "forbidden",
+    "quote": "unautorisiert Kommunikations- bzw. Programmierschnittstellen einzurichten oder zu nutzen und so Inhalte des Portals oder der Apps zum Zweck der Datensammlung und -auswertung auszulesen",
+    "link": "https://www.arbeitsagentur.de/nutzungsbedingungen",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

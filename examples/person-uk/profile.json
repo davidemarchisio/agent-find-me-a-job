@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "person": {
+    "name": "Joe Bloggs",
+    "email": "joe.bloggs@bloggs.example",
+    "city": "Sampleford",
+    "country": "GB"
+  },
+  "targets": {
+    "titles": [
+      "Staff Nurse",
+      "Registered Nurse",
+      "Newly Qualified Nurse"
+    ],
+    "title_words": [
+      "Nurse"
+    ],
+    "skip_words": [
+      "Student",
+      "Apprentice",
+      "Volunteer"
+    ],
+    "pay_floor": {
+      "amount": 15,
+      "currency": "GBP",
+      "period": "hour"
+    }
+  },
+  "licences": [
+    "NMC"
+  ],
+  "languages": {
+    "English": "first language"
+  },
+  "regions": [
+    "uk"
+  ],
+  "limits": {
+    "daily_search_tokens": 4000000,
+    "agents_week_tokens": 15000000,
+    "week_tokens": 45000000,
+    "applications_week": 5
+  },
+  "form_answers": {
+    "work_permit": "no visa needed",
+    "earliest_start": "at once",
+    "driving_licence": "none"
+  },
+  "chat_language": "English",
+  "document_language": "English",
+  "document_script": "LATIN",
+  "alerts": {
+    "reader": "off"
+  },
+  "places": [
+    "Sampleford"
+  ]
+}

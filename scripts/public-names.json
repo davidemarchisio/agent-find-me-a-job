@@ -1,0 +1,756 @@
+{
+  "format": 1,
+  "about": "The public names that a shared file may hold: job sources, ATS hosts, tools, licence and upstream addresses. Each entry has the link that shows that the name is public. The agent proposes an entry; the owner approves the whole list in stage B6. Later tickets add entries.",
+  "names": [
+    {
+      "name": "Git",
+      "kind": "tool",
+      "values": ["git-scm.com"],
+      "link": "https://git-scm.com/"
+    },
+    {
+      "name": "GitHub",
+      "kind": "tool",
+      "values": ["github.com"],
+      "link": "https://github.com/about"
+    },
+    {
+      "name": "Python",
+      "kind": "tool",
+      "values": ["python.org", "python@3.13"],
+      "link": "https://www.python.org/"
+    },
+    {
+      "name": "Claude Code",
+      "kind": "tool",
+      "values": ["code.claude.com", "claude.com", "claude.ai"],
+      "link": "https://code.claude.com/docs"
+    },
+    {
+      "name": "Anthropic",
+      "kind": "tool",
+      "values": ["anthropic.com"],
+      "link": "https://www.anthropic.com/"
+    },
+    {
+      "name": "OpenCode",
+      "kind": "tool",
+      "values": ["opencode.ai"],
+      "link": "https://opencode.ai/"
+    },
+    {
+      "name": "jq",
+      "kind": "tool",
+      "values": ["jqlang.org"],
+      "link": "https://jqlang.org/"
+    },
+    {
+      "name": "Node.js",
+      "kind": "tool",
+      "values": ["nodejs.org"],
+      "link": "https://nodejs.org/"
+    },
+    {
+      "name": "TeX Live",
+      "kind": "tool",
+      "values": ["tug.org"],
+      "link": "https://tug.org/texlive/"
+    },
+    {
+      "name": "Windows Subsystem for Linux",
+      "kind": "tool",
+      "values": ["WSL", "Microsoft", "learn.microsoft.com"],
+      "link": "https://learn.microsoft.com/windows/wsl/"
+    },
+    {
+      "name": "Jina Reader",
+      "kind": "tool",
+      "values": ["r.jina.ai", "jina.ai"],
+      "link": "https://jina.ai/reader/"
+    },
+    {
+      "name": "Crawl4AI",
+      "kind": "tool",
+      "values": ["crawl4ai", "crwl", "docs.crawl4ai.com"],
+      "link": "https://docs.crawl4ai.com/"
+    },
+    {
+      "name": "agent-browser",
+      "kind": "tool",
+      "values": ["agent-browser@0.34.0"],
+      "link": "https://www.npmjs.com/package/agent-browser"
+    },
+    {
+      "name": "writing-process plugin",
+      "kind": "tool",
+      "values": ["natejungtechcomm/writing-process", "writing-process@writing-process"],
+      "link": "https://github.com/natejungtechcomm/writing-process"
+    },
+    {
+      "name": "CTAN",
+      "kind": "tool",
+      "values": ["mirror.ctan.org", "ctan.org"],
+      "link": "https://ctan.org/"
+    },
+    {
+      "name": "Teamtailor",
+      "kind": "ATS host",
+      "values": ["teamtailor.com", "support.teamtailor.com"],
+      "link": "https://www.teamtailor.com/"
+    },
+    {
+      "name": "SmartRecruiters",
+      "kind": "ATS host",
+      "values": ["jobs.smartrecruiters.com", "smartrecruiters.com"],
+      "link": "https://www.smartrecruiters.com/"
+    },
+    {
+      "name": "Adzuna",
+      "kind": "job source",
+      "values": ["Adzuna", "adzuna", "api.adzuna.com", "developer.adzuna.com"],
+      "link": "https://developer.adzuna.com/"
+    },
+    {
+      "name": "schema.org",
+      "kind": "reference",
+      "values": ["schema.org"],
+      "link": "https://schema.org/JobPosting"
+    },
+    {
+      "name": "Leuphana Universität Lüneburg, Career Service",
+      "kind": "reference",
+      "values": ["www.leuphana.de"],
+      "link": "https://www.leuphana.de/services/career-service.html"
+    },
+    {
+      "name": "Universität Kassel, Career Service",
+      "kind": "reference",
+      "values": ["www.uni-kassel.de"],
+      "link": "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service"
+    },
+    {
+      "name": "Universität des Saarlandes, Career Center",
+      "kind": "reference",
+      "values": ["www.uni-saarland.de"],
+      "link": "https://www.uni-saarland.de/einrichtung/career-center.html"
+    },
+    {
+      "name": "Technische Universität Chemnitz, Career Service",
+      "kind": "reference",
+      "values": ["www.tu-chemnitz.de"],
+      "link": "https://www.tu-chemnitz.de/career-service/"
+    },
+    {
+      "name": "Universität Münster, Career Service",
+      "kind": "reference",
+      "values": ["www.uni-muenster.de"],
+      "link": "https://www.uni-muenster.de/CareerService/"
+    },
+    {
+      "name": "Sitemaps protocol",
+      "kind": "reference",
+      "values": ["www.sitemaps.org", "sitemaps.org"],
+      "link": "https://www.sitemaps.org/protocol.html"
+    },
+    {
+      "name": "IANA reserved domains",
+      "kind": "reference",
+      "values": ["example.com", ".example.com", "example.org", "example.net", "iana.org"],
+      "link": "https://www.iana.org/domains/reserved"
+    },
+    {
+      "name": "RFC 2606",
+      "kind": "reference",
+      "values": [".example", ".invalid", ".test", "rfc-editor.org"],
+      "link": "https://www.rfc-editor.org/rfc/rfc2606"
+    },
+    {
+      "name": "Bundesnetzagentur",
+      "kind": "reference",
+      "values": ["bundesnetzagentur.de"],
+      "link": "https://www.bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Nummerierung/DramaNumbers/artikel.html"
+    },
+    {
+      "name": "LinkedIn",
+      "kind": "job source",
+      "values": ["linkedin.com", "www.linkedin.com", "de.linkedin.com"],
+      "link": "https://www.linkedin.com/legal/user-agreement"
+    },
+    {
+      "name": "Indeed",
+      "kind": "job source",
+      "values": ["indeed.com", "www.indeed.com", "de.indeed.com"],
+      "link": "https://www.indeed.com/legal"
+    },
+    {
+      "name": "Glassdoor",
+      "kind": "job source",
+      "values": ["glassdoor.com", "www.glassdoor.com", "glassdoor.de", "www.glassdoor.de"],
+      "link": "https://www.glassdoor.com/about/terms/"
+    },
+    {
+      "name": "XING",
+      "kind": "job source",
+      "values": ["xing.com", "www.xing.com", "login.xing.com"],
+      "link": "https://www.xing.com/terms/xing"
+    },
+    {
+      "name": "stellenanzeigen.de",
+      "kind": "job source",
+      "values": ["stellenanzeigen.de", "www.stellenanzeigen.de"],
+      "link": "https://www.stellenanzeigen.de/"
+    },
+    {
+      "name": "stellenmarkt.de",
+      "kind": "job source",
+      "values": ["stellenmarkt.de", "www.stellenmarkt.de"],
+      "link": "https://www.stellenmarkt.de/"
+    },
+    {
+      "name": "service.bund.de",
+      "kind": "job source",
+      "values": ["service.bund.de"],
+      "link": "https://service.bund.de/"
+    },
+    {
+      "name": "Interamt",
+      "kind": "job source",
+      "values": ["interamt.de"],
+      "link": "https://interamt.de/koop/app/"
+    },
+    {
+      "name": "arbeitnow",
+      "kind": "job source",
+      "values": ["arbeitnow.com", "www.arbeitnow.com"],
+      "link": "https://www.arbeitnow.com/"
+    },
+    {
+      "name": "StepStone",
+      "kind": "job source",
+      "values": ["www.stepstone.de"],
+      "link": "https://www.stepstone.de/"
+    },
+    {
+      "name": "Bundesagentur für Arbeit",
+      "kind": "job source",
+      "values": ["www.arbeitsagentur.de", "arbeitsagentur.de", "rest.arbeitsagentur.de"],
+      "link": "https://www.arbeitsagentur.de/"
+    },
+    {
+      "name": "Robots exclusion standard",
+      "kind": "reference",
+      "values": ["www.robotstxt.org"],
+      "link": "https://www.robotstxt.org/"
+    },
+    {
+      "name": "Personio",
+      "kind": "ATS host",
+      "values": ["developer.personio.de", "myaccount.jobs.personio.de", "personio.de", "personio.com"],
+      "link": "https://developer.personio.de/docs/retrieving-open-job-positions"
+    },
+    {
+      "name": "Workday",
+      "kind": "ATS host",
+      "values": ["myworkdayjobs.com", "myworkdaysite.com", "workday.com"],
+      "link": "https://www.workday.com/"
+    },
+    {
+      "name": "SAP SuccessFactors",
+      "kind": "ATS host",
+      "values": ["successfactors.com", "successfactors.eu", "sapsf.com", "sapsf.eu"],
+      "link": "https://www.sap.com/products/hcm.html"
+    },
+    {
+      "name": "Greenhouse",
+      "kind": "ATS host",
+      "values": ["greenhouse.io"],
+      "link": "https://www.greenhouse.com/"
+    },
+    {
+      "name": "Lever",
+      "kind": "ATS host",
+      "values": ["lever.co"],
+      "link": "https://www.lever.co/"
+    },
+    {
+      "name": "Ashby",
+      "kind": "ATS host",
+      "values": ["ashbyhq.com"],
+      "link": "https://www.ashbyhq.com/"
+    },
+    {
+      "name": "Recruitee",
+      "kind": "ATS host",
+      "values": ["recruitee.com"],
+      "link": "https://recruitee.com/"
+    },
+    {
+      "name": "Workable",
+      "kind": "ATS host",
+      "values": ["workable.com"],
+      "link": "https://www.workable.com/"
+    },
+    {
+      "name": "iCIMS",
+      "kind": "ATS host",
+      "values": ["icims.com"],
+      "link": "https://www.icims.com/"
+    },
+    {
+      "name": "Oracle Taleo",
+      "kind": "ATS host",
+      "values": ["taleo.net"],
+      "link": "https://www.oracle.com/human-capital-management/taleo/"
+    },
+    {
+      "name": "CareerBuilder",
+      "kind": "ATS host",
+      "values": ["jobs.net"],
+      "link": "https://www.careerbuilder.com/"
+    },
+    {
+      "name": "softgarden",
+      "kind": "ATS host",
+      "values": ["softgarden.io"],
+      "link": "https://softgarden.com/"
+    },
+    {
+      "name": "JOIN",
+      "kind": "ATS host",
+      "values": ["join.com"],
+      "link": "https://join.com/"
+    },
+    {
+      "name": "Hermann Müller Elektrogrosshandel",
+      "kind": "job source",
+      "values": ["eghm.jobs.personio.de"],
+      "link": "https://eghm.jobs.personio.de/"
+    },
+    {
+      "name": "Herweck",
+      "kind": "job source",
+      "values": ["herweckag.jobs.personio.de"],
+      "link": "https://herweckag.jobs.personio.de/"
+    },
+    {
+      "name": "Gustavo Gusto",
+      "kind": "job source",
+      "values": ["gustavogusto.jobs.personio.de"],
+      "link": "https://gustavogusto.jobs.personio.de/"
+    },
+    {
+      "name": "EurimPharm",
+      "kind": "job source",
+      "values": ["eurimgroup.jobs.personio.de"],
+      "link": "https://eurimgroup.jobs.personio.de/"
+    },
+    {
+      "name": "PlanET Biogastechnik",
+      "kind": "job source",
+      "values": ["planet-biogastechnik-gmbh.jobs.personio.de"],
+      "link": "https://planet-biogastechnik-gmbh.jobs.personio.de/"
+    },
+    {
+      "name": "AniCura Deutschland",
+      "kind": "job source",
+      "values": ["anicurade.teamtailor.com"],
+      "link": "https://anicurade.teamtailor.com/"
+    },
+    {
+      "name": "Tunstall Germany",
+      "kind": "job source",
+      "values": ["tunstallgermany.teamtailor.com"],
+      "link": "https://tunstallgermany.teamtailor.com/"
+    },
+    {
+      "name": "ai-job-search",
+      "kind": "upstream address",
+      "values": [
+        "ai-job-search-dev",
+        "43272975dd5a8907b893f31cf8e44d918fdce3548b753349a5cbe694d92f14e2",
+        "31a0dfdcf2d740b6ed9b465d96621978e7daaba116ad4992d7501dadb2fc5787"
+      ],
+      "link": "https://github.com/ai-job-search-dev/ai-job-search"
+    },
+    {
+      "name": "Debian",
+      "kind": "tool",
+      "values": [
+        "debian.org",
+        "deb.debian.org",
+        "snapshot.debian.org",
+        "faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
+      ],
+      "link": "https://www.debian.org/"
+    },
+    {
+      "name": "Creative Commons",
+      "kind": "reference",
+      "values": [
+        "creativecommons.org",
+        "wiki.creativecommons.org",
+        "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd"
+      ],
+      "link": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+    },
+    {
+      "name": "Gesetze im Internet",
+      "kind": "reference",
+      "values": ["gesetze-im-internet.de", "www.gesetze-im-internet.de"],
+      "link": "https://www.gesetze-im-internet.de/"
+    },
+    {
+      "name": "Rechtsprechung im Internet",
+      "kind": "reference",
+      "values": ["rechtsprechung-im-internet.de"],
+      "link": "https://www.rechtsprechung-im-internet.de/"
+    },
+    {
+      "name": "Bundesarbeitsgericht",
+      "kind": "reference",
+      "values": ["bundesarbeitsgericht.de"],
+      "link": "https://www.bundesarbeitsgericht.de/"
+    },
+    {
+      "name": "Bundesverfassungsgericht",
+      "kind": "reference",
+      "values": ["bundesverfassungsgericht.de"],
+      "link": "https://www.bundesverfassungsgericht.de/"
+    },
+    {
+      "name": "Court of Justice of the European Union",
+      "kind": "reference",
+      "values": ["curia.europa.eu"],
+      "link": "https://curia.europa.eu/"
+    },
+    {
+      "name": "Bundesgesetzblatt",
+      "kind": "reference",
+      "values": ["recht.bund.de"],
+      "link": "https://www.recht.bund.de/"
+    },
+    {
+      "name": "Gmail API",
+      "kind": "tool",
+      "values": [
+        "gmail.googleapis.com",
+        "oauth2.googleapis.com",
+        "www.googleapis.com",
+        "googleapis.com",
+        "accounts.google.com",
+        "developers.google.com"
+      ],
+      "link": "https://developers.google.com/workspace/gmail/api/guides"
+    },
+    {
+      "name": "Google Sheets API",
+      "kind": "tool",
+      "values": [
+        "sheets.googleapis.com",
+        "oauth2.googleapis.com",
+        "www.googleapis.com"
+      ],
+      "link": "https://developers.google.com/workspace/sheets/api/reference/rest"
+    },
+    {
+      "name": "Nav, arbeidsplassen (employment service of Norway)",
+      "kind": "reference",
+      "values": ["arbeidsplassen.nav.no"],
+      "link": "https://arbeidsplassen.nav.no/slik-skriver-du-en-god-cv"
+    },
+    {
+      "name": "Arbetsförmedlingen (employment service of Sweden)",
+      "kind": "reference",
+      "values": ["arbetsformedlingen.se"],
+      "link": "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/skriva-cv"
+    },
+    {
+      "name": "Automattic, hiring pages",
+      "kind": "reference",
+      "values": ["automattic.com"],
+      "link": "https://automattic.com/how-we-hire/"
+    },
+    {
+      "name": "University of Bradford, Career and Employability Services",
+      "kind": "reference",
+      "values": ["bradford.ac.uk"],
+      "link": "https://bradford.ac.uk/careers/applications/cv"
+    },
+    {
+      "name": "Canonical, hiring pages",
+      "kind": "reference",
+      "values": ["canonical.com"],
+      "link": "https://canonical.com/careers/hiring-process"
+    },
+    {
+      "name": "University of Illinois, The Career Center",
+      "kind": "reference",
+      "values": ["careercenter.illinois.edu"],
+      "link": "https://careercenter.illinois.edu/howtocoverletter"
+    },
+    {
+      "name": "University of California, Davis, Career Center",
+      "kind": "reference",
+      "values": ["careercenter.ucdavis.edu"],
+      "link": "https://careercenter.ucdavis.edu/node/126"
+    },
+    {
+      "name": "Europass (European Union)",
+      "kind": "reference",
+      "values": ["europass.europa.eu"],
+      "link": "https://europass.europa.eu/en/create-europass-cv"
+    },
+    {
+      "name": "GitLab Handbook, hiring pages",
+      "kind": "reference",
+      "values": ["handbook.gitlab.com"],
+      "link": "https://handbook.gitlab.com/handbook/hiring/interviewing/customer-support-interviewing/"
+    },
+    {
+      "name": "Ísland.is, Directorate of Labour of Iceland",
+      "kind": "reference",
+      "values": ["island.is"],
+      "link": "https://island.is/en/cv-and-letter-of-introduction"
+    },
+    {
+      "name": "National Careers Service (United Kingdom)",
+      "kind": "reference",
+      "values": ["nationalcareers.service.gov.uk"],
+      "link": "https://nationalcareers.service.gov.uk/careers-advice/cv-sections"
+    },
+    {
+      "name": "University of South Carolina, Career Center",
+      "kind": "reference",
+      "values": ["sc.edu"],
+      "link": "https://sc.edu/about/offices_and_divisions/career_center/student_career_hub/write_a_resume/cover_letters/"
+    },
+    {
+      "name": "University of Turku, career pages",
+      "kind": "reference",
+      "values": ["sites.utu.fi"],
+      "link": "https://sites.utu.fi/rekry/?p=7643"
+    },
+    {
+      "name": "Job Market Finland (Työmarkkinatori)",
+      "kind": "reference",
+      "values": ["tyomarkkinatori.fi"],
+      "link": "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job"
+    },
+    {
+      "name": "Workindenmark (official portal of Denmark)",
+      "kind": "reference",
+      "values": ["workindenmark.dk"],
+      "link": "https://workindenmark.dk/job-search-in-denmark/your-cover-letter"
+    },
+    {
+      "name": "Aalto University, career guidance",
+      "kind": "reference",
+      "values": ["www.aalto.fi"],
+      "link": "https://www.aalto.fi/en/student-guide/writing-a-cv"
+    },
+    {
+      "name": "Boise State University, Career Services",
+      "kind": "reference",
+      "values": ["www.boisestate.edu"],
+      "link": "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/"
+    },
+    {
+      "name": "CareerOneStop (U.S. Department of Labor)",
+      "kind": "reference",
+      "values": ["www.careeronestop.org"],
+      "link": "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/formatting.aspx"
+    },
+    {
+      "name": "Imperial College London, Careers Service",
+      "kind": "reference",
+      "values": ["www.imperial.ac.uk"],
+      "link": "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/"
+    },
+    {
+      "name": "James Madison University, University Career Center",
+      "kind": "reference",
+      "values": ["www.jmu.edu"],
+      "link": "https://www.jmu.edu/career/students/career-prep/cover-letters.shtml"
+    },
+    {
+      "name": "Kent State University, Career Exploration and Development",
+      "kind": "reference",
+      "values": ["www.kent.edu"],
+      "link": "https://www.kent.edu/career/cover-letters"
+    },
+    {
+      "name": "University of Nottingham, Careers and Employability Service",
+      "kind": "reference",
+      "values": ["www.nottingham.ac.uk"],
+      "link": "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx"
+    },
+    {
+      "name": "NTNU, career pages",
+      "kind": "reference",
+      "values": ["www.ntnu.edu"],
+      "link": "https://www.ntnu.edu/career/writing-your-cv"
+    },
+    {
+      "name": "Ohio University, career pages",
+      "kind": "reference",
+      "values": ["www.ohio.edu"],
+      "link": "https://www.ohio.edu/student-success/career/student-resources/resumes"
+    },
+    {
+      "name": "University of Reading, Careers",
+      "kind": "reference",
+      "values": ["www.reading.ac.uk"],
+      "link": "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters"
+    },
+    {
+      "name": "University of St Andrews, Careers Centre",
+      "kind": "reference",
+      "values": ["www.st-andrews.ac.uk"],
+      "link": "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/"
+    },
+    {
+      "name": "Aalborg University, AAU Career",
+      "kind": "reference",
+      "values": ["www.students.aau.dk"],
+      "link": "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cv"
+    },
+    {
+      "name": "Doist (Todoist), hiring pages",
+      "kind": "reference",
+      "values": ["www.todoist.com"],
+      "link": "https://www.todoist.com/inspiration/remote-job-application-advice"
+    },
+    {
+      "name": "University of Agder, job and career pages",
+      "kind": "reference",
+      "values": ["www.uia.no"],
+      "link": "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html"
+    },
+    {
+      "name": "Zapier, hiring pages",
+      "kind": "reference",
+      "values": ["zapier.com"],
+      "link": "https://zapier.com/jobs/our-commitment-to-applicants"
+    },
+    {
+      "name": "deutschland.de, the pages of the Federal Foreign Office about Germany",
+      "kind": "reference",
+      "values": ["www.deutschland.de"],
+      "link": "https://www.deutschland.de/de/topic/wirtschaft/tipps-fuer-die-bewerbung-um-einen-job-in-deutschland"
+    },
+    {
+      "name": "e-fellows.net, career advice",
+      "kind": "reference",
+      "values": ["www.e-fellows.net"],
+      "link": "https://www.e-fellows.net/bewerbung/bewerbungsschreiben/anrede-in-der-bewerbung"
+    },
+    {
+      "name": "Hays, career advice",
+      "kind": "reference",
+      "values": ["www.hays.de"],
+      "link": "https://www.hays.de/blog/karriere-und-entwicklung/anschreiben-fuer-bewerbung-leitfaden-beispiele-vorlagen"
+    },
+    {
+      "name": "IHK, the pages of the German chambers of commerce",
+      "kind": "reference",
+      "values": ["www.ihk.de"],
+      "link": "https://www.ihk.de/rheinhessen/aus-und-weiterbildung/berufsorientierungbo/jugendliche/infosbojugendliche/was-tun-wenn-keine-antwort-kommt-3823530"
+    },
+    {
+      "name": "ingenieur.de, career advice of the VDI Verlag",
+      "kind": "reference",
+      "values": ["www.ingenieur.de"],
+      "link": "https://www.ingenieur.de/karriere/bewerbung/din-5008-bewerbung-schreiben-muster-anleitung/"
+    },
+    {
+      "name": "Karrierebibel, career advice",
+      "kind": "reference",
+      "values": ["karrierebibel.de"],
+      "link": "https://karrierebibel.de/jobtitel/"
+    },
+    {
+      "name": "LMU, the career service of the university",
+      "kind": "reference",
+      "values": ["www.lmu.de"],
+      "link": "https://www.lmu.de/de/workspace-fuer-studierende/career-service/tipps-fuer-bewerbungen/"
+    },
+    {
+      "name": "Randstad Deutschland, career advice",
+      "kind": "reference",
+      "values": ["www.randstad.de"],
+      "link": "https://www.randstad.de/karriere/bewerbungsratgeber/anschreiben-bewerbung/"
+    },
+    {
+      "name": "Remotive",
+      "kind": "job source",
+      "values": ["remotive.com"],
+      "link": "https://remotive.com/"
+    },
+    {
+      "name": "Himalayas",
+      "kind": "job source",
+      "values": ["himalayas.app"],
+      "link": "https://himalayas.app/"
+    },
+    {
+      "name": "NHS Jobs",
+      "kind": "job source",
+      "values": ["www.jobs.nhs.uk", "beta.jobs.nhs.uk"],
+      "link": "https://www.jobs.nhs.uk/"
+    },
+    {
+      "name": "Find a job",
+      "kind": "job source",
+      "values": ["findajob.dwp.gov.uk"],
+      "link": "https://findajob.dwp.gov.uk/"
+    },
+    {
+      "name": "Nurses.co.uk",
+      "kind": "job source",
+      "values": ["nurses.co.uk", "www.nurses.co.uk"],
+      "link": "https://www.nurses.co.uk/"
+    },
+    {
+      "name": "HealthJobsUK",
+      "kind": "job source",
+      "values": ["www.healthjobsuk.com"],
+      "link": "https://www.healthjobsuk.com/"
+    },
+    {
+      "name": "Civil Service Jobs",
+      "kind": "job source",
+      "values": ["www.civilservicejobs.service.gov.uk"],
+      "link": "https://www.civilservicejobs.service.gov.uk/"
+    },
+    {
+      "name": "NHS Scotland Jobs",
+      "kind": "job source",
+      "values": ["apply.jobs.scot.nhs.uk"],
+      "link": "https://apply.jobs.scot.nhs.uk/"
+    },
+    {
+      "name": "HSC Northern Ireland Jobs",
+      "kind": "job source",
+      "values": ["jobs.hscni.net"],
+      "link": "https://jobs.hscni.net/"
+    },
+    {
+      "name": "GOV.UK jobs service",
+      "kind": "job source",
+      "values": ["gov.uk", "www.jobs.service.gov.uk"],
+      "link": "https://www.jobs.service.gov.uk/"
+    },
+    {
+      "name": "Barchester Healthcare",
+      "kind": "job source",
+      "values": ["jobs.barchester.com"],
+      "link": "https://jobs.barchester.com/"
+    },
+    {
+      "name": "Priory",
+      "kind": "job source",
+      "values": ["jobs.priorygroup.com"],
+      "link": "https://jobs.priorygroup.com/"
+    }
+  ]
+}

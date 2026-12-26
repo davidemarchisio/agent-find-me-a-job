@@ -1,0 +1,30 @@
+{
+  "about": "The named places: the only places where the system may write. scripts/writes.py compares the writes of a command with this list.",
+  "rules": [
+    "root: my is the personal folder, home is the home folder of the user, repo is this folder.",
+    "path: under the root. A path that ends with a slash is a folder with all that it holds. Another path is one file.",
+    "path null: the plan names the place, and no tool writes there yet. The stage that builds the tool gives the path. Until then a write there fails the test."
+  ],
+  "places": [
+    {"place": "the personal folder", "root": "my", "path": "/"},
+    {"place": "the secrets of the user", "root": "home", "path": ".config/agent-find-me-a-job/"},
+    {"place": "the local settings of Claude Code in this folder", "root": "repo", "path": ".claude/settings.local.json"},
+    {"place": "the local git settings of this folder", "root": "repo", "path": ".git/config"},
+    {"place": "the Python environment", "root": "repo", "path": ".venv/"},
+    {"place": "the Node.js packages", "root": "repo", "path": "node_modules/"},
+    {"place": "the browser profiles of the search agents. With a Windows browser under WSL they are on a Windows drive, at the place that the computer file names", "root": "my", "path": "browser-profiles/"},
+    {"place": "the cache of the page reader", "root": "home", "path": ".crawl4ai/"},
+    {"place": "the cache of Playwright", "root": "home", "path": ".cache/ms-playwright/"},
+    {"place": "the font cache that the programs of LaTeX and of the PDF tools make", "root": "home", "path": ".cache/fontconfig/"},
+    {"place": "the certificate store that the browser of the page reader makes", "root": "home", "path": ".local/share/pki/"},
+    {"place": "the sound settings that a browser of the system makes when it starts", "root": "home", "path": ".config/pulse/"},
+    {"place": "the settings file of rustup, on a computer that has rustup and no such file yet: pip asks the Rust compiler for its version each time that it starts, and the starter of rustup then makes the file. It holds no value of the user", "root": "home", "path": ".rustup/settings.toml"},
+    {"place": "the timer unit, when it is on", "root": "home", "path": ".config/systemd/user/"},
+    {"place": "the folder of the copy hook for Claude Desktop, when the user turned the hook on", "root": null, "path": null},
+    {"place": "the tools that setup installs for the user only: the browser of agent-browser. The other installs are in the Python environment, in the Node.js packages, in the cache of the page reader and in the cache of Playwright", "root": "home", "path": ".agent-browser/"},
+    {"place": "TeX Live for the user only", "root": "home", "path": "texlive/"},
+    {"place": "the plugin", "root": "home", "path": ".claude/plugins/"},
+    {"place": "the files that Claude Code itself writes: its folder. The session logs in it hold the text of the CV and of the ads", "root": "home", "path": ".claude/"},
+    {"place": "the files that Claude Code itself writes: its state file", "root": "home", "path": ".claude.json"}
+  ]
+}

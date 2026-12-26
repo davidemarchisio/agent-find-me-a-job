@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "person": {
+    "name": "Max Mustermann",
+    "email": "max.mustermann@mustermann.example",
+    "phone": "+49 176 04069001",
+    "street": "Musterstraße 12",
+    "postcode": "12345",
+    "city": "Musterstadt",
+    "country": "DE"
+  },
+  "document_script": "LATIN",
+  "places": [
+    "Musterstadt",
+    "remote"
+  ],
+  "targets": {
+    "titles": [
+      "Lagerleiter",
+      "Leiter Lagerlogistik",
+      "Teamleiter Lager"
+    ],
+    "title_words": [
+      "Lager",
+      "Logistik"
+    ],
+    "skip_words": [
+      "Praktikum",
+      "Ausbildung",
+      "Werkstudent",
+      "Aushilfe"
+    ],
+    "levels": [
+      {
+        "level": 0,
+        "words": [
+          "Helfer",
+          "Fachkraft",
+          "Mitarbeiter"
+        ]
+      },
+      {
+        "level": 1,
+        "words": [
+          "Schichtführer",
+          "Schichtleiter",
+          "Teamleiter",
+          "Gruppenleiter"
+        ]
+      },
+      {
+        "level": 2,
+        "words": [
+          "Lagerleiter",
+          "Leiter",
+          "Head"
+        ]
+      },
+      {
+        "level": 3,
+        "words": [
+          "Bereichsleiter",
+          "Standortleiter",
+          "Director"
+        ]
+      }
+    ],
+    "tracks": {
+      "Lagerleitung": "Leitung eines Lagers oder einer Lagerlogistik mit Personalverantwortung",
+      "Teamleitung": "Leitung einer Schicht oder eines Teams im Lager"
+    },
+    "pay_floor": {
+      "amount": 42000,
+      "currency": "EUR",
+      "period": "year"
+    }
+  },
+  "languages": {
+    "Deutsch": "Muttersprache",
+    "Englisch": "gut"
+  },
+  "regions": [
+    "de"
+  ],
+  "limits": {
+    "daily_search_tokens": 4000000,
+    "agents_week_tokens": 15000000,
+    "week_tokens": 45000000,
+    "applications_week": 5
+  },
+  "interview": {
+    "stories": [
+      "Feste Lagerplätze und laufende Inventur eingeführt",
+      "Weniger Fehler in der Kommissionierung durch Kontrolle mit Scanner",
+      "Leitung des Lagers mit 25 Mitarbeitenden in zwei Schichten"
+    ]
+  },
+  "form_answers": {
+    "notice_period": "drei Monate zum Monatsende",
+    "earliest_start": "nach Absprache",
+    "work_permit": "ja, keine Erlaubnis nötig",
+    "driving_licence": "Klasse B",
+    "relocation": "nein"
+  },
+  "chat_language": "Deutsch",
+  "document_language": "Deutsch",
+  "alerts": {
+    "reader": "off"
+  }
+}

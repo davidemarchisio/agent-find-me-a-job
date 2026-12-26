@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for the United States. No read page names the paper size: the value paper is letter by the choice of the maker of the pack, and its rule is not confirmed. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about the country. The pack has no source list: setup builds the job sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-25",
+  "paper": "letter",
+  "date_format": "%Y-%m-%d",
+  "section_order": [
+    "experience",
+    "education",
+    "skills"
+  ],
+  "page_limits": {
+    "cv": "2",
+    "cover-letter": "1"
+  },
+  "documents": {
+    "references": "user",
+    "cv": "system",
+    "cover-letter": "system"
+  },
+  "countries": [
+    "US"
+  ],
+  "rules": {
+    "date_form": {
+      "rule": "Write a full date as year-month-day in numbers (the value date_format): this form cannot be read in two ways.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/formatting.aspx"
+      ],
+      "state": "not confirmed"
+    },
+    "cv_length": {
+      "rule": "In the US the CV of a job application is called a \"resume\". A resume has 1 page or 2 pages. The limit is the value page_limits.cv. 1 page is the rule for a student or a new graduate. Use 2 pages only when the amount of work experience makes it necessary. A federal resume has its own rules: no read page gives them.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/resumes.aspx",
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/formatting.aspx",
+        "https://careercenter.ucdavis.edu/node/126",
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/",
+        "https://www.ohio.edu/student-success/career/student-resources/resumes"
+      ],
+      "state": "confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "A resume has no photo and no image. The contact data are the name, the city and the state, the phone number and the email address. A link to a LinkedIn profile or to a page with samples of the work is optional. The full street address is not necessary. One read page adds: do not write the social security number, the date of birth, the gender or the marital status.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/top-portion-of-resume.aspx",
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/formatting.aspx",
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/",
+        "https://careercenter.ucdavis.edu/node/126"
+      ],
+      "state": "confirmed"
+    },
+    "dates": {
+      "rule": "In each part of the resume the newest entry is first (\"reverse chronological order\"). Each job has its start date and its end date, with the job title, the name of the employer, and the city and the state. Write a time as month and year, and use one form in the whole document.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/resumes.aspx",
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/formatting.aspx",
+        "https://careercenter.ucdavis.edu/node/126",
+        "https://www.ohio.edu/student-success/career/student-resources/resumes"
+      ],
+      "state": "confirmed"
+    },
+    "paper": {
+      "rule": "Each document is on paper of the size US Letter (the value paper). No read page names the paper size: this rule is the choice of the maker of the pack, and the user can set a4.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "section_order": {
+      "rule": "The contact data are first. A short summary and a skills part can come next: they are optional. A person with work experience puts the work history before the education. A student or a new graduate puts the education first. The user can change the order.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/resumes.aspx",
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/",
+        "https://careercenter.ucdavis.edu/node/126"
+      ],
+      "state": "confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter (\"cover letter\") has 1 page or less (the value page_limits.cover-letter). It has three parts: the introduction, the body and the closing. The introduction names the job and says how the person learned of it. The body gives a small number of experiences that fit the job, each with an example. The closing thanks the reader and asks for an interview. The letter does not tell the resume again. Write a new letter for each employer.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/cover-letters.aspx",
+        "https://www.jmu.edu/career/students/career-prep/cover-letters.shtml",
+        "https://careercenter.illinois.edu/howtocoverletter",
+        "https://www.kent.edu/career/cover-letters",
+        "https://sc.edu/about/offices_and_divisions/career_center/student_career_hub/write_a_resume/cover_letters/",
+        "https://careercenter.ucdavis.edu/resumes-and-materials/cover-letters"
+      ],
+      "state": "confirmed"
+    },
+    "letter_counts": {
+      "rule": "A letter has 3 to 4 short paragraphs, and 4 is the usual number: 1 for the introduction, 2 for the body and 1 for the closing. One read page gives 200 to 400 words. No second page gives a number of words.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/cover-letters.aspx",
+        "https://www.kent.edu/career/cover-letters",
+        "https://careercenter.illinois.edu/howtocoverletter"
+      ],
+      "values": {
+        "paragraphs": "4"
+      },
+      "state": "confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person when the ad or the employer names one: \"Dear Ms.\" or \"Dear Mr.\" and the family name, or \"Dear\" and the full name. With no name, use \"Dear Hiring Manager\" or the title of the reader, such as \"Dear Search Committee\". Do not use \"Dear Sir/Madam\". The read pages do not agree on \"To Whom It May Concern\": do not use it. Close with \"Sincerely,\" and then the full name.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/cover-letters.aspx",
+        "https://careercenter.illinois.edu/howtocoverletter",
+        "https://careercenter.ucdavis.edu/resumes-and-materials/cover-letters",
+        "https://www.kent.edu/career/cover-letters",
+        "https://www.jmu.edu/career/students/career-prep/cover-letters.shtml"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "A letter is a business letter: the contact data of the sender, the date, the name, the title and the address of the reader, the greeting, the text, the closing and the name. Write in the first person, in a professional tone, with clear and short sentences. Use simple words and no flowery language. Show interest in the job and knowledge of the employer.",
+      "links": [
+        "https://careercenter.illinois.edu/howtocoverletter",
+        "https://www.careeronestop.org/JobSearch/Resumes/cover-letters.aspx",
+        "https://www.jmu.edu/career/students/career-prep/cover-letters.shtml",
+        "https://sc.edu/about/offices_and_divisions/career_center/student_career_hub/write_a_resume/cover_letters/",
+        "https://careercenter.ucdavis.edu/resumes-and-materials/cover-letters"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "An application sells the person, so write with confidence: the read pages say \"sell yourself\" and \"sell your skills\". Put the accomplishments and the results with numbers before the duties. Give an example as evidence for each quality: \"Show, do not tell\". Take credit for the own work, and do not make it larger than it was.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/cover-letters.aspx",
+        "https://www.careeronestop.org/JobSearch/Resumes/ResumeGuide/work-experience.aspx",
+        "https://careercenter.illinois.edu/howtocoverletter",
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/",
+        "https://www.ohio.edu/student-success/career/student-resources/resumes"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not use a cliche, flowery language or a quality with no example. These are named: \"team-player\", \"hard-working\", \"passionate\", \"proven track record\", \"above and beyond\", \"detail oriented\". Do not send one general letter to each employer: the reader sees it. Do not start too many sentences with \"I\" in the letter, and use no \"I\" in the resume.",
+      "links": [
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/",
+        "https://www.jmu.edu/career/students/career-prep/cover-letters.shtml",
+        "https://careercenter.illinois.edu/howtocoverletter",
+        "https://www.kent.edu/career/cover-letters"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "Send only the documents that the job posting asks for. The usual documents are the resume and the cover letter. References are a separate list of people and are not a part of the resume: give the list when the employer asks for it, and ask each person for permission first. Do not write \"References available upon request\". The system does not make the list of references: the user gives it.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/resumes.aspx",
+        "https://www.careeronestop.org/JobSearch/Resumes/references.aspx",
+        "https://careercenter.ucdavis.edu/node/126",
+        "https://careercenter.ucdavis.edu/resumes-and-materials/references",
+        "https://www.boisestate.edu/cobe-careers/students-and-grads/resume-guide/"
+      ],
+      "state": "confirmed"
+    },
+    "salary": {
+      "rule": "State a pay only when the employer asks for it (\"salary requirements\"). Then state it as a range and say that it is open to negotiation. Find the usual pay for the job and the place first.",
+      "links": [
+        "https://www.careeronestop.org/JobSearch/Resumes/job-applications.aspx",
+        "https://www.kent.edu/career/cover-letters"
+      ],
+      "state": "confirmed"
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "values": {
+        "days": "21"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [],
+      "state": "not confirmed"
+    }
+  }
+}

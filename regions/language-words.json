@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "about": "The common words of a language: scripts/job_language.py names the language of an ad with them. A pack that needs other lists has its own in the field language_words of its region file. A new language is one more entry here or there, and no change of code.",
+  "language_words": {
+    "German": "und der die das ist nicht wir mit für sie ein eine oder zu im auf den dem von bei sind wird unser ihre",
+    "English": "and the is we with for you our of to will your or are this that have be an at",
+    "Portuguese": "e o a de que para com uma um os não em do da no na por mais como seu sua você nós são"
+  }
+}

@@ -1,0 +1,29 @@
+{
+ "format": 1,
+ "source": "xing",
+ "packs": [
+  "de"
+ ],
+ "about": "The entry of the browser reader for XING, for the Germany pack only. It is not in regions/de/: setup writes it into the sources file of the user at the start of the sources step, with the switch on. The address is the start of the job lists. The agent reads list pages only and opens no job page. The entry holds a second status, for the reader type pages: with it the page reader of the system reads the ad text of a job from its job page. The quote is from the general terms of the site, section 4.2 (a), in German.",
+ "default": true,
+ "entry": {
+  "reader": "browser",
+  "name": "XING",
+  "address": "https://www.xing.com/jobs",
+  "local": true,
+  "status": {
+   "browser": {
+    "state": "forbidden",
+    "quote": "Folgende Handlungen sind dem Nutzer untersagt: (a) Verwendung von Mechanismen, Software oder Scripts in Verbindung mit der Nutzung der XING Websites.",
+    "link": "https://www.xing.com/terms/xing",
+    "read": "2026-12-23"
+   },
+   "pages": {
+    "state": "forbidden",
+    "quote": "Folgende Handlungen sind dem Nutzer untersagt: (a) Verwendung von Mechanismen, Software oder Scripts in Verbindung mit der Nutzung der XING Websites.",
+    "link": "https://www.xing.com/terms/xing",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

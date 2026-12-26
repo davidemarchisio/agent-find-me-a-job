@@ -1,0 +1,348 @@
+{
+  "format": 1,
+  "about": "All invented values of the repo. Each example and each test takes its values from this file. The scan fails on a person name, email, phone number, domain or company that is neither here nor in scripts/public-names.json. Later tickets add entries.",
+  "rules": {
+    "names": "Only well-known placeholder names of the language of the person: German, Portuguese for the people in Brazil, English for the people in the UK. Never the name of a real person.",
+    "domains": "Only names under the reserved top-level domain .example (RFC 2606).",
+    "phones": "Only numbers that the Bundesnetzagentur keeps free for media productions: +49 30 23125 000 to 999 and +49 176 040690 00 to 99. A person outside Germany has no phone number.",
+    "places": "An invented town and invented streets. Never a real address."
+  },
+  "people": [
+    {
+      "id": "person-de",
+      "role": "applicant, warehouse manager in Germany",
+      "name": "Max Mustermann",
+      "email": "max.mustermann@mustermann.example",
+      "phone": "+49 176 04069001",
+      "street": "Musterstraße 12",
+      "postcode": "12345",
+      "city": "Musterstadt",
+      "country": "DE"
+    },
+    {
+      "id": "person-br",
+      "role": "applicant, accountant in Brazil",
+      "name": "Fulano de Tal",
+      "email": "fulano.de.tal@fulano.example",
+      "street": "Rua Exemplo, 100",
+      "postcode": "00000-000",
+      "city": "Cidade Exemplo",
+      "country": "BR"
+    },
+    {
+      "id": "person-uk",
+      "role": "applicant, newly qualified nurse in the UK",
+      "name": "Joe Bloggs",
+      "email": "joe.bloggs@bloggs.example",
+      "city": "Sampleford",
+      "country": "GB"
+    },
+    {
+      "id": "contact-recruiter",
+      "role": "recruiter at an employer",
+      "name": "Erika Musterfrau",
+      "email": "erika.musterfrau@beispiel-logistik.example",
+      "phone": "+49 30 23125 101"
+    },
+    {
+      "id": "contact-reference",
+      "role": "former manager, reference",
+      "name": "Otto Normalverbraucher",
+      "email": "otto.normalverbraucher@musterlager.example",
+      "phone": "+49 30 23125 102"
+    },
+    {
+      "id": "contact-recruiter-br",
+      "role": "recruiter at an employer in Brazil",
+      "name": "Beltrana de Tal",
+      "email": "beltrana.de.tal@industria-exemplo.example"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "person-de",
+      "targets": {
+        "titles": [
+          "Lagerleiter",
+          "Leiter Lagerlogistik",
+          "Teamleiter Lager"
+        ],
+        "title_words": [
+          "Lager",
+          "Logistik"
+        ],
+        "skip_words": [
+          "Praktikum",
+          "Ausbildung",
+          "Werkstudent",
+          "Aushilfe"
+        ],
+        "levels": [
+          {
+            "level": 0,
+            "words": [
+              "Helfer",
+              "Fachkraft",
+              "Mitarbeiter"
+            ]
+          },
+          {
+            "level": 1,
+            "words": [
+              "Schichtführer",
+              "Schichtleiter",
+              "Teamleiter",
+              "Gruppenleiter"
+            ]
+          },
+          {
+            "level": 2,
+            "words": [
+              "Lagerleiter",
+              "Leiter",
+              "Head"
+            ]
+          },
+          {
+            "level": 3,
+            "words": [
+              "Bereichsleiter",
+              "Standortleiter",
+              "Director"
+            ]
+          }
+        ],
+        "tracks": {
+          "Lagerleitung": "Leitung eines Lagers oder einer Lagerlogistik mit Personalverantwortung",
+          "Teamleitung": "Leitung einer Schicht oder eines Teams im Lager"
+        },
+        "pay_floor": {
+          "amount": 42000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      "languages": {
+        "Deutsch": "Muttersprache",
+        "Englisch": "gut"
+      },
+      "form_answers": {
+        "notice_period": "drei Monate zum Monatsende",
+        "earliest_start": "nach Absprache",
+        "work_permit": "ja, keine Erlaubnis nötig",
+        "driving_licence": "Klasse B",
+        "relocation": "nein"
+      }
+    },
+    {
+      "id": "person-br",
+      "targets": {
+        "titles": [
+          "Contador",
+          "Analista Contábil",
+          "Analista Fiscal"
+        ],
+        "title_words": [
+          "Contador",
+          "Contábil",
+          "Contabilidade",
+          "Fiscal"
+        ],
+        "skip_words": [
+          "Estágio",
+          "Estagiário",
+          "Aprendiz",
+          "Trainee"
+        ],
+        "levels": [
+          {
+            "level": 0,
+            "words": [
+              "Auxiliar",
+              "Assistente"
+            ]
+          },
+          {
+            "level": 1,
+            "words": [
+              "Analista",
+              "Contador"
+            ]
+          },
+          {
+            "level": 2,
+            "words": [
+              "Coordenador",
+              "Supervisor"
+            ]
+          },
+          {
+            "level": 3,
+            "words": [
+              "Gerente",
+              "Controller"
+            ]
+          }
+        ],
+        "tracks": {
+          "Contabilidade": "Fechamento contábil, conciliações e demonstrações de uma empresa ou de clientes de um escritório",
+          "Fiscal": "Apuração de impostos e entrega das obrigações acessórias"
+        },
+        "pay_floor": {
+          "amount": 6000,
+          "currency": "BRL",
+          "period": "month"
+        }
+      },
+      "licences": [
+        "CRC"
+      ],
+      "languages": {
+        "Português": "língua materna",
+        "Inglês": "intermediário"
+      },
+      "form_answers": {
+        "notice_period": "30 dias",
+        "earliest_start": "a combinar",
+        "work_permit": "sim, não preciso de visto",
+        "relocation": "não"
+      }
+    },
+    {
+      "id": "person-uk",
+      "targets": {
+        "titles": [
+          "Staff Nurse",
+          "Registered Nurse",
+          "Newly Qualified Nurse"
+        ],
+        "title_words": [
+          "Nurse"
+        ],
+        "skip_words": [
+          "Student",
+          "Apprentice",
+          "Volunteer"
+        ],
+        "pay_floor": {
+          "amount": 15,
+          "currency": "GBP",
+          "period": "hour"
+        }
+      },
+      "licences": [
+        "NMC"
+      ],
+      "languages": {
+        "English": "first language"
+      },
+      "form_answers": {
+        "work_permit": "no visa needed",
+        "earliest_start": "at once",
+        "driving_licence": "none"
+      }
+    }
+  ],
+  "employers": [
+    {
+      "id": "employer-past-1",
+      "name": "Musterlager GmbH",
+      "domain": "musterlager.example",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "employer-past-2",
+      "name": "Probe Spedition KG",
+      "domain": "probe-spedition.example",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "employer-ad",
+      "name": "Beispiel Logistik AG",
+      "domain": "beispiel-logistik.example",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "employer-test-1",
+      "name": "Kranwerk",
+      "domain": "kranwerk.example",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "employer-test-2",
+      "name": "Nordhafen Umschlag Betrieb",
+      "domain": "nordhafen.example",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "employer-br-past-1",
+      "name": "Contábil Modelo Ltda",
+      "domain": "contabil-modelo.example",
+      "city": "Cidade Exemplo"
+    },
+    {
+      "id": "employer-br-past-2",
+      "name": "Comércio Exemplo S.A.",
+      "domain": "comercio-exemplo.example",
+      "city": "Cidade Exemplo"
+    },
+    {
+      "id": "employer-br-ad",
+      "name": "Indústria Exemplo S.A.",
+      "domain": "industria-exemplo.example",
+      "city": "Cidade Exemplo"
+    },
+    {
+      "id": "employer-uk-placement-1",
+      "name": "Sampleford General Hospital",
+      "city": "Sampleford"
+    },
+    {
+      "id": "employer-uk-placement-2",
+      "name": "Sampleford Community Care",
+      "city": "Sampleford"
+    }
+  ],
+  "schools": [
+    {
+      "id": "school-1",
+      "name": "Berufskolleg Musterstadt",
+      "city": "Musterstadt"
+    },
+    {
+      "id": "school-br",
+      "name": "Universidade Exemplo",
+      "city": "Cidade Exemplo"
+    },
+    {
+      "id": "school-uk",
+      "name": "University of Sampleford",
+      "city": "Sampleford"
+    }
+  ],
+  "places": [
+    {
+      "id": "home-town",
+      "city": "Musterstadt",
+      "postcode": "12345",
+      "country": "DE"
+    },
+    {
+      "id": "home-town-br",
+      "city": "Cidade Exemplo",
+      "postcode": "00000-000",
+      "country": "BR"
+    },
+    {
+      "id": "home-town-uk",
+      "city": "Sampleford",
+      "country": "GB"
+    }
+  ],
+  "ids": [
+    {
+      "id": "device-id",
+      "value": "example-device-0001"
+    }
+  ]
+}

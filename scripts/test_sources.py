@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Tests of scripts/sources.py: the status of a source and the one list of hosts that are not read.
+
+No test opens an address. Each host name is invented and has no ending of a real domain.
+
+Run: python3 scripts/test_sources.py
+"""
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.dont_write_bytecode = True
+import settings  # noqa: E402
+import sources  # noqa: E402
+
+TODAY = datetime.date(2030, 6, 30)
+READ = "2030-06-01"
+
+
+def status(state, read=READ, **more):
+    return {"state": state, "quote": "The deciding sentence.", "link": "http://board-one/terms", "read": read, **more}
+
+
+def source(address="http://board-one/jobs", **statuses):
+    return {"reader": "pages", "address": address, "tested": READ, "country": "DE", "ads": 7,
+            "samples": [address + "/1"], "status": statuses}
+
+
+class States(unittest.TestCase):
+    def test_an_allowed_source_is_on(self):
+        self.assertTrue(sources.on(status("allowed")))
+
+    def test_an_unclear_source_is_off(self):
+        one = source(pages=status("unclear"))
+        self.assertFalse(sources.on(one["status"]["pages"]))
+        self.assertIn(("board-one", "pages"), sources.not_read([one]))
+        self.assertFalse(sources.may_open([one], "http://board-one/jobs", "pages"))
+
+    def test_a_forbidden_source_is_off_and_keeps_its_status_when_it_is_switched_on(self):
+        one = source(pages=status("forbidden"))
+        self.assertFalse(sources.on(one["status"]["pages"]))
+        sources.switch(one, "pages", True)
+        self.assertTrue(sources.on(one["status"]["pages"]))
+        self.assertEqual(one["status"]["pages"]["state"], "forbidden")
+        self.assertEqual(one["status"]["pages"]["quote"], "The deciding sentence.")
+        self.assertFalse(sources.allowed_access(one["status"]["pages"]))
+        sources.switch(one, "pages", False)
+        self.assertFalse(sources.on(one["status"]["pages"]))
+
+    def test_an_unclear_source_that_is_switched_on_has_no_allowed_access(self):
+        one = source(pages=status("unclear"))
+        sources.switch(one, "pages", True)
+        self.assertTrue(sources.on(one["status"]["pages"]))
+        self.assertFalse(sources.allowed_access(one["status"]["pages"]))
+        self.assertTrue(sources.allowed_access(status("allowed")))
+
+    def test_a_blocked_source_has_no_switch(self):
+        one = source(pages=status("blocked"))
+        with self.assertRaises(sources.SourcesError):
+            sources.switch(one, "pages", True)
+        self.assertNotIn("switched_on", one["status"]["pages"])
+        written_by_hand = status("blocked", switched_on=True)
+        self.assertFalse(sources.on(written_by_hand))
+        self.assertFalse(sources.may_open([source(pages=written_by_hand)], "http://board-one/jobs", "pages"))
+
+    def test_a_reader_type_with_no_status_has_no_switch(self):
+        with self.assertRaises(sources.SourcesError):
+            sources.switch(source(pages=status("forbidden")), "browser", True)
+
+    def test_only_true_switches_a_source_on(self):
+        self.assertFalse(sources.on(status("forbidden", switched_on="no")))
+        self.assertFalse(sources.on(status("no state")))
+        self.assertFalse(sources.on(None))
+
+
+class Expiry(unittest.TestCase):
+    def test_a_status_older_than_90_days_is_shown_as_expired(self):
+        old = status("allowed", read="2030-03-31")  # 91 days before TODAY
+        self.assertTrue(sources.expired(old, TODAY))
+        self.assertEqual(sources.shown(old, TODAY), "allowed, expired")
+
+    def test_a_status_of_90_days_is_valid(self):
+        last_day = status("forbidden", read="2030-04-01")  # 90 days before TODAY
+        self.assertFalse(sources.expired(last_day, TODAY))
+        self.assertEqual(sources.shown(last_day, TODAY), "forbidden")
+
+    def test_a_status_with_no_date_that_can_be_read_is_expired(self):
+        for read in ("", "01.06.2030", None, 20300601):
+            self.assertTrue(sources.expired(status("allowed", read=read), TODAY))
+
+    def test_the_shown_status_names_the_switch_and_never_changes_the_state(self):
+        self.assertEqual(sources.shown(status("forbidden", switched_on=True), TODAY),
+                         "forbidden, switched on by the user")
+        self.assertEqual(sources.shown(status("unclear", read="2029-01-01", switched_on=True), TODAY),
+                         "unclear, switched on by the user, expired")
+
+
+class AllowedOff(unittest.TestCase):
+    def test_the_user_switches_an_allowed_source_off_and_on_again(self):
+        one = source(pages=status("allowed"))
+        sources.switch(one, "pages", False)
+        self.assertFalse(sources.on(one["status"]["pages"]))
+        self.assertEqual(sources.shown(one["status"]["pages"], TODAY), "allowed, switched off by the user")
+        self.assertFalse(sources.may_open([one], "http://board-one/jobs", "pages"))
+        self.assertEqual(sources.problems([one]), [])
+        sources.switch(one, "pages", True)
+        self.assertEqual(one["status"]["pages"], status("allowed"))
+        self.assertTrue(sources.may_open([one], "http://board-one/jobs", "pages"))
+        self.assertIn("invalid: sources[0].status.pages.switched_on", sources.problems([source(pages=status("allowed", switched_on=True))]))
+
+
+class Default(unittest.TestCase):
+    def test_a_reader_that_is_on_by_default_keeps_its_state_and_says_so(self):
+        one = status("forbidden", switched_on=True, by_default=True)
+        self.assertTrue(sources.on(one))
+        self.assertFalse(sources.allowed_access(one))
+        self.assertEqual(sources.shown(one, TODAY), "forbidden, on by default")
+        self.assertEqual(sources.problems([source(pages=one)]), [])
+
+    def test_the_first_switch_of_the_user_removes_the_mark(self):
+        one = source(pages=status("forbidden", switched_on=True, by_default=True))
+        sources.switch(one, "pages", False)
+        self.assertEqual(one["status"]["pages"].get("by_default"), None)
+        self.assertEqual(sources.shown(one["status"]["pages"], TODAY), "forbidden")
+        sources.switch(one, "pages", True)
+        self.assertEqual(sources.shown(one["status"]["pages"], TODAY), "forbidden, switched on by the user")
+
+    def test_the_mark_is_valid_only_with_the_switch_on(self):
+        for bad in (status("forbidden", by_default=True), status("forbidden", switched_on=False, by_default=True),
+                    status("forbidden", switched_on=True, by_default="yes"), status("allowed", by_default=True)):
+            self.assertIn("invalid: sources[0].status.pages.by_default", sources.problems([source(pages=bad)]))
+
+
+class HostList(unittest.TestCase):
+    def test_the_list_has_one_entry_for_each_host_and_each_reader_type(self):
+        listed = sources.not_read([source(pages=status("forbidden")),
+                                   source("http://board-two/feed", api=status("allowed"))])
+        self.assertEqual(listed, sorted(set(listed)))
+        self.assertEqual([r for h, r in listed if h == "board-one"], sorted(sources.READERS))
+        self.assertEqual([r for h, r in listed if h == "board-two"],
+                         sorted(r for r in sources.READERS if r != "api"))
+
+    def test_a_switched_on_reader_does_not_open_its_host_for_another_reader_type(self):
+        one = source(pages=status("forbidden"), browser=status("forbidden"), api=status("unclear"))
+        sources.switch(one, "pages", True)
+        self.assertTrue(sources.may_open([one], "http://board-one/jobs?q=nurse", "pages"))
+        for reader in sources.READERS:
+            if reader != "pages":
+                self.assertFalse(sources.may_open([one], "http://board-one/jobs", reader), reader)
+        self.assertNotIn(("board-one", "pages"), sources.not_read([one]))
+        self.assertIn(("board-one", "browser"), sources.not_read([one]))
+
+    def test_the_switch_of_one_host_does_not_open_another_host(self):
+        one = source(pages=status("forbidden"))
+        two = source("http://board-two/jobs", pages=status("forbidden"))
+        sources.switch(one, "pages", True)
+        self.assertTrue(sources.may_open([one, two], "http://board-one/x", "pages"))
+        self.assertFalse(sources.may_open([one, two], "http://board-two/x", "pages"))
+
+    def test_a_host_is_off_when_no_reader_type_may_open_it(self):
+        one = source(pages=status("forbidden"), api=status("unclear"))
+        two = source("http://board-two/feed", api=status("allowed"))
+        five = f"https://www.{sources.RESTRICTED[0]}.de/jobs/1"
+        self.assertTrue(sources.off([one, two], "http://board-one/job/1"))
+        self.assertTrue(sources.off([one, two], "http://de.board-one/job/1"))  # a name below the host
+        self.assertFalse(sources.off([one, two], "http://board-two/job/1"))  # one reader type is on
+        self.assertFalse(sources.off([one, two], "http://employer-one/jobs"))  # a host of no source
+        self.assertTrue(sources.off([one, two], five))
+        self.assertTrue(sources.off([], "no address"))
+        sources.switch(one, "api", True)
+        self.assertFalse(sources.off([one, two], "http://board-one/job/1"))
+
+    def test_a_host_of_no_source_is_not_on_the_list(self):
+        self.assertTrue(sources.may_open([source(pages=status("forbidden"))], "http://employer-one/jobs", "pages"))
+        self.assertTrue(sources.may_open([], "http://employer-one/jobs", "browser"))
+
+    def test_each_form_of_the_host_name_is_the_same_host(self):
+        closed = [source("http://www.Board-One/jobs", pages=status("forbidden"))]
+        for url in ("http://board-one/a", "HTTP://WWW.BOARD-ONE/a", "http://de.board-one/a", "http://board-one:8080/a",
+                    "http://board-one./a", "http://user@board-one/a"):
+            self.assertFalse(sources.may_open(closed, url, "pages"), url)
+        self.assertTrue(sources.may_open(closed, "http://not-board-one/a", "pages"))
+
+    def test_an_address_with_no_host_is_not_opened(self):
+        for url in ("", "board-one/jobs", "file:///etc/hosts", "http:///jobs"):
+            self.assertFalse(sources.may_open([], url, "pages"), url)
+
+    def test_a_block_closes_the_host_for_that_reader_type(self):
+        on = source(pages=status("allowed"))
+        blocked = source("http://board-one/other", pages=status("blocked"))
+        self.assertTrue(sources.may_open([on], "http://board-one/jobs", "pages"))
+        self.assertFalse(sources.may_open([on, blocked], "http://board-one/jobs", "pages"))
+
+    def test_a_source_on_a_name_below_a_listed_host_decides_for_its_own_host(self):
+        by_hand = {"reader": "hand", "address": "http://board-one/jobs", "country": "DE", "status": {}}
+        below = source("http://api.board-one/search", api=status("forbidden"))
+        self.assertFalse(sources.may_open([by_hand, below], "http://api.board-one/search", "api"))
+        sources.switch(below, "api", True)
+        self.assertTrue(sources.may_open([by_hand, below], "http://api.board-one/search?q=1", "api"))
+        self.assertTrue(sources.covered([by_hand, below], "http://api.board-one/search", "api"))
+        self.assertFalse(sources.may_open([by_hand, below], "http://board-one/jobs", "api"))  # the host above stays closed
+        self.assertFalse(sources.may_open([by_hand, below], "http://other.board-one/jobs", "api"))
+        blocked = source("http://board-one/feed", api=status("blocked"))
+        self.assertFalse(sources.may_open([blocked, below], "http://api.board-one/search", "api"))  # a block above closes it
+
+    def test_a_name_that_is_no_reader_type_is_refused(self):
+        with self.assertRaises(sources.SourcesError):
+            sources.may_open([], "http://board-one/jobs", "page")
+
+    def test_the_switch_covers_the_robots_txt_of_its_host_for_its_reader_only(self):
+        one = source(pages=status("forbidden"), api=status("allowed"))
+        sources.switch(one, "pages", True)
+        self.assertTrue(sources.covered([one], "http://board-one/jobs", "pages"))
+        self.assertFalse(sources.covered([one], "http://board-one/jobs", "api"))  # allowed: robots.txt is read
+        self.assertFalse(sources.covered([one], "http://board-one/jobs", "browser"))
+        self.assertFalse(sources.covered([one], "http://de.board-one/jobs", "pages"))
+        self.assertFalse(sources.covered([one], "http://board-two/jobs", "pages"))
+
+
+class Form(unittest.TestCase):
+    def test_a_complete_source_has_no_problem(self):
+        self.assertEqual(sources.problems([source(pages=status("allowed"), hand=status("allowed"))]), [])
+        self.assertEqual(sources.problems([]), [])
+
+    def test_each_problem_names_the_field_and_holds_no_value(self):
+        bad = source(pages=status("allowed"))
+        bad["status"]["pages"]["quote"] = ""
+        bad["status"]["pages"]["state"] = "permitted-word"
+        bad["status"]["page"] = status("allowed")
+        bad["reader"] = "secret-reader"
+        del bad["country"]
+        found = sources.problems([source(pages=status("allowed")), bad])
+        self.assertEqual(sorted(found), [
+            "invalid: sources[1].reader", "invalid: sources[1].status.pages.state",
+            "missing: sources[1].country", "missing: sources[1].status.pages.quote",
+            "unknown reader type: sources[1].status"])
+        self.assertNotIn("permitted-word", " ".join(found))
+        self.assertNotIn("secret-reader", " ".join(found))
+
+    def test_a_status_needs_its_quote_its_link_and_its_date(self):
+        for field in ("quote", "link", "read"):
+            bad = source(pages=status("unclear"))
+            del bad["status"]["pages"][field]
+            self.assertEqual(sources.problems([bad]), ["missing: sources[0].status.pages." + field])
+        bad = source(pages=status("unclear", read="yesterday"))
+        self.assertEqual(sources.problems([bad]), ["invalid: sources[0].status.pages.read"])
+
+    def test_a_blocked_status_with_a_switch_is_a_problem(self):
+        bad = source(pages=status("blocked", switched_on=True))
+        self.assertEqual(sources.problems([bad]), ["invalid: sources[0].status.pages.switched_on"])
+
+    def test_a_file_that_is_no_list_of_sources_is_a_problem(self):
+        self.assertEqual(sources.problems({"a": 1}), ["invalid: sources"])
+        self.assertEqual(sources.problems(["text"]), ["invalid: sources[0]"])
+
+    def test_the_file_of_the_example_person_has_no_problem(self):
+        with open(os.path.join(ROOT, "examples", "person-de", "region", "de", "sources.json"), encoding="utf-8") as f:
+            self.assertEqual(sources.problems(json.load(f)["sources"]), [])
+
+
+class ShippedPacks(unittest.TestCase):
+    def test_each_source_pack_has_a_state_no_problem_and_no_reader_of_the_five_sources(self):
+        folder = os.path.join(ROOT, "regions")
+        packs = sorted(name for name in os.listdir(folder) if os.path.exists(os.path.join(folder, name, "sources.json")))
+        self.assertEqual(packs, ["de", "uk"])
+        for name in packs:
+            with open(os.path.join(folder, name, "sources.json"), encoding="utf-8") as f:
+                pack = json.load(f)
+            self.assertEqual(sources.problems(pack["sources"]), [], name)
+            self.assertEqual(sorted(pack["state"]), ["country", "date", "state", "working"], name)
+            self.assertFalse([item["name"] for item in pack["sources"] if sources.restricted(item["address"])
+                              and (item["reader"], item["status"]) != ("hand", {})], name)
+            with open(os.path.join(folder, name, "region.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["pack_date"], pack["state"]["date"], name)
+
+
+class ShippedPack(unittest.TestCase):
+    """The source pack for Germany: regions/de/sources.json."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, "regions", "de", "sources.json"), encoding="utf-8") as f:
+            self.pack = json.load(f)
+        self.items = self.pack["sources"]
+
+    def test_the_settings_check_accepts_the_pack_in_a_personal_folder(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        my = os.path.join(folder.name, "my")
+        shutil.copytree(os.path.join(ROOT, "examples", "person-de"), my)
+        shutil.copy(os.path.join(ROOT, "regions", "de", "sources.json"), os.path.join(my, "region", "de"))
+        for script in ("settings.py", "sources.py"):
+            args = ["check"] if script == "settings.py" else ["check", "de"]
+            result = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", script), *args],
+                                    env={**os.environ, settings.VARIABLE: my}, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
+
+    def test_the_sources_of_each_pack_of_the_user_are_one_list(self):
+        patch = mock.patch.dict(os.environ, {settings.VARIABLE: os.path.join(ROOT, "examples", "person-de")})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.assertEqual(sources.load_all(), sources.load("de"))
+        with mock.patch.dict(os.environ, {settings.VARIABLE: os.path.join(ROOT, "no-such-folder")}):
+            self.assertRaises(sources.SourcesError, sources.load_all)
+
+    def test_the_pack_has_no_entry_for_a_reader_of_the_five_sources(self):
+        for item in self.items:
+            if sources.restricted(item["address"]):
+                self.assertEqual((item["reader"], item["status"]), ("hand", {}))
+        for name in sources.RESTRICTED:
+            for reader in ("api", "pages", "browser", "alert", "connector"):
+                self.assertFalse(sources.may_open(self.items, f"https://www.{name}.de/jobs", reader))
+        self.assertNotIn("switched_on", json.dumps(self.pack))
+
+    def test_the_pack_carries_its_last_test_and_no_run_of_a_user(self):
+        self.assertEqual(set(self.pack["state"]), {"state", "date", "country", "working"})
+        self.assertNotIn("run", self.pack)
+        tested = [item for item in self.items if "test" in item]
+        self.assertTrue(tested)
+        for item in tested:
+            self.assertEqual((item["tested"], item["country"]), (self.pack["state"]["date"], self.pack["state"]["country"]))
+            self.assertIsInstance(item["ads"], int)
+
+    def test_each_source_that_a_reader_reads_has_a_status_for_that_reader(self):
+        for item in self.items:
+            if item["reader"] != "hand":
+                self.assertIn(item["reader"], item["status"])
+
+
+class Command(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.env = {**os.environ, settings.VARIABLE: self.folder.name}
+        os.makedirs(os.path.join(self.folder.name, "region", "de"))
+        self.save([source(pages=status("forbidden"), browser=status("blocked"))])
+
+    def save(self, items):
+        with open(os.path.join(self.folder.name, "region", "de", "sources.json"), "w", encoding="utf-8") as f:
+            json.dump({"format": 1, "sources": items}, f)
+
+    def run_command(self, *args):
+        return subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "sources.py"), *args],
+                              env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def test_may_answers_with_the_exit_code(self):
+        self.assertEqual(self.run_command("may", "de", "pages", "http://board-one/jobs").returncode, 1)
+        self.assertEqual(self.run_command("may", "de", "pages", "http://employer-one/jobs").returncode, 0)
+
+    def test_the_switch_is_saved_and_opens_the_one_reader(self):
+        done = self.run_command("switch", "de", "http://board-one/jobs", "pages", "on")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.run_command("may", "de", "pages", "http://board-one/jobs").returncode, 0)
+        self.assertEqual(self.run_command("may", "de", "browser", "http://board-one/jobs").returncode, 1)
+        with open(os.path.join(self.folder.name, "region", "de", "sources.json"), encoding="utf-8") as f:
+            saved = json.load(f)["sources"][0]["status"]["pages"]
+        self.assertEqual((saved["state"], saved["switched_on"]), ("forbidden", True))
+
+    def test_the_switch_of_a_blocked_source_is_refused_and_no_message_holds_a_value(self):
+        refused = self.run_command("switch", "de", "http://board-one/jobs", "browser", "on")
+        self.assertEqual(refused.returncode, 1)
+        self.assertNotIn("board-one", refused.stdout + refused.stderr)
+        self.assertEqual(self.run_command("may", "de", "browser", "http://board-one/jobs").returncode, 1)
+
+    def test_list_prints_one_line_for_each_host_and_reader_type(self):
+        lines = self.run_command("list", "de").stdout.splitlines()
+        self.assertEqual(lines, ["board-one\t" + reader for reader in sorted(sources.READERS)])
+
+    def test_a_file_with_a_problem_opens_no_host(self):
+        self.save([{"address": "http://board-one/jobs", "status": {"pages": {"state": "allowed"}}}])
+        self.assertEqual(self.run_command("may", "de", "pages", "http://board-one/jobs").returncode, 1)
+        self.assertEqual(self.run_command("may", "de", "pages", "http://employer-one/jobs").returncode, 1)
+        check = self.run_command("check", "de")
+        self.assertEqual(check.returncode, 1)
+        self.assertIn("missing: sources[0].status.pages.quote", check.stdout)
+
+    def test_status_shows_an_expired_status(self):
+        self.save([source(pages=status("allowed", read="2001-01-01"))])
+        self.assertEqual(self.run_command("status", "de").stdout.splitlines(),
+                         ["http://board-one/jobs\tpages\tallowed, expired"])
+
+
+if __name__ == "__main__":
+    unittest.main()

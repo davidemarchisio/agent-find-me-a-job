@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test form of an application</title>
+<style>
+body { font-family: sans-serif; max-width: 40em; margin: 2em auto; }
+label { display: block; margin-top: 1em; }
+input[type=text], input[type=email], input[type=tel] { width: 100%; }
+</style>
+</head>
+<body>
+<h1>Test form of an application</h1>
+<p>This page is a part of the system. It is on this computer only. It tests how a form is filled. Nothing that you type here leaves this computer.</p>
+<form method="post" action="/submit" enctype="multipart/form-data">
+<label>Full name <input type="text" name="name" required></label>
+<label>Email address <input type="email" name="email" required></label>
+<label>Phone number <input type="tel" name="phone"></label>
+<label>Town <input type="text" name="city"></label>
+<label>Earliest start date <input type="text" name="earliest_start"></label>
+<label>Notice period <input type="text" name="notice_period"></label>
+<label>Do you have the right to work in this country? <input type="text" name="work_permit"></label>
+<label>CV (PDF) <input type="file" name="cv" accept="application/pdf"></label>
+<label>Cover letter (PDF) <input type="file" name="cover_letter" accept="application/pdf"></label>
+<label><input type="checkbox" name="privacy_declaration" required> I have read the privacy notice and I agree that my data is stored for this application.</label>
+<p><button type="submit">Submit the application</button></p>
+</form>
+</body>
+</html>

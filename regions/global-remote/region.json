@@ -1,0 +1,164 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for remote work at an employer that hires in many countries. No one country gives these conventions, so the list of countries holds the code ZZ, which is the code of no country: the user names this pack for such a job. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about such employers. The pack has no source list: setup builds the job sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-25",
+  "paper": "a4",
+  "date_format": "%Y-%m-%d",
+  "section_order": [
+    "experience",
+    "education",
+    "skills"
+  ],
+  "page_limits": {
+    "cv": "2",
+    "cover-letter": "1"
+  },
+  "documents": {
+    "application-answers": "user",
+    "work-sample": "user",
+    "references": "user",
+    "cv": "system",
+    "cover-letter": "system"
+  },
+  "countries": [
+    "ZZ"
+  ],
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. The user can set another limit.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "Use no photo, unless the user gives one and asks for it. The contact data are the full name, the phone number, the email address and the town. Do not write the date of birth, the place of birth, the nationality, the family status or the religion, unless the ad asks for it.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "date_form": {
+      "rule": "Write a full date as year-month-day in numbers (the value date_format): this form cannot be read in two ways.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "paper": {
+      "rule": "Each document is on A4 paper (the value paper).",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "section_order": {
+      "rule": "The contact data are first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "letter_counts": {
+      "rule": "The default is 4 paragraphs and 200 to 280 words.",
+      "values": {
+        "paragraphs": "4",
+        "words_min": "200",
+        "words_max": "280"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person when the ad or the site of the employer names one. With no name, greet the team that hires. Close with a plain and polite closing, and then the full name.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "values": {
+        "days": "21"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "dates": {
+      "rule": "In each part the newest entry is first. Each entry has its start and its end, as month and year. Leave no time without an entry when the facts permit it.",
+      "links": [
+        "https://europass.europa.eu/en/create-europass-cv"
+      ],
+      "state": "not confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter is short. One read page gives 1 page at most (this is the value page_limits.cover-letter), and a second page says that a letter does not have to be long or full of detail. The letter says why the person applies to this employer and to this role. It names examples from the CV that fit the ad. It does not tell the CV again. Some remote employers make the letter optional or ask questions in its place: do what the ad says.",
+      "links": [
+        "https://europass.europa.eu/en/create-europass-cover-letter",
+        "https://handbook.gitlab.com/handbook/hiring/interviewing/customer-support-interviewing/",
+        "https://www.todoist.com/inspiration/remote-job-application-advice"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "A remote employer reads the letter as a sample of how the person writes, because the team works in writing. Write clear and careful text with short paragraphs and with no spelling mistake. For the tone the read pages differ: one says to use a formal, polite tone, and one says to match the tone of the ad and of the site of the employer. The default is a polite tone, full sentences and no slang.",
+      "links": [
+        "https://automattic.com/how-we-hire/",
+        "https://www.todoist.com/inspiration/remote-job-application-advice",
+        "https://europass.europa.eu/en/create-europass-cover-letter"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "Give an example for each skill and each strength: say how the person used it and what came of it. Do not list qualities with no example. Show the projects and the results that fit the role. Show the experience with remote work or with work without supervision, such as work in a team in many time zones, self-employed work or an own project. One read page says: do not give remote work as the main reason of the application.",
+      "links": [
+        "https://www.todoist.com/inspiration/remote-job-application-advice",
+        "https://europass.europa.eu/en/create-europass-cv",
+        "https://automattic.com/how-we-hire/"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not send a letter that can go to another employer with small changes. Read about the employer first, and name one or two things of its product, its mission or its values. One read page names texts that fail: a letter that is a summary of the CV, a message such as \"let me know if you have a job for me\", an offer to work very long hours, the wish to \"work from home\" or to \"travel the world\" as the reason, and weak forms such as \"there should not be any problems\".",
+      "links": [
+        "https://www.todoist.com/inspiration/remote-job-application-advice",
+        "https://europass.europa.eu/en/create-europass-cover-letter",
+        "https://automattic.com/how-we-hire/"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "A remote employer often asks for more than a CV and a letter: answers to questions in the form, and later a test, a written interview, a take-home task or a paid trial. Some forms ask for links to work, such as a page with samples of the work or a code account. The system does not make these documents: the user gives them. Some employers say that the person must write such answers in own words and not with an AI tool: read the ad and the site of the employer for such a rule, and tell the user. Send no certificate with the application unless the ad asks for it. Employers ask for references late, near the offer.",
+      "links": [
+        "https://automattic.com/how-we-hire/",
+        "https://zapier.com/jobs/our-commitment-to-applicants",
+        "https://canonical.com/careers/hiring-process",
+        "https://automattic.com/show-us-your-best-work/",
+        "https://handbook.gitlab.com/handbook/hiring/candidate-faq/",
+        "https://www.todoist.com/inspiration/remote-job-application-advice"
+      ],
+      "state": "confirmed"
+    },
+    "salary": {
+      "rule": "State a pay in the application only when the ad or the form asks for it. The read employers speak about pay in a call with a recruiter or in a later interview, and some name the pay range there themselves. One read page says that the offer follows the pay of the market and not the earlier pay of the person.",
+      "links": [
+        "https://zapier.com/jobs/our-commitment-to-applicants",
+        "https://handbook.gitlab.com/handbook/hiring/candidate-faq/",
+        "https://canonical.com/careers/hiring-process"
+      ],
+      "state": "confirmed"
+    }
+  }
+}

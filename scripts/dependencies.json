@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "about": "The dependency list of the computer step (scripts/setup_computer.py). Each entry has a condition: always, or the name of a feature. A program of the system comes from the package manager, which sets its version: this list names the package. An install for the user only has a fixed version. The versions of the page reader, of Playwright and of agent-browser are those that the build of this system ran with. The version of PyJWT is the newest release at the time of the build: the build did not run it. Not in this list: the board (copied), a font file, and the script reader of the folder optional/restricted-sources/ (its install step is a file in that folder).",
+  "programs": [
+    {"program": "git", "when": "always", "apt": "git", "brew": "git"},
+    {"program": "jq", "when": "always", "apt": "jq", "brew": "jq"},
+    {"program": "pandoc", "when": "always", "apt": "pandoc", "brew": "pandoc"},
+    {"program": "pdfinfo", "when": "always", "apt": "poppler-utils", "brew": "poppler"},
+    {"program": "pdftotext", "when": "always", "apt": "poppler-utils", "brew": "poppler"},
+    {"program": "tmux", "when": "always", "apt": "tmux", "brew": "tmux"},
+    {"program": "node", "when": "always", "apt": "nodejs", "brew": "node"},
+    {"program": "npm", "when": "always", "apt": "npm", "brew": "node"},
+    {"program": "venv", "when": "always", "test": ["python3", "-c", "import ensurepip"], "apt": "python3-venv", "brew": "python@3.13"},
+    {"program": "pdflatex", "when": "always", "tex": true, "apt": "texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended", "brew": "--cask mactex-no-gui"},
+    {"program": "lualatex", "when": "always", "tex": true, "file": "luaotfload.sty", "apt": "texlive-luatex", "brew": "--cask mactex-no-gui"},
+    {"program": "latexmk", "when": "always", "tex": true, "apt": "latexmk", "brew": "--cask mactex-no-gui"},
+    {"program": "chktex", "when": "always", "tex": true, "apt": "chktex", "brew": "--cask mactex-no-gui"},
+    {"program": "flock", "when": "timer", "apt": "util-linux", "brew": "flock"},
+    {"program": "systemctl", "when": "timer", "apt": "systemd", "brew": null},
+    {"program": "pass-cli", "when": "pass-cli", "apt": null, "brew": null},
+    {"program": "herdr", "when": "herdr", "apt": null, "brew": null}
+  ],
+  "admin": {
+    "apt-get": "sudo apt-get install -y",
+    "brew": "brew install"
+  },
+  "user": [
+    {"program": "crwl", "when": "always", "commands": [
+      ["python3", "-m", "venv", ".venv"],
+      [".venv/bin/pip", "install", "--no-cache-dir", "crawl4ai==0.9.5", "playwright==1.65.1"],
+      [".venv/bin/playwright", "install"]
+    ]},
+    {"program": "playwright", "when": "always", "commands": [
+      ["python3", "-m", "venv", ".venv"],
+      [".venv/bin/pip", "install", "--no-cache-dir", "playwright==1.65.1"]
+    ]},
+    {"program": "agent-browser", "when": "always", "commands": [
+      ["npm", "install", "--no-save", "--no-package-lock", "--cache=node_modules/.npm", "agent-browser@0.34.0"],
+      ["node_modules/.bin/agent-browser", "install"]
+    ]},
+    {"program": "PyJWT", "when": "sheet", "test": [".venv/bin/python", "-c", "import jwt"], "commands": [
+      ["python3", "-m", "venv", ".venv"],
+      [".venv/bin/pip", "install", "--no-cache-dir", "PyJWT==2.15.1"]
+    ]}
+  ],
+  "texlive_user": {
+    "about": "TeX Live for the user only, for a user with no admin rights. Each line runs in the shell of the user, below the home folder. {collection} is the collection of the language of the CV.",
+    "folder": "texlive",
+    "lines": [
+      "mkdir -p \"$HOME/texlive/install\"",
+      "curl -fsSL https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz | tar -xz --strip-components=1 -C \"$HOME/texlive/install\"",
+      "perl \"$HOME/texlive/install/install-tl\" --no-interaction --scheme=small --texdir=\"$HOME/texlive/tl\" --texuserdir=\"$HOME/texlive/user\"",
+      "\"$HOME/texlive/tl/bin/\"*/tlmgr install collection-latexrecommended collection-fontsrecommended latexmk chktex enumitem titlesec tex-gyre ragged2e microtype setspace fancyhdr {collection}"
+    ]
+  },
+  "languages": [
+    {"names": ["german", "deutsch"], "babel": "ngerman", "file": "ngerman.ldf", "apt": "texlive-lang-german", "collection": "collection-langgerman", "sample": "Größe, Übung, Äpfel, Öl, Straße"},
+    {"names": ["english"], "babel": "english", "file": "english.ldf", "apt": null, "collection": "collection-langenglish", "sample": "A café, a naïve façade"},
+    {"names": ["portuguese", "português"], "babel": "portuguese", "file": "portuguese.ldf", "apt": "texlive-lang-portuguese", "collection": "collection-langportuguese", "sample": "ação, coração, maçã, três, avó, às, põe"},
+    {"names": ["french", "français"], "babel": "french", "file": "french.ldf", "apt": "texlive-lang-french", "collection": "collection-langfrench", "sample": "garçon, élève, où, naïve, être, août"},
+    {"names": ["spanish", "español"], "babel": "spanish", "file": "spanish.ldf", "apt": "texlive-lang-spanish", "collection": "collection-langspanish", "sample": "señor, año, cigüeña, canción, está"},
+    {"names": ["italian", "italiano"], "babel": "italian", "file": "italian.ldf", "apt": "texlive-lang-italian", "collection": "collection-langitalian", "sample": "città, perché, più, è, università"},
+    {"names": ["dutch", "nederlands"], "babel": "dutch", "file": "dutch.ldf", "apt": "texlive-lang-european", "collection": "collection-langeuropean", "sample": "één, coördinatie, reëel"}
+  ],
+  "plugin": {
+    "name": "writing-process",
+    "licence": "MIT",
+    "link": "https://github.com/natejungtechcomm/writing-process",
+    "commands": [
+      "claude plugin marketplace add natejungtechcomm/writing-process",
+      "claude plugin install writing-process@writing-process"
+    ]
+  }
+}

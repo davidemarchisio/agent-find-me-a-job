@@ -1,0 +1,28 @@
+% The second CV style: the first style with less space, and a header in two columns.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{cvstyle_v2}
+\RequirePackage{cvstyle}
+
+\setlist[itemize]{leftmargin=1.2em,itemsep=0.2ex,parsep=0.3ex,topsep=0.3ex}
+\titlespacing*{\section}{0pt}{1.5ex}{0.5ex}
+\setlength{\headheight}{13.6pt}
+
+% The header of the second style: the name on the left, the contact data on the right.
+\renewcommand{\cvnamesize}{\fontsize{26}{28}}
+\renewcommand{\cvheader}{%
+  \begin{minipage}[t]{0.6\textwidth}
+    \vspace{0pt}
+    \cvname
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.38\textwidth}
+    \vspace{0pt}
+    \raggedleft
+    \cvcontact
+  \end{minipage}\par
+  \vspace{0.8em}}
+
+\renewcommand{\cvrole}[3]{
+  \textbf{\color{AccentTeal}#1}\\[0.5ex]
+  \textbf{#2}{\color{TextGray}\,|\,#3}
+}

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "about": "The words of an ad that belong to no one country. scripts/job_state.py reads them for the filters and for the duplicate check, and adds the words of each pack of the user: a pack has the same field names in its region file. A new word is one more entry here or there, and no change of code.",
+  "company_forms": ["gmbh", "mbh", "ag", "se", "kg", "ug", "kgaa", "ev", "inc", "ltd", "llc", "plc", "co", "bv", "sa", "sarl"],
+  "gender_tags": ["m", "w", "f", "d", "x", "i", "div", "gn"],
+  "gender_words": ["all genders", "all gender", "gn", "gn*"],
+  "work_words": ["remote", "home office", "hybrid"],
+  "site_words": ["careers", "jobs", "www", "com", "org", "net", "online"],
+  "shared_first_words": ["bank", "the", "dr", "university", "it", "max", "global"],
+  "no_city_words": ["europe", "eu", "home office", "homeoffice", "worldwide"],
+  "unpaid_words": ["unpaid", "volunteer", "pro bono", "no salary", "no compensation", "not paid"],
+  "pay_hour_words": ["hour", "hourly", "hr", "/h", "p.h."],
+  "pay_month_words": ["month", "monthly", "/mo", "p.m."],
+  "pay_year_words": ["year", "yearly", "annual", "annually", "annum", "/yr", "p.a."]
+}

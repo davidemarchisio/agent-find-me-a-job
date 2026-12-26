@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "about": "The job sources for the UK, before setup. Setup copies the source pack for the UK (the folder regions/uk) here, tests it again, and adds the sources that it finds.",
+  "sources": []
+}

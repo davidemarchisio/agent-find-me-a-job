@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+"""The tool of `/setup sources`: it saves each checked source, it counts against the two
+limits, and it keeps the log of each address that a run asks for.
+
+The agent of the command finds the candidates and reads the terms. This file does each part
+that must not depend on an agent: the save after each source, the stop at a limit, the
+refusals, the test "a source works" and the state of the region. It writes configuration
+only: the sources file of the pack, and the two files of the run in the folder of the logs.
+
+Commands:
+    start [PACK [COUNTRY]]     begin a run, or go on with the run that was stopped. With no
+                               pack: the first pack of the profile. With no country: the
+                               country of the person. It prints what was kept.
+    fetch PACK URL [--plain]   the text of one page, through the page reader: the terms, a
+                               page with links. --plain: one plain request, with its status
+    may PACK READER URL        for an agent in a browser, before it opens an address:
+                               exit 0 it may, exit 1 it may not
+    add PACK JSON              save one checked source (the form: scripts/sources.py). It
+                               counts as one candidate.
+    read PACK ADDRESS          read one saved source with its reader and print its ads, each
+                               with a number
+    task PACK ADDRESS          for a browser reader of the five sources that is on: take its
+                               one search of the week and print the task of the agent
+    read PACK ADDRESS --lines  for the same reader: take the lines of the agent from the input,
+                               and print the ads that passed, each with a number
+    test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]
+                               the test "a source works" (scripts/source_works.py) on the
+                               ads of `read`. --region: the numbers of the ads in the
+                               region. --job: the numbers of the ads for a title of the
+                               user. --links-page: for a source with a search by word, a
+                               page of the site that holds a link of that search. --form:
+                               the search needs a form. It saves the test and the state.
+    tokens PACK NUMBER         add the tokens that the work on one candidate used. It works
+                               also after `end`, for the run that ended.
+    end PACK                   save the state of the region and end the run
+    log PACK [--all]           each address of the log with its robots.txt result. Exit 1
+                               when a line names a host of the five sources that no reader of
+                               the pack is on for. --all: also the
+                               kept logs of the runs before.
+    screen PACK                the sources in four groups: on, your choice, off, blocked. Each
+                               line names the status, the deciding sentence, its link and
+                               the date it was read.
+    switch PACK ADDRESS show|on|off
+                               show: the text that the user reads before the switch of one
+                               source. on, off: save the switch of the user. The status stays.
+    remove PACK ADDRESS        remove one source that the user added, from the sources file of
+                               the pack of the user. A source of the shared pack (the folder
+                               regions/) and a source of the five sites are not removed: the
+                               command says how to switch it off.
+    outside PACK ADDRESS on|off
+                               the option of the user for one source that is read as a list
+                               page: read it through the outside reader. It prints what that
+                               reader sees.
+    optional PACK              the readers of the five sources, each with its state and its
+                               fixed text. With no such folder: none.
+    optional PACK SOURCE READER on|off
+                               the switch of the user for one of these readers. It prints
+                               the fixed text of the source and saves the switch.
+
+Exit 3 means "save and stop": a limit is reached. All that was checked is saved.
+
+The rules:
+- The two limits: computer.loops.source_candidates (20 at the start) checked candidates, and
+  profile.limits.agents_week_tokens (15M at the start) tokens. At a limit `add` saves nothing
+  new. The run counts the tokens that the command reports with `tokens`. It cannot measure
+  the tokens of the session by itself.
+- Each `add` and each `test` saves at once, with one new file that replaces the old one. A
+  forced stop loses no saved source. `start` goes on with the same counts.
+- The five sources of scripts/sources.py (RESTRICTED) get no entry from `add`. Their readers
+  are in the folder that settings.path names "restricted-sources". This file reads two kinds
+  of data file there and imports no code: texts.json (the fixed texts) and entries/*.json
+  (one reader each: {"format": 1, "source": a name of RESTRICTED, "packs": [...] or absent
+  for each pack, "entry": a source in the form of scripts/sources.py, "default": true or
+  absent, "recommended": true or absent, "first": a sentence or absent, "install": the name
+  of a file of the folder or absent}). When the folder is not there, there is no such reader
+  and no switch. For a reader with "recommended" the command `optional PACK` prints the
+  sentence RECOMMENDED after the fixed text. For a reader with "first" it prints that
+  sentence before the fixed text: what the user can use beside this reader. For a reader
+  with "install" that is on, `optional PACK` and `optional ... on` print the command of the
+  install step of that reader. This file runs no install. A text with no switch that has
+  "countries" is shown only for a pack of one of these countries.
+- A reader with "default" is on by default. `start` writes its entry into the sources file
+  of the pack at the begin of a new run, with the switch on and the mark "by_default" in
+  each status of the entry, and it names these readers in "on by default". It does so one
+  time: an entry that the file holds is never written again, so a reader that the user
+  switched off stays off. The state stays as the entry names it (unclear or forbidden).
+- A reader with no "default" is off until the user switches it on: `optional ... on` copies
+  its entry into the sources file of the pack. The switch sets each status of the entry.
+- The switch of a source is the act of the user (sources.py switch). An allowed source is on,
+  and the user can switch it off: it is then in the group "your choice". `add` sets no switch,
+  and it keeps a switch of the user when the state of the status did not change.
+- The four groups, by what the user can do. "blocked": the site refused a request. "off": the
+  source has no status, or it needs a reader that is not built. "on": allowed, or switched on
+  by the user. "your choice": unclear or forbidden, with a switch. A source that the user
+  switched on is in "on" and keeps its status, and so does a reader that is on by default. A
+  reader of the five sources that has no saved entry is in "your choice". An allowed source,
+  a source of "off" and a blocked source have no switch.
+- The page reader is local. The outside reader is an option for one source: it is a service
+  of another company, and it sees the address of each page that it reads.
+- `end` saves the day on which the run ended. The state of setup reads it: the step is done
+  when a run of the user ended, also a run that found no source.
+- A block is a "no": the status of the source becomes blocked, and the host gets no new
+  request in this run, also not from the next command.
+- The log and the kept ads are those of one run: a new run begins with none. The log of the
+  run before is not removed: it gets the start day of its run and a number in its name, in
+  the same folder. One `read` serves one `test`.
+- The log holds no value of a query: such a value can be a key or a title of the user.
+- `read` tests the first 30 ads of a source. A source with an address that holds {q} has a
+  search by word; its search address must be a link of the page that --links-page names.
+- A source of the reader type api or pages with no entry for a reader of the system (feed,
+  ats, page) gets the state "needs a reader". The other reader types have no test here.
+- One case is different: a source of the reader type api that a reader of the optional part
+  reads, and that is on (on by default, or switched on by the user). `read` gives the leads of
+  the one search of the day of that reader, over PART_DAYS days, and `test` tests them as the
+  items of a source with no search by word. The page of a lead with no ad text is read by the
+  reader of its site. The search of the same day gets the same leads with no second request
+  (job_sources.part_search). So a reader that is on by default counts for the state of the region.
+- A second case: a source of the reader type browser that the browser reader of the optional
+  part reads (the file BROWSER_FILE there), and that is on. An agent in a browser reads its
+  list pages, so the test has three commands. `task` prints the task of the agent: it takes
+  the one search of the week of that reader, over PART_DAYS days. The agent does the task in
+  a browser that is logged in to nothing, and asks the reader before each address. Then
+  `read --lines` gives the lines of the agent to the reader, which keeps the leads that pass
+  and adds them to the jobs that the next search takes in. `test` tests these leads as the
+  ads of a source with no search by word: a lead has no ad text, so the page reader opens
+  the pages, under the rules of the host of each page. Each other source of the reader type
+  browser has no test here.
+
+Test: python3 scripts/test_setup_sources.py
+"""
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import fetch_ats  # noqa: E402
+import job_employer  # noqa: E402
+import job_fetch  # noqa: E402
+import job_sources  # noqa: E402
+import robots  # noqa: E402
+import settings  # noqa: E402
+import source_works  # noqa: E402
+import sources  # noqa: E402
+import text_script  # noqa: E402
+
+STOP = 3  # the exit code of "save and stop"
+TESTED = 30  # the ads of one source that a test reads
+PART_DAYS = 8  # the days of the search of a reader of the optional part in a test: those of the weekly search
+BROWSER, BROWSER_FILE = "browser", "browser_agent.py"  # the reader type of an agent in a browser, and its reader in the optional part
+AFTER_TASK = ("In setup the last command of the task is another one: give all the lines to "
+              "`python3 scripts/setup_sources.py read {pack} {address} --lines` on its input. It gives them to the reader.")
+FROM_TEST = ("tested", "ads", "samples", "test")  # the fields that only a test writes
+BLOCK_TEXT = "The site refused my request from this computer."
+RECOMMENDED = ("Setup recommends this reader for this pack: it can be one more working source of the country. "
+               "The text above still holds, and the choice is yours.")
+INSTALL = ("This reader needs one more install, for this reader only. Show the user this command and run it "
+           "only after a yes:")
+BY_DEFAULT = ("This reader is on by default. You can switch it off: python3 scripts/setup_sources.py optional "
+              "{pack} {source} {reader} off")
+NO_SWITCH = BLOCK_TEXT + " I do not go around a block. You can read the site yourself and give me the ads you like."
+GROUPS = ("on", "your choice", "off", "blocked")
+SWITCH_TEXT = {
+    "forbidden": "The terms or the robots.txt of this site forbid automated reading. The reader uses no login, reads at a low "
+                 "rate, and stops when the site blocks it. What this site does in practice was not checked. For the six large "
+                 "sites that were checked, the usual result was a block. If you switch it on, you decide this for your own use.",
+    "unclear": "The terms or the robots.txt of this site are not clear: the quoted text says why. The reader uses no login, "
+               "reads at a low rate, and stops when the site blocks it. If you switch it on, you decide this for your own use.",
+}
+OUTSIDE_TEXT = ("The outside reader ({host}) is a service of another company. It sees the address of each page that it reads "
+                "for this source. The local reader is the default.")
+URL = re.compile(r"https?://[^\s)\"'<>\]]+")
+_optional = fetch_ats._optional
+
+
+class SetupError(Exception):
+    """A problem that the caller can fix. The text names a field or a rule."""
+
+
+class Stop(Exception):
+    """A limit is reached: save and stop."""
+
+
+def _feed(pack, items):
+    return job_sources.read(
+        items, _optional(f"region.{pack}.countries", []), _optional(f"region.{pack}.country_names", []),
+        _optional("profile.targets.titles", []), _optional("profile.targets.title_words", []),
+        _optional("profile.targets.skip_words", []), _optional("profile.keys", {}))
+
+
+def _words():
+    return _optional("profile.targets.title_words", []) or _optional("profile.targets.titles", [])
+
+
+def _ats(pack, items):
+    return fetch_ats.read(
+        items, settings.get(f"region.{pack}.countries"), settings.get(f"region.{pack}.country_names"),
+        _optional(f"region.{pack}.posted_words", {}), _words(), _optional("profile.targets.skip_words", []))
+
+
+def _page(pack, items):
+    return job_employer.read(items, _words(), _optional("profile.targets.skip_words", []))
+
+
+READERS = {"feed": _feed, "ats": _ats, "page": _page}  # the field of a source, and the reader of the system for it
+
+
+def _file(pack, name):
+    """A file of the run in the folder of the logs. The folder is made."""
+    settings.path("sources", pack)  # refuses a name that is no pack
+    os.makedirs(settings.path("logs"), exist_ok=True)
+    return os.path.join(settings.path("logs"), f"setup-sources-{pack}{name}")
+
+
+def _log(pack):
+    """From here on, each address that a reader asks for gets a line in the log of the pack."""
+    os.environ[robots.LOG] = _file(pack, ".jsonl")
+
+
+def _run(pack, needed=True):
+    run = dict(_optional(f"sources.{pack}.run", {}))
+    if needed and run.get("state") != "open":
+        raise SetupError("no run is open: start one with the command start")
+    return run
+
+
+def _note(pack, **values):
+    for name, value in values.items():
+        settings.set(f"sources.{pack}.run.{name}", str(value))
+
+
+def _save(pack, items):
+    settings.set(f"sources.{pack}.sources", items)
+
+
+def _find(items, address):
+    for source in items:
+        if source["address"] == address:
+            return source
+    raise SetupError("no saved source has this address")
+
+
+def stop_reason(pack):
+    """Why the run must save and stop, or an empty text."""
+    run = _run(pack)
+    if int(run["checked"]) >= settings.get("computer.loops.source_candidates"):
+        return "the limit of candidates is reached"
+    if int(run["tokens"]) >= settings.get("profile.limits.agents_week_tokens"):
+        return "the token limit of the agents is reached"
+    return ""
+
+
+def write_default_readers(pack):
+    """Write the entry of each reader that is on by default into the sources file of the pack, when
+    the file does not hold it: the names of the readers that were written. An entry that the file
+    holds stays as it is, so a reader that the user switched off stays off."""
+    items = sources.load(pack)
+    written = []
+    for one in optional(pack).get("switches", ()):
+        if one["default"] and not any(s["address"] == one["address"] and s["reader"] == one["reader"] for s in items):
+            for status in one["entry"]["status"].values():
+                status.update(switched_on=True, by_default=True)
+            items.append(one["entry"])
+            written.append(f"{one['name']} ({one['reader']})")
+    if written:
+        _save(pack, items)
+    return written
+
+
+def _door(pack, items, check=None):
+    """The page reader of the run: a host that blocked gets no new request, also not from
+    the next command of the same run."""
+    check = check or job_fetch.make_check(items)
+
+    def guard(call):
+        def guarded(url, *more):
+            stopped = _run(pack).get("stopped", "").split()
+            if sources._host(url) in stopped:
+                raise job_fetch.Blocked("this host is stopped for the run")
+            try:
+                return call(url, *more)
+            except job_fetch.Blocked:
+                _note(pack, stopped=" ".join([*stopped, sources._host(url) or "-"]))
+                raise
+        return guarded
+
+    door = guard(check)
+    door.read = guard(check.read)
+    return door
+
+
+def start(pack=None, country=None, today=None):
+    """Begin a run or go on with the open one. It gives what was kept and what is left."""
+    pack = pack or settings.get("profile.regions")[0]
+    if not _optional(f"region.{pack}.countries", []):
+        settings.set(f"region.{pack}.countries", [country or settings.get("profile.person.country")])
+    try:
+        settings.get(f"sources.{pack}.sources")
+    except settings.SettingsError as error:
+        if not str(error).startswith("missing:"):
+            raise
+        _save(pack, [])
+    items = sources.load(pack)
+    new = _run(pack, needed=False).get("state") != "open"
+    if new:  # the state comes last: a stop in the middle of these lines begins the run again
+        if os.path.exists(_file(pack, ".jsonl")):  # the log of the run before is kept under the day of that run
+            day, n = _run(pack, needed=False).get("started") or "earlier", 1
+            while os.path.exists(_file(pack, f".{day}-{n}.jsonl")):
+                n += 1
+            os.replace(_file(pack, ".jsonl"), _file(pack, f".{day}-{n}.jsonl"))
+        if os.path.exists(_file(pack, "-ads.json")):  # the kept ads are those of one run
+            os.remove(_file(pack, "-ads.json"))
+        _note(pack, started=(today or dt.date.today()).isoformat(),
+              country=(country or settings.get(f"region.{pack}.countries")[0]).upper(),
+              checked=0, tokens=0, stopped="-", state="open")
+        settings.clear(f"sources.{pack}.run.ended")
+    written = write_default_readers(pack) if new else []
+    items = sources.load(pack)
+    run = _run(pack)
+    limit = settings.get("computer.loops.source_candidates")
+    return {
+        "pack": pack, "country": run["country"], "run": "new" if new else "continued",
+        "checked": int(run["checked"]), "left": max(0, limit - int(run["checked"])),
+        "tokens": int(run["tokens"]), "token_limit": settings.get("profile.limits.agents_week_tokens"),
+        "stop": stop_reason(pack), "on by default": written,
+        "kept": [{"address": s["address"], "reader": s["reader"],
+                  "status": sources.shown(s["status"][s["reader"]]) if s["reader"] in s["status"] else "no status",
+                  "test": s.get("test", {}).get("state", "")} for s in items],
+    }
+
+
+def add(pack, entry):
+    """Save one checked source. It gives the number of checked candidates."""
+    run = _run(pack)
+    if stop_reason(pack):
+        raise Stop(stop_reason(pack))
+    if not isinstance(entry, dict):
+        raise SetupError("not saved, the entry is not one source")
+    entry = {name: value for name, value in entry.items() if name not in FROM_TEST}
+    found = sources.problems([entry])
+    if found:
+        raise SetupError("not saved: " + "; ".join(line.replace("sources[0].", "") for line in found))
+    if sources.restricted(entry["address"]):
+        raise SetupError("not saved: this is one of the five sources. Its entry comes from the folder of its reader (the command optional)")
+    if any("switched_on" in status for status in entry["status"].values()):
+        raise SetupError("not saved: the switch is the act of the user (sources.py switch)")
+    items = sources.load(pack)
+    old = next((s for s in items if s["address"] == entry["address"] and s["reader"] == entry["reader"]), None)
+    if old:
+        for reader, status in entry["status"].items():
+            before = old["status"].get(reader, {})
+            if before.get("switched_on") is True and before.get("state") == status["state"]:
+                status["switched_on"] = True
+        items[items.index(old)] = {**{name: old[name] for name in FROM_TEST if name in old}, **entry}
+    else:
+        items.append(entry)
+    _save(pack, items)
+    _note(pack, checked=int(run["checked"]) + 1)
+    return int(run["checked"]) + 1
+
+
+def fetch(pack, url, plain=False, check=None):
+    """(status, text) of one page through the page reader of the run."""
+    _log(pack)
+    door = _door(pack, sources.load(pack), check)
+    return door(url) if plain else (200, door.read(url))
+
+
+def may(pack, reader, url, get=None):
+    """True when an agent in a browser may open the address: the list of hosts, then robots.txt."""
+    _log(pack)
+    items = sources.load(pack)
+    if sources._host(url) in _run(pack).get("stopped", "").split() or not sources.may_open(items, url, reader):
+        return False
+    return robots.permitted(url, sources.covered(items, url, reader), get)
+
+
+def _blocked(source, today):
+    """A block is a "no": the status of the reader type of the source becomes blocked."""
+    source["status"][source["reader"]] = {"state": "blocked", "quote": BLOCK_TEXT, "link": source["address"],
+                                          "read": today.isoformat()}
+
+
+def _part(items, source):
+    """The file of the reader of the optional part for a source that is on for it, or None: the
+    same rule as the search (job_sources.search_sources)."""
+    if any(source.get(name) for name in READERS) or source["reader"] != job_sources.READER:
+        return None
+    return job_sources.part_reader(items, source["address"]) if sources.on(source["status"].get(job_sources.READER)) else None
+
+
+def _browser(items, source):
+    """(the file of the browser reader of the optional part, the name of the source there) for a
+    source of the five that is on for an agent in a browser, or None."""
+    names = [name for name in (sources._host(source["address"]) or "").split(".") if name in sources.RESTRICTED]
+    path = os.path.join(settings.path("restricted-sources"), BROWSER_FILE)
+    on = source["reader"] == BROWSER and sources.on(source["status"].get(BROWSER))
+    return (path, names[0]) if on and names and os.path.isfile(path) else None
+
+
+def _agent(path, *args, lines=None):
+    """One call of the browser reader of the optional part: (exit code, what it printed, its error text)."""
+    try:
+        done = subprocess.run([sys.executable, "-B", path, *args], capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=job_sources.PART_TIMEOUT, **({"stdin": subprocess.DEVNULL} if lines is None else {"input": lines}))
+    except subprocess.TimeoutExpired:
+        raise SetupError("the browser reader gave no answer in its time") from None
+    return done.returncode, done.stdout, done.stderr
+
+
+def browser_task(pack, address, agent=None):
+    """The task of the agent for a browser reader of the optional part that is on. It takes the
+    one search of the week of that reader."""
+    _run(pack)
+    items = sources.load(pack)
+    browser = _browser(items, _find(items, address))
+    if not browser:
+        raise SetupError("no browser reader of the five sources is on for this source")
+    if sources._host(address) in _run(pack).get("stopped", "").split():
+        raise SetupError("this host is stopped for the run")
+    _log(pack)
+    code, text, error = (agent or _agent)(browser[0], "task", browser[1], pack, str(PART_DAYS))
+    if code or not text.strip():
+        raise SetupError("no task: " + (error.strip().rpartition(": ")[2] or "the reader gave none"))
+    return text.strip() + "\n" + AFTER_TASK.format(pack=pack, address=address)
+
+
+def read_source(pack, address, readers=None, today=None, search=None, lines=None, agent=None):
+    """Read one saved source with its reader: (the status line, its first ads). The ads are
+    kept for the test. A source of a reader of the optional part is read with the one search
+    of the day of that reader, over PART_DAYS days. lines: the lines of the agent in a browser,
+    for a browser reader of the optional part."""
+    _run(pack)
+    items = sources.load(pack)
+    source = _find(items, address)
+    field = next((name for name in READERS if source.get(name)), None)
+    part = None if field else _part(items, source)
+    browser = None if field or part else _browser(items, source)
+    if not field and not part and not browser:
+        raise SetupError("this source has no entry for a reader of the system: the command test gives its state")
+    if (lines is None) == bool(browser):
+        raise SetupError("an agent in a browser reads this source: get its task with the command task, and give the "
+                         "lines of the agent to read --lines" if browser else "this source has a reader: read it with no --lines")
+    if sources._host(address) in _run(pack).get("stopped", "").split():
+        raise SetupError("this host is stopped for the run")
+    _log(pack)
+    if browser:
+        name = source.get("name") or address
+        code, text, _ = (agent or _agent)(browser[0], "leads", browser[1], pack, lines=lines)
+        try:
+            state, *leads = [json.loads(line) for line in text.splitlines() if line.strip()] if code == 0 else [None]
+            lines = [{"source": name, "status": str(state["status"]), "jobs": len(leads), "error": str(state.get("error", ""))},
+                     *(lead for lead in leads if isinstance(lead, dict))]
+        except (ValueError, TypeError, KeyError):
+            lines = [{"source": name, "status": "failed", "jobs": 0, "error": "the browser reader gave no status"}]
+    elif part:
+        name = source.get("name") or address
+        try:
+            leads = (search or job_sources.part_search)(part, pack, PART_DAYS)
+            lines = [{"source": name, "status": "ok", "jobs": len(leads), "error": ""}, *leads]
+        except RuntimeError as error:  # the text is "<status>: <reason>" (job_sources.part_search)
+            state, _, reason = str(error).partition(": ")
+            lines = [{"source": name, "status": state if state in job_sources.FAILED else "failed", "jobs": 0, "error": reason}]
+    else:
+        alone = [s if s is source else {name: value for name, value in s.items() if name not in READERS} for s in items]
+        lines = list((readers or READERS)[field](pack, alone))
+    status, ads = lines[0], lines[1:TESTED + 1]
+    reason = text_script.off(" ".join(f"{ad.get('title') or ''} {ad.get('jd') or ''}" for ad in ads if isinstance(ad, dict)))
+    if reason:  # no source test for a language in a script that the user switched off
+        raise SetupError(f"no test for this source: {reason}")
+    if status["status"] == "blocked":
+        _note(pack, stopped=" ".join([*_run(pack).get("stopped", "").split(), sources._host(address)]))
+        _blocked(source, today or dt.date.today())
+        _save(pack, items)
+    with open(_file(pack, "-ads.json"), "w", encoding="utf-8") as f:
+        json.dump({"address": address, "status": status["status"], "ads": ads}, f, ensure_ascii=False)
+    return status, ads
+
+
+def test_source(pack, address, region=(), job=(), links_page=None, form=False, check=None, today=None):
+    """The test "a source works" for one saved source. It saves the test in the entry and
+    the state of the region: (the result, the state)."""
+    today = today or dt.date.today()
+    run = _run(pack)
+    items = sources.load(pack)
+    source = _find(items, address)
+    _log(pack)
+    part = _part(items, source) or _browser(items, source)
+    if check is None:  # the page of a job of a reader of the optional part goes to that reader
+        base = job_fetch.make_check(items)
+        check = job_sources.page_check(items, base)
+        check.read = base.read
+    door = _door(pack, items, check)
+    if form or not (part or any(source.get(name) for name in READERS)):
+        if source["reader"] not in ("api", "pages"):
+            raise SetupError("this reader type has no test in this version")
+        result = source_works.works(source, [], today, door, form=True)
+    else:
+        try:
+            with open(_file(pack, "-ads.json"), encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            kept = {}
+        if kept.get("address") != address:
+            raise SetupError("read this source first, with the command read")
+        for number, ad in enumerate(kept["ads"], 1):
+            ad.update(in_region=number in region, for_job=number in job)
+        search = "{q}" in address or source.get("feed", {}).get("kind") == "adzuna"
+        if search and not links_page:
+            raise SetupError("this source has a search by word: name a page of the site that holds a link of the search")
+        os.remove(_file(pack, "-ads.json"))  # one read for one test: the next test reads the source again
+        refused = None
+        try:
+            links = URL.findall(door.read(links_page)) if search else ()
+            result = source_works.works(
+                source, kept["ads"], today, door, _optional(f"region.{pack}.closed_words", []), search, address, links,
+                kept["status"] == "list only", own=True, feed=True if part else None)
+        except job_fetch.Blocked as error:
+            refused = error
+        if sources._host(address) in _run(pack).get("stopped", "").split():  # the site refused a request of this test
+            _blocked(source, today)
+            _save(pack, items)
+        if refused:
+            raise refused
+    source_works.record(source, [result], today, run["country"])
+    _save(pack, items)
+    return result, source_works.save_state(pack, today, run["country"])
+
+
+def tokens(pack, number):
+    """Add the tokens of one part of the work. It gives the sum of the run. A run that ended takes them too:
+    the count of the last part is often known only after `end`."""
+    run = _run(pack, needed=False)
+    if "tokens" not in run:
+        raise SetupError("no run was started: start one with the command start")
+    total = int(run["tokens"]) + settings._number(number, 0, 10 ** 12)
+    _note(pack, tokens=total)
+    return total
+
+
+def end(pack, today=None):
+    """Save the state of the region and end the run."""
+    run = _run(pack)
+    state = source_works.save_state(pack, today or dt.date.today(), run["country"])
+    items = sources.load(pack)
+    by_hand = []
+    for source in items:
+        status = source["status"].get(source["reader"])
+        if source.get("test", {}).get("state") == "needs a reader":
+            by_hand.append([source["address"], "needs a reader"])
+        elif not sources.on(status):
+            by_hand.append([source["address"], sources.shown(status) if status else "no status"])
+    _note(pack, state="ended", ended=(today or dt.date.today()).isoformat())
+    return {"state": state, **source_works.count(items), "candidates": int(run["checked"]),
+            "tokens": int(run["tokens"]), "sites to read yourself": by_hand}
+
+
+def group(source):
+    """The group of a source on the screen: one of GROUPS."""
+    status = source["status"].get(source["reader"])
+    if status and status["state"] == "blocked":
+        return "blocked"
+    if not status or source.get("test", {}).get("state") == "needs a reader":
+        return "off"
+    return "on" if sources.on(status) else "your choice"
+
+
+def screen(pack):
+    """{group: its lines}. A line: name, address, reader, status as it is shown, quote, link, read."""
+    items = sources.load(pack)
+    found = {name: [] for name in GROUPS}
+    for source in items:
+        status = source["status"].get(source["reader"]) or {}
+        shown = sources.shown(status) if status else "the terms were not read"
+        if source.get("test", {}).get("state") == "needs a reader":
+            shown += ", it needs a reader that is not built"
+        found[group(source)].append({
+            "name": source.get("name") or sources._host(source["address"]), "address": source["address"],
+            "reader": source["reader"], "status": shown,
+            **{name: status.get(name, "") for name in ("quote", "link", "read")}})
+    saved = {(source["address"], source["reader"]) for source in items}
+    for one in optional(pack).get("switches", ()):
+        if (one["address"], one["reader"]) not in saved:
+            status = one["entry"]["status"][one["reader"]]
+            found["your choice"].append({"name": one["name"], "address": one["address"], "reader": one["reader"],
+                                         "status": one["status"], **{name: status[name] for name in ("quote", "link", "read")}})
+    return found
+
+
+def switch_text(pack, address):
+    """The lines that the user reads before the switch of one source."""
+    if sources.restricted(address):  # first: a reader of the optional part has no saved entry before its first switch
+        raise SetupError("this is one of the five sources: its text and its switch are in the command optional")
+    source = _find(sources.load(pack), address)
+    status = source["status"].get(source["reader"])
+    if status and status["state"] == "blocked":
+        raise SetupError(NO_SWITCH + " This source has no switch.")
+    if status and status["state"] == "allowed" and source.get("test", {}).get("state") != "needs a reader":
+        return ["This source is allowed. You can switch it off, and on again."]
+    if not status or status["state"] not in sources.SWITCH or group(source) == "off":
+        raise SetupError("this source has no switch")
+    return [f'"{status["quote"]}"', f'{status["link"]}, read on {status["read"]}', SWITCH_TEXT[status["state"]]]
+
+
+def switch(pack, address, value):
+    """The switch of the user for one source, for its reader type. The status stays."""
+    switch_text(pack, address)
+    items = sources.load(pack)
+    source = _find(items, address)
+    sources.switch(source, source["reader"], value)
+    _save(pack, items)
+    return sources.shown(source["status"][source["reader"]])
+
+
+def _shared(pack):
+    """The addresses of the sources of the shared pack of this name: the file of the repo, not of the user."""
+    try:
+        with open(os.path.join(settings.ROOT, "regions", pack, "sources.json"), encoding="utf-8") as f:
+            items = json.load(f).get("sources")
+    except (OSError, ValueError, AttributeError):
+        return set()
+    return {source.get("address") for source in items if isinstance(source, dict)} if isinstance(items, list) else set()
+
+
+def remove(pack, address):
+    """Remove one source that the user added. It gives the number of removed entries."""
+    items = sources.load(pack)
+    _find(items, address)
+    if sources.restricted(address):
+        raise SetupError("not removed: this is a reader of one of the five sites. Switch it off with the command optional")
+    if address in _shared(pack):
+        raise SetupError("not removed: this is a source of the shared pack. Switch it off with the command switch")
+    kept = [source for source in items if source["address"] != address]
+    _save(pack, kept)
+    return len(items) - len(kept)
+
+
+def outside(pack, address, value):
+    """The option of the user: read one list page through the outside reader, or through the local one."""
+    items = sources.load(pack)
+    page = _find(items, address).get("page")
+    if not isinstance(page, dict) or page.get("kind") != "list":
+        raise SetupError("only a source that is read as a list page has this option")
+    name = next(iter(job_fetch.OUTSIDE))
+    if value:
+        page["reader"] = name
+    else:
+        page.pop("reader", None)
+    _save(pack, items)
+    return OUTSIDE_TEXT.format(host=job_fetch.OUTSIDE[name])
+
+
+def log(pack, earlier=False):
+    """The lines of the log, and the number of lines that name a host of the five sources that is off for each
+    reader type of the pack: a request that must not be made. A host that a reader of the optional part is on
+    for (on by default, or switched on by the user) is read by that reader, and its lines count as good. So do the lines
+    of a host whose source is blocked now: the reader was on until the site refused it. earlier: the lines of
+    the kept logs of the runs before come first."""
+    names = [_file(pack, ".jsonl")]
+    if earlier:
+        start = os.path.basename(_file(pack, "."))
+        names = sorted(os.path.join(settings.path("logs"), name) for name in os.listdir(settings.path("logs"))
+                       if name.startswith(start) and name.endswith(".jsonl") and name != start + "jsonl") + names
+    lines = []
+    for name in names:
+        try:
+            with open(name, encoding="utf-8") as f:
+                lines += [json.loads(line) for line in f if line.strip()]
+        except FileNotFoundError:
+            pass
+    items = sources.load(pack)
+    hosts = sources._hosts(items)
+
+    def refused(url):  # the site refused a request of a reader that was on: the line before the block is no fault
+        return any(isinstance(status, dict) and status.get("state") == "blocked"
+                   for found in hosts.get(sources._host(url), {}).values() for status in found)
+    return lines, sum(sources.restricted(line["address"]) and sources.off(items, line["address"]) and not refused(line["address"])
+                      for line in lines)
+
+
+def _part_file(*names):
+    """The data of one JSON file of the optional part."""
+    try:
+        with open(os.path.join(settings.path("restricted-sources"), *names), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict) or data.get("format") != settings.FORMAT:
+        raise SetupError("the optional part has a file that cannot be read: " + names[-1])
+    return data
+
+
+def optional(pack):
+    """The optional part for a pack: {} when the folder is not there. "switches": one for
+    each reader of the folder for this pack, with the fixed text of its source. "texts": the
+    fixed texts with no switch."""
+    folder = settings.path("restricted-sources")
+    if not os.path.isfile(os.path.join(folder, "texts.json")):
+        return {}
+    texts = _part_file("texts.json")
+    items = sources.load(pack)
+    switches = []
+    for name in sorted(os.listdir(os.path.join(folder, "entries")) if os.path.isdir(os.path.join(folder, "entries")) else ()):
+        if not name.endswith(".json"):
+            continue
+        data = _part_file("entries", name)
+        entry, key = data.get("entry"), data.get("source")
+        mark = data.get("recommended", False) is True  # a mark of the entry file: see RECOMMENDED
+        first, install = data.get("first", ""), data.get("install", "")
+        if (not isinstance(first, str) or not isinstance(install, str) or os.path.basename(install) != install
+                or install and not os.path.isfile(os.path.join(folder, install))):
+            raise SetupError("the optional part has an entry with a problem: " + name)
+        if pack not in data.get("packs", [pack]):
+            continue
+        entry = {"country": _optional(f"region.{pack}.countries", ["-"])[0], **entry} if isinstance(entry, dict) else entry
+        status = entry.get("status", {}).get(entry.get("reader")) if not sources.problems([entry]) else None
+        if (key not in sources.RESTRICTED or key not in texts.get("sources", {}) or not status
+                or any(s["state"] not in sources.SWITCH or "switched_on" in s for s in entry["status"].values())
+                or key not in sources._host(entry["address"]).split(".")):
+            raise SetupError("the optional part has an entry with a problem: " + name)
+        saved = next((s for s in items if s["address"] == entry["address"] and s["reader"] == entry["reader"]), None)
+        switches.append({"source": key, "name": texts["sources"][key]["name"], "reader": entry["reader"],
+                         "address": entry["address"], "text": texts["sources"][key]["text"], "entry": entry,
+                         "status": sources.shown((saved or entry)["status"][entry["reader"]]),
+                         "on": bool(saved) and sources.on(saved["status"][entry["reader"]]),
+                         "recommended": mark, "first": first.strip(), "install": install,
+                         "default": data.get("default", False) is True})
+    here = set(_optional(f"region.{pack}.countries", []))  # a text with `countries` is for a pack of one of them only
+    return {"state": texts.get("state", ""), "switches": switches,
+            "texts": [text for text in texts.get("no_switch", {}).values() if "countries" not in text or here & set(text["countries"])]}
+
+
+def optional_switch(pack, source, reader, value):
+    """The switch of the user for one reader of the five sources. It gives the fixed text. It
+    writes the entry of the reader into the sources file of the pack when the file does not hold
+    it, also for "off": so a reader that is on by default is not written again with the switch on."""
+    found = [s for s in optional(pack).get("switches", ()) if s["source"] == source and s["reader"] == reader]
+    if not found:
+        raise SetupError("the optional part has no such reader for this pack: no switch")
+    items = sources.load(pack)
+    for one in found:
+        saved = next((s for s in items if s["address"] == one["address"] and s["reader"] == reader), None)
+        if not saved and (value or one["default"]):
+            saved = one["entry"]
+            items.append(saved)
+        for each in saved["status"] if saved else ():  # an entry can hold a second status: the page reader of its job pages
+            sources.switch(saved, each, value)
+    _save(pack, items)
+    return found[0]["text"]
+
+
+def _after(args, name):
+    """The value that follows a named option, or None."""
+    return args[args.index(name) + 1] if name in args else None
+
+
+def _numbers(args, name):
+    return {int(n) for n in (_after(args, name) or "").split(",") if n}
+
+
+def main(args):
+    show = lambda value: print(json.dumps(value, ensure_ascii=False, indent=1))  # noqa: E731
+    command, rest = args[:1], args[1:]
+    try:
+        if command == ["start"] and len(rest) <= 2:
+            show(start(*rest))
+        elif command == ["fetch"] and len(rest) in (2, 3) and rest[2:] in ([], ["--plain"]):
+            status, text = fetch(rest[0], rest[1], len(rest) == 3)
+            print(f"status {status}\n{text}")
+        elif command == ["may"] and len(rest) == 3:
+            ok = may(*rest)
+            print("it may" if ok else "it may not")
+            return 0 if ok else 1
+        elif command == ["add"] and len(rest) == 2:
+            count = add(rest[0], json.loads(rest[1]))
+            print(f"saved: candidate {count} of {settings.get('computer.loops.source_candidates')}. You can leave now.")
+        elif command == ["task"] and len(rest) == 2:
+            print(browser_task(*rest))
+        elif command == ["read"] and (len(rest) == 2 or len(rest) == 3 and rest[2] == "--lines"):
+            status, ads = read_source(*rest[:2], lines=sys.stdin.read() if len(rest) == 3 else None)
+            show(status)
+            for number, ad in enumerate(ads, 1):
+                print(number, ad.get("title", ""), ad.get("location", ""), ad.get("posted", ""), ad.get("url", ""), sep="\t")
+        elif command == ["test"] and len(rest) >= 2:
+            options = rest[2:]
+            result, state = test_source(rest[0], rest[1], _numbers(options, "--region"), _numbers(options, "--job"),
+                                        _after(options, "--links-page"), "--form" in options)
+            show({"test": result["state"], "clauses": result["clauses"], "ads": result["ads"],
+                  "live samples": len(result["samples"]), "state of the region": state})
+        elif command == ["tokens"] and len(rest) == 2:
+            print(f"tokens of this run: {tokens(*rest)} of {settings.get('profile.limits.agents_week_tokens')}")
+            if _run(rest[0], needed=False).get("state") == "open" and stop_reason(rest[0]):
+                raise Stop(stop_reason(rest[0]))
+        elif command == ["end"] and len(rest) == 1:
+            show(end(rest[0]))
+        elif command == ["log"] and len(rest) in (1, 2) and rest[1:] in ([], ["--all"]):
+            lines, bad = log(rest[0], len(rest) == 2)
+            for line in lines:
+                print(line["address"], line["robots"], sep="\t")
+            if bad:
+                print(f"setup_sources: {bad} line(s) name a host of the five sources that is off", file=sys.stderr)
+                return 1
+        elif command == ["screen"] and len(rest) == 1:
+            for name, lines in screen(rest[0]).items():
+                print(f"{name}: {len(lines)}")
+                for one in lines:
+                    print(f"  {one['name']}, reader type {one['reader']}: {one['status']}\n    {one['address']}")
+                    if one["quote"]:
+                        print(f"    \"{one['quote']}\"\n    {one['link']}, read on {one['read']}")
+            print(f"A source of the group \"blocked\" has no switch. {NO_SWITCH}")
+        elif command == ["switch"] and len(rest) == 3 and rest[2] in ("show", "on", "off"):
+            if rest[2] == "show":
+                print("\n".join(switch_text(rest[0], rest[1])))
+            else:
+                shown = switch(rest[0], rest[1], rest[2] == "on")
+                print(f"saved: {rest[2]}. The status is: {shown}."
+                      + ("" if shown.startswith("allowed") else " The switch of the user never makes it \"allowed\"."))
+        elif command == ["remove"] and len(rest) == 2:
+            print(f"removed: {remove(*rest)} source. The search does not read it from now on.")
+        elif command == ["outside"] and len(rest) == 3 and rest[2] in ("on", "off"):
+            print(outside(rest[0], rest[1], rest[2] == "on"))
+            print(f"saved: the outside reader is {rest[2]} for this source.")
+        elif command == ["optional"] and len(rest) == 1:
+            part = optional(rest[0])
+            if not part.get("switches"):
+                print("The optional part has no reader for this pack: no switch.")
+            for one in part.get("switches", ()):
+                step = os.path.relpath(os.path.join(settings.path("restricted-sources"), one["install"] or "-"), settings.ROOT)
+                print(f"{one['name']} ({one['source']}), reader type {one['reader']}: {'on' if one['on'] else 'off'}, "
+                      f"status: {one['status']}\n  {one['address']}\n"
+                      + (f"  {one['first']}\n" if one["first"] else "") + f"  {one['text']}\n"
+                      + (f"  {RECOMMENDED}\n" if one["recommended"] else "")
+                      + (f"  {BY_DEFAULT.format(pack=rest[0], **one)}\n" if "on by default" in one["status"] else "")
+                      + (f"  {INSTALL} python3 {step} run\n" if one["on"] and one["install"] else ""))
+            for one in part.get("texts", ()):
+                print(f"{one['name']}: no switch\n  {one['text']}\n")
+        elif command == ["optional"] and len(rest) == 4 and rest[3] in ("on", "off"):
+            print(optional_switch(rest[0], rest[1], rest[2], rest[3] == "on"))
+            print(f"saved: {rest[3]}. The status stays as it is: the switch of the user never makes it \"allowed\".")
+            for one in optional(rest[0])["switches"] if rest[3] == "on" else ():
+                if (one["source"], one["reader"]) == (rest[1], rest[2]) and one["install"]:
+                    step = os.path.relpath(os.path.join(settings.path("restricted-sources"), one["install"]), settings.ROOT)
+                    print(f"{INSTALL} python3 {step} run")
+        else:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+    except Stop as reason:
+        print(f"save and stop: {reason}. All that was checked is saved.", file=sys.stderr)
+        return STOP
+    except (SetupError, sources.SourcesError, settings.SettingsError) as error:
+        print(f"setup_sources: {error}", file=sys.stderr)
+        return 1
+    except (ValueError, IndexError):
+        print("setup_sources: an argument has the wrong form", file=sys.stderr)
+        return 2
+    except PermissionError as error:  # refused or blocked: the text is one of scripts/job_fetch.py
+        print(f"setup_sources: not read: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:  # the text of the error can hold a path: only its kind is printed
+        print(f"setup_sources: not read or not written ({type(error).__name__})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

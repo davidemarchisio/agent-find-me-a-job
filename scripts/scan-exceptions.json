@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "about": "The one exception list of the scan (scripts/scan.py), and the reader strings that the base install never needs. An entry excuses the named checks for one file, or for one folder when the path ends with a slash. With \"section\" it excuses one section of a Markdown file. With \"values\" it excuses these values only. An entry with an empty path, an empty section or an empty value list excuses nothing: the ticket that adds the file fills it in. The check with the private search list has no exception. The scan fails everywhere else.",
+  "reader_strings": ["jobs-guest", "jobboerse-jobsuche", "apis.indeed.com", "jobspy"],
+  "exceptions": [
+    {
+      "path": "optional/restricted-sources/",
+      "checks": ["reader"],
+      "about": "The folder of the readers of the restricted sources."
+    },
+    {
+      "path": "",
+      "checks": ["reader"],
+      "about": "The one file with the list of hosts that are not read."
+    },
+    {
+      "path": "README.md",
+      "section": "The five sources whose terms forbid automated reading",
+      "checks": ["reader"],
+      "about": "The one README section on the five sources."
+    },
+    {
+      "path": "scripts/test_posting_guard.py",
+      "checks": ["task", "token"],
+      "values": ["#702", "GHSA-v7p7-p2vp-82vg"],
+      "about": "The upstream issue number and the advisory ID of the third-party code, and nothing else."
+    },
+    {
+      "path": "scripts/public-names.json",
+      "checks": ["email", "phone", "person", "domain", "company", "task", "token", "label"],
+      "about": "The tracked list of public names."
+    },
+    {
+      "path": "scripts/scan-exceptions.json",
+      "checks": ["reader"],
+      "about": "This file: it holds the reader strings, so that no other file holds them."
+    }
+  ]
+}

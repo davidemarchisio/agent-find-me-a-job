@@ -1,0 +1,40 @@
+{
+ "format": 1,
+ "about": "The fixed texts of the readers of the five sources. Setup shows the text of a source with its reader: the reader is on by default, and the user can switch it off. The texts report what the terms say and what happens in practice. They are not legal advice.",
+ "state": "tested live on 2026-12-26",
+ "sources": {
+  "linkedin": {
+   "name": "LinkedIn",
+   "text": "LinkedIn's terms forbid software that copies its pages, and this includes scripts and AI agents. This reader is on by default, and you can switch it off. It uses no login: it reads the public job search that LinkedIn shows to visitors, at most one search a day. It asks a library first, which sends the client name of a browser; for a job title that the library did not reach, it reads the same search itself. In practice LinkedIn refuses a client after a small number of requests; the reader then stops for that day, so on some days it gives few ads or ads with no ad text. We found no case of a legal step against a person who read job ads for their own search. Never give this system your LinkedIn login: LinkedIn restricts accounts that use automated tools, and that is the one real loss you can have."
+  },
+  "indeed": {
+   "name": "Indeed",
+   "text": "Indeed's terms forbid automated access without its written permission, and they name AI agents. The script reader is on by default, and you can switch it off. It does not use the public website: it presents itself as Indeed's phone app. The browser reader uses the public pages, is slower, and is off. In practice Indeed uses Cloudflare to block clients that look automated; a blocked reader stops. Indeed's own connector and your Indeed alert emails give you jobs from Indeed inside its rules."
+  },
+  "glassdoor": {
+   "name": "Glassdoor",
+   "text": "Glassdoor's terms forbid software that reads data from its service without written permission. The script reader is on by default, and you can switch it off. It uses no login and copies the network signature of a browser. In practice Glassdoor limits fast clients; a blocked reader stops. Glassdoor belongs to the same company as Indeed, so many ads can be the same. If the ads of Indeed are enough for you, switch this reader off."
+  },
+  "xing": {
+   "name": "XING",
+   "text": "XING's terms forbid software and scripts on its websites. This reader is on by default, and you can switch it off. It is an agent in a real browser that is not logged in; it reads the job lists once a week and opens no job page. The page reader of the system then reads the job page of a job that the search took in, for its ad text. In practice the site can show a captcha or a login wall; the agent then stops. We found no case of a legal step against a person for this. Do not log the agent's browser in to XING: an account that uses tools can be blocked."
+  },
+  "arbeitsagentur": {
+   "name": "Bundesagentur für Arbeit",
+   "text": "The agency's terms forbid robots and the use of programming interfaces without authorisation, and it made this text stricter on 10 November 2026. This reader is on by default, and you can switch it off. It calls the search interface of the agency's own website, with the client name of that website, without a login and at a low rate. The agency has said that it is against mass access; it has changed the interface before, so the reader can stop working at any time. We found no legal step against anyone who uses this interface. The reader never uses your account at the agency and takes no contact data that the agency keeps behind a captcha."
+  }
+ },
+ "no_switch": {
+  "france-travail": {
+   "name": "France Travail",
+   "countries": [
+    "FR"
+   ],
+   "text": "France Travail has an official API, but a private person cannot get access, and its conditions exclude a person's own job search. This system has no reader for it. Use the job alerts of your France Travail account: the system can read those emails in your mailbox."
+  },
+  "alert-emails": {
+   "name": "Alert emails (shown one time, for all sources)",
+   "text": "The system reads the job alert emails that the sites send to you, in your own mailbox, with read-only access. It makes no request to the site and does not click the links. To read the full ad, it uses the reader of that source when the reader is on; if not, it looks for the ad on the employer's own page."
+  }
+ }
+}

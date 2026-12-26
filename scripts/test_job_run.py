@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""Tests of the daily and the weekly search (scripts/job_run.py).
+
+Most tests run one search on stand-ins: the sources, the scorer and the board. The last class runs
+the command on a copy of the example person, with the sources of its pack replaced by invented
+ones, a table in place of the network, a stand-in of the scorer, and the real tracker and board.
+No test opens an address and no test calls a model. Each employer, title and address is invented.
+
+Run: python3 scripts/test_job_run.py
+"""
+import datetime as dt
+import errno
+import fcntl
+import json
+import os
+import shutil
+import sqlite3
+import stat
+import sys
+import tempfile
+import types
+import unittest
+from functools import partial
+from pathlib import Path
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.dont_write_bytecode = True
+import fetch_ats  # noqa: E402
+import job_fetch  # noqa: E402
+import job_pass  # noqa: E402
+import job_run  # noqa: E402
+import job_sources  # noqa: E402
+import job_state  # noqa: E402
+import robots  # noqa: E402
+import settings  # noqa: E402
+from test_job_flags import PERSON, ExamplePerson, make_person  # noqa: E402
+from test_job_pass import FakeBoard, FakeScorer, answer, failing, lead, src  # noqa: E402
+
+NOW = dt.datetime(2026, 11, 9, 7, 0, 0)
+USAGE = {"input_tokens": 100, "output_tokens": 20, "cache_creation_input_tokens": 5, "cache_read_input_tokens": 1000}
+
+
+def make_scorer(log, fail=False):
+    """A stand-in of the scorer of the scoring stage: one line in the token log for each call, with the
+    error of a failed call."""
+    def scorer(jds):
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({**USAGE, **({"error": "the model call failed: quota"} if fail else {})}) + "\n")
+        if fail:
+            raise RuntimeError("quota")
+        return [answer() for _ in jds]
+    return scorer
+
+
+class ListBoard(FakeBoard):
+    """A board whose list gives its cards with a history; note adds to the history."""
+
+    def __call__(self, *args):
+        if args[0] == "list" and isinstance(self.tasks, Exception):
+            raise self.tasks
+        if args[0] == "note":
+            for task in self.tasks:
+                if str(task["id"]) == str(args[1]):
+                    task.setdefault("history", []).append({"type": "note", "text": args[2]})
+        return super().__call__(*args)
+
+
+class Case(ExamplePerson):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        gap = mock.patch.object(job_pass, "RECHECK_GAP", 0)
+        gap.start()
+        self.addCleanup(gap.stop)
+
+    def search(self, label="daily", sources=None, board=None, fail=False, **opts):
+        folder = job_run.run_folder(self.tmp / "runs", NOW.date(), label)
+        if sources is None:
+            sources = [src("feed:a", [lead(), lead(company="Kranwerk", title="Teamleiter Lager")]), failing("feed:b")]
+        board = board or FakeBoard()
+        summary = job_run.run(label, NOW, folder, self.tmp / "jobs.db", sources, make_scorer(folder / "tokens.jsonl", fail),
+                              {}, board, fetch=lambda url: (404, ""), limits={}, aliases={}, **opts)
+        return folder, summary, board
+
+    def status(self):
+        con = sqlite3.connect(self.tmp / "jobs.db")
+        found = dict(con.execute("select title, status from jobs"))
+        con.close()
+        return found
+
+
+class Run(Case):
+    def test_a_daily_search_writes_its_name_its_tokens_and_a_failed_source(self):
+        folder, summary, board = self.search()
+        self.assertEqual((folder.name, (folder / "mode.txt").read_text()), ("2026-11-09-daily", "daily\n"))
+        self.assertEqual(json.loads((folder / "pass.json").read_text()), summary)
+        self.assertEqual((summary["pass"], summary["tokens"]), ("daily", sum(USAGE.values())))  # one call for both roles
+        self.assertEqual(summary["failed"], ["feed:b"])
+        self.assertEqual({s["source"]: (s["ok"], s["cards"]) for s in summary["sources"]}, {"feed:a": (1, 2), "feed:b": (0, 0)})
+        self.assertEqual((summary["open_roles"], summary["new_cards"], summary["card_ids"]), (2, 2, ["101", "102"]))
+        self.assertEqual([call[3] for call in board.calls if call[0] == "add"], ["application"] * 2)
+        self.assertEqual((summary["off"], summary["test_again"], summary["score_errors"]), ([], [], []))
+        again = self.search()[1]  # the same day: a second folder, and no role is scored two times
+        self.assertEqual((again["tokens"], again["new_cards"]), (0, 0))
+        self.assertTrue((self.tmp / "runs" / "2026-11-09-daily-2" / "pass.json").exists())
+
+    def test_the_daily_value_of_the_tokens_warns_and_stops_no_search(self):
+        make_person(self, profile={"limits.daily_search_tokens": sum(USAGE.values()) - 1})
+        with mock.patch("builtins.print") as printed:
+            folder, summary, _ = self.search()
+        self.assertIn("This value only warns: the search was not stopped", summary["limit_warning"])
+        self.assertEqual((summary["new_cards"], json.loads((folder / "pass.json").read_text())), (2, summary))  # the search came to its end
+        self.assertEqual(printed.call_args.args[0], summary["limit_warning"])
+
+    def test_the_first_search_of_a_new_user_is_not_held_to_the_daily_value(self):
+        make_person(self, profile={"limits.daily_search_tokens": 1})
+        runs = self.tmp / "runs"
+        own = job_run.run_folder(runs, NOW.date(), "daily")
+        (runs / "runs.md").write_text("a file, no folder")
+        self.assertTrue(job_run.first_search(runs, own))
+        job_run.write_log(job_run.run_folder(runs, NOW.date(), "weekly"), {"started": "x"})  # a search that was stopped
+        self.assertTrue(job_run.first_search(runs, own))
+        self.assertNotIn("limit_warning", self.search(first=True)[1])
+        self.assertFalse(job_run.first_search(runs, own))  # one search came to its end
+
+    def test_a_card_counts_for_each_source_that_found_its_role_in_the_pass(self):
+        summary = self.search(sources=[src("feed:a", [lead()]), src("site:b", [lead()]), src("ats:c", [])])[1]
+        self.assertEqual({s["source"]: s["cards"] for s in summary["sources"]}, {"feed:a": 1, "site:b": 1, "ats:c": 0})
+        again = self.search(sources=[src("site:b", [lead()])])[1]  # found again, but its card is not of this pass
+        self.assertEqual(again["sources"][0]["cards"], 0)
+
+    def test_a_source_that_is_off_is_listed(self):
+        summary = self.search(sources=[src("feed:a", [lead()]), src("feed:quiet", [lead()], enabled=False)])[1]
+        self.assertEqual((summary["off"], [s["source"] for s in summary["sources"]]), (["feed:quiet"], ["feed:a"]))
+
+    def test_the_warning_about_old_scoring_rules_is_in_the_log(self):
+        folder = self.search(warning="The scoring rules are older than the CV")[0]
+        self.assertEqual(json.loads((folder / "pass.json").read_text())["rubric_warning"], "The scoring rules are older than the CV")
+        self.assertNotIn("rubric_warning", self.search()[1])
+
+    def test_a_dead_model_stops_the_scoring_and_the_log_keeps_its_errors(self):
+        folder, summary, _ = self.search(fail=True)
+        saved = json.loads((folder / "pass.json").read_text())
+        self.assertEqual((saved["pass"], saved["new_cards"]), ("daily", 0))
+        self.assertNotIn("error", saved)
+        self.assertTrue(saved["score_errors"])
+        self.assertTrue(all("quota" in error for error in saved["score_errors"]))
+        self.assertEqual(saved["tokens"], 2 * sum(USAGE.values()))  # a failed call used tokens too
+
+    def test_an_error_of_the_run_is_in_the_log_with_the_tokens(self):
+        with self.assertRaises(RuntimeError):
+            self.search(board=ListBoard(RuntimeError("board down")))
+        saved = json.loads((self.tmp / "runs" / "2026-11-09-daily" / "pass.json").read_text())
+        self.assertIn("board down", saved["error"])
+        self.assertEqual(saved["tokens"], sum(USAGE.values()))
+        self.assertIn("finished", saved)
+
+    def test_a_new_run_in_the_same_second_skips_no_source(self):
+        self.search()
+        self.assertEqual({s["source"] for s in self.search()[1]["sources"]}, {"feed:a", "feed:b"})
+
+    def test_a_source_with_no_ad_in_three_searches_is_named_for_a_new_test(self):
+        quiet = lambda: [src("feed:a", [lead()]), src("feed:quiet", []), failing("feed:b"),  # noqa: E731
+                         src(job_pass.HAND, []), src("feed:off", [], enabled=False)]
+        self.assertEqual([self.search(sources=quiet())[1]["test_again"] for _ in range(2)], [[], []])
+        self.assertEqual(self.search(sources=quiet())[1]["test_again"], ["feed:quiet", "feed:b"])  # no lead by hand, no source that is off
+        found = [src("feed:a", [lead()]), src("feed:quiet", [lead(title="Disponent")]), src("feed:b", [])]
+        self.assertEqual(self.search(sources=found)[1]["test_again"], ["feed:b"])
+
+    def test_the_tokens_of_a_folder_leave_out_a_cut_line(self):
+        folder = self.tmp / "run"
+        folder.mkdir()
+        (folder / "tokens.jsonl").write_text(json.dumps(USAGE) + "\n" + '{"input_tok', encoding="utf-8")
+        (folder / "other_tokens.jsonl").write_text(json.dumps({"input_tokens": 7, "output_tokens": "x"}) + "\n[1]\n", encoding="utf-8")
+        self.assertEqual(job_run.tokens(folder), sum(USAGE.values()) + 7)
+
+
+class Weekly(Case):
+    def weekly(self, board, **opts):
+        checked = []
+        self.search("weekly", [src("feed:a", [])], board, sweep=lambda url: checked.append(url) or (404, ""),
+                    off=opts.pop("off", lambda url: False), **opts)
+        return checked
+
+    def test_the_sweep_sets_gone_roles_to_expired_and_only_the_weekly_search_runs_it(self):
+        self.search()  # the cards 101 and 102
+        checked = self.weekly(ListBoard([{"id": 101, "status": "todo"}, {"id": 102, "status": "todo"}]))
+        self.assertEqual(len(checked), 4)  # both open roles, both gone at both reads
+        self.assertEqual(set(self.status().values()), {"expired"})
+        logs = {f.name[11:]: json.loads((f / "pass.json").read_text()) for f in (self.tmp / "runs").iterdir()}
+        self.assertEqual((logs["weekly"]["expired"], logs["weekly"]["not_confirmed"]), (2, 0))
+        self.assertNotIn("expired", logs["daily"])
+
+    def test_the_sweep_skips_done_cards_and_runs_with_no_card_list(self):
+        self.search()
+        self.assertEqual(len(self.weekly(ListBoard([{"id": 101, "status": "done"}, {"id": 102, "status": "todo"}]))), 2)
+        con = job_state.connect(self.tmp / "jobs.db")
+        with con:
+            con.execute("update jobs set status='open'")
+        con.close()
+        with self.assertRaises(OSError):  # the cards need the board too; the sweep ran before them
+            self.weekly(ListBoard(OSError("board down")))
+        self.assertEqual(set(self.status().values()), {"expired"})
+
+    def test_a_card_of_the_same_run_gets_the_note(self):
+        board = ListBoard([])
+        real = board.__call__
+
+        def with_new_cards(*args):  # the list holds each card that this board made
+            got = real(*args)
+            if args[0] == "add":
+                board.tasks.append({"id": got["id"], "status": "todo"})
+            return got
+        self.search("weekly", [src("feed:a", [lead()])], with_new_cards, sweep=lambda url: (200, "Apply now"), off=lambda url: True)
+        self.assertEqual([c[1] for c in board.calls if c[0] == "note" and job_pass.NOT_CONFIRMED in c[2]], ["101"])
+
+    def test_a_role_that_is_not_confirmed_open_gets_one_note_on_its_card(self):
+        self.search()
+        board = ListBoard([{"id": 101, "status": "todo"}, {"id": 102, "status": "todo"}])
+        off = lambda url: "Kranwerk" in url  # noqa: E731 - the source of one of the two roles is off
+        for _ in range(2):
+            self.weekly(board, off=off)
+        notes = [call for call in board.calls if call[0] == "note" and job_pass.NOT_CONFIRMED in call[2]]
+        self.assertEqual([call[1] for call in notes], ["102"])
+        self.assertEqual(self.status(), {"Lagerleiter": "expired", "Teamleiter Lager": "open"})
+        log = json.loads((self.tmp / "runs" / "2026-11-09-weekly-2" / "pass.json").read_text())
+        self.assertEqual(log["not_confirmed"], 1)
+
+
+class Log(Case):
+    def test_the_log_is_replaced_whole(self):
+        folder = self.search()[0]
+        before = (folder / "pass.json").read_text()
+        with mock.patch.object(job_run.os, "replace", side_effect=OSError("stopped")):  # it stops before the rename
+            with self.assertRaises(OSError):
+                job_run.write_log(folder, {"pass": "daily"})
+        self.assertEqual((folder / "pass.json").read_text(), before)
+        self.assertEqual(sorted(p.name for p in folder.iterdir() if "pass.json" in p.name), ["pass.json"])
+        old = folder / ".pass.json.old"
+        old.write_text("{")  # a stopped run left it
+        job_run.write_log(folder, {"pass": "daily"})
+        self.assertFalse(old.exists())
+        self.assertEqual((folder / "pass.json").stat().st_mode & 0o777, 0o666 & ~job_run.UMASK)
+        (folder / ".pass.json.dir").mkdir()  # a folder with such a name does not stop the run
+        with self.assertRaises(TypeError):
+            job_run.write_log(folder, {"bad": object()})  # it fails while it writes the temporary file
+        self.assertEqual(json.loads((folder / "pass.json").read_text()), {"pass": "daily"})
+        self.assertEqual(sorted(p.name for p in folder.iterdir() if "pass.json" in p.name), [".pass.json.dir", "pass.json"])
+
+    def test_the_file_is_synced_before_the_rename_and_the_folder_after_it(self):
+        order, real_sync, real_replace = [], os.fsync, os.replace
+
+        def fsync(fd):
+            order.append("folder" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+            real_sync(fd)
+
+        def replace(a, b):
+            order.append("rename")
+            real_replace(a, b)
+        with mock.patch.object(job_run.os, "fsync", fsync), mock.patch.object(job_run.os, "replace", replace):
+            job_run.write_log(self.tmp, {"pass": "daily"})
+        self.assertEqual(order, ["file", "rename", "folder"])
+
+    def test_a_folder_that_cannot_be_synced_keeps_the_log(self):
+        real = os.fsync
+
+        def fsync(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "no sync of a folder here")
+            real(fd)
+        with mock.patch.object(job_run.os, "fsync", fsync):
+            job_run.write_log(self.tmp, {"pass": "daily"})
+        self.assertEqual(json.loads((self.tmp / "pass.json").read_text()), {"pass": "daily"})
+
+    def test_the_log_is_never_written_through_a_planted_link(self):
+        names, real_glob = iter(["planted", "fresh"]), Path.glob
+        with mock.patch.object(job_run.tempfile, "_get_candidate_names", return_value=names), \
+                mock.patch.object(Path, "glob", lambda self, pat: iter(()) if pat == ".pass.json.*" else real_glob(self, pat)):
+            (self.tmp / ".pass.json.planted").symlink_to(self.tmp / "elsewhere")
+            job_run.write_log(self.tmp, {"pass": "daily"})
+        self.assertFalse((self.tmp / "elsewhere").exists())
+        self.assertEqual(json.loads((self.tmp / "pass.json").read_text()), {"pass": "daily"})
+
+
+class Folders(Case):
+    def test_resumable_takes_the_newest_folder_only_when_its_run_stopped(self):
+        def folder(name, log=None):
+            (self.tmp / name).mkdir()
+            if log is not None:
+                (self.tmp / name / "pass.json").write_text(log if isinstance(log, str) else json.dumps(log))
+            return self.tmp / name
+        day = NOW.date()
+        self.assertIsNone(job_run.resumable(self.tmp, day, "daily"))  # no folder today
+        folder("2026-11-09-daily", {"started": "2026-11-09T06:00:00", "sources": []})
+        self.assertIsNone(job_run.resumable(self.tmp, day, "daily"))  # finished
+        stopped = folder("2026-11-09-daily-2", {"pass": "daily", "started": "2026-11-09T07:00:00"})
+        self.assertEqual(job_run.resumable(self.tmp, day, "daily"), (stopped, "2026-11-09T07:00:00"))
+        self.assertIsNone(job_run.resumable(self.tmp, day, "weekly"))  # another search
+        folder("2026-11-09-daily-3")
+        self.assertIsNone(job_run.resumable(self.tmp, day, "daily"))  # the newest has no log: an older stop stays closed
+        folder("2026-11-09-daily-4", "{no json")
+        self.assertIsNone(job_run.resumable(self.tmp, day, "daily"))
+
+    def test_searches_take_turns_on_the_state_file(self):
+        with job_run.pass_lock(self.tmp):
+            with open(self.tmp / job_run.LOCK, "a") as other:
+                with self.assertRaises(BlockingIOError):  # a second search waits while one writes
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(self.tmp / job_run.LOCK, "a") as other:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free after the search
+
+    def test_the_senior_option_keeps_the_higher_levels_and_each_lead_by_hand(self):
+        names = ["Lagerleiter", "Bereichsleiter Logistik", "Teamleiter Lager", "Mitarbeiter Lager"]
+        leads = [lead(title=title) for title in names] + [None]
+        with mock.patch.object(job_run.job_levels, "floor", lambda: 2):
+            on = job_run.senior_only([src("feed:a", leads), src(job_pass.HAND, [lead(title="Mitarbeiter Lager")])])
+        self.assertEqual([ln and ln["title"] for ln in on[0]["fetch"]()], names[:2] + [None])  # a bad lead is counted later
+        self.assertEqual([ln["title"] for ln in on[1]["fetch"]()], ["Mitarbeiter Lager"])  # the user chose it
+        self.assertTrue(job_run.parse(["weekly", "--senior"]).senior)
+        self.assertFalse(job_run.parse(["daily"]).senior)
+
+    def test_the_fetch_log_is_in_the_folder_of_the_run_when_no_other_file_is_named(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(robots.LOG, None)
+            with job_run.fetch_log(self.tmp):
+                self.assertEqual(os.environ[robots.LOG], str(self.tmp / "fetch.jsonl"))
+            self.assertNotIn(robots.LOG, os.environ)
+            os.environ[robots.LOG] = "named"
+            with job_run.fetch_log(self.tmp):
+                self.assertEqual(os.environ[robots.LOG], "named")
+            self.assertEqual(os.environ[robots.LOG], "named")
+
+
+PUBLIC = lambda host, port=None, **more: [(0, 0, 0, "", ("93.184.216.34", 0))]  # noqa: E731 - a public address
+BOARD = "https://boards.kranwerk.example/v1/boards/kranwerk/jobs"
+FEED = "https://stellen.amt.example/feed.xml"
+CLOSED = "https://stellen.gesperrt.example/feed.xml"  # its robots.txt forbids each address
+UNCLEAR = "https://stellen.unklar.example/feed.xml"  # not switched on
+AD = "<html><main><h1>%s</h1><p>" + "Wir suchen eine Leitung für unser Lager mit zwei Schichten. " * 12 + "</p></main></html>"
+
+
+def entry(address, name, state="allowed", **more):
+    status = {"state": state, "quote": "The deciding sentence.", "link": address, "read": "2026-11-01"}
+    return {"reader": "api", "name": name, "address": address, "country": "DE", "status": {"api": status}, **more}
+
+
+class Net:
+    """The network as a table: address -> (status, body). Each asked address is recorded."""
+
+    def __init__(self, pages):
+        self.pages, self.calls = pages, []
+
+    def __call__(self, url, body=None):
+        self.calls.append(url)
+        return self.pages.get(url, (404, b""))
+
+
+def invented_pack(my):
+    """Put four invented sources in the place of the sources of the pack, in a copy of the example person.
+    Returns the network of these sources as a table."""
+    items = [entry(BOARD, "Kranwerk", ats="greenhouse"), entry(FEED, "Amt", feed={"kind": "rss", "company": r"Arbeitgeber: ([^.]*)\.", "text": True}),
+             entry(CLOSED, "Gesperrt", feed={"kind": "rss"}), entry(UNCLEAR, "Unklar", "unclear", feed={"kind": "rss"})]
+    (Path(my) / "region" / "de" / "sources.json").write_text(json.dumps({"format": 1, "sources": items}), encoding="utf-8")
+    day = dt.date.today().isoformat()
+    item = ("<item><title>%s</title><link>https://stellen.amt.example/stelle/%d</link>"
+            "<pubDate>" + dt.datetime.now().strftime("%a, %d %b %Y 08:00:00 +0000") + "</pubDate><description>Arbeitgeber: Hafenamt Musterstadt. " + AD[AD.index("Wir"):AD.index("<", AD.index("Wir"))] + "</description></item>")
+    jobs = [{"title": "Teamleiter Lager", "absolute_url": "https://www.kranwerk.example/jobs/1",
+             "location": {"name": "Musterstadt"}, "first_published": day + "T08:00:00Z"}]
+    return Net({
+        BOARD: (200, json.dumps({"jobs": jobs}).encode()),
+        "https://www.kranwerk.example/jobs/1": (200, (AD % "Teamleiter Lager").encode()),  # the own site of the employer
+        FEED: (200, ("<rss><channel>%s</channel></rss>" % (item % ("Lagerleiter", 1))).encode()),
+        "https://stellen.gesperrt.example/robots.txt": (200, b"User-agent: *\nDisallow: /"),
+    })
+
+
+def offline(table):
+    """The patches that put the table in the place of the network: no reader opens an address."""
+    quiet = lambda seconds: None  # noqa: E731
+    return [mock.patch.object(fetch_ats, "run", partial(fetch_ats.run, get=table, sleep=quiet)),
+            mock.patch.object(job_sources, "run", partial(job_sources.run, get=table, sleep=quiet)),
+            mock.patch.object(job_fetch, "make_check", partial(job_fetch.make_check, get=table, resolve=PUBLIC)),
+            mock.patch.object(job_pass, "RECHECK_GAP", 0)]
+
+
+class Command(unittest.TestCase):
+    """The command on a copy of the example person."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.my = Path(folder.name) / "my"
+        shutil.copytree(PERSON, self.my)
+        self.table = invented_pack(self.my)
+        scorer = types.SimpleNamespace(make_scorer=make_scorer, make_same_role=lambda log: None, rubric_warning=lambda: None,
+                                       rules=lambda: "the rules")
+        titles = types.SimpleNamespace(age_warning=lambda now: None)
+        metrics = types.SimpleNamespace(render=lambda runs: "the run list")
+        patches = [mock.patch.dict(os.environ, {settings.VARIABLE: str(self.my)}),
+                   mock.patch.dict(sys.modules, {"job_scorer": scorer, "job_aliases": titles, "run_metrics": metrics}),
+                   *offline(self.table)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop(robots.LOG, None)
+        robots.SEEN.clear()
+        self.addCleanup(robots.SEEN.clear)
+
+    def log(self, label="daily", n=""):
+        return json.loads((self.my / "search" / "runs" / f"{dt.date.today():%Y-%m-%d}-{label}{n}" / "pass.json").read_text())
+
+    def rows(self):
+        con = sqlite3.connect(self.my / "search" / "job-search.db")
+        con.row_factory = sqlite3.Row
+        found = [dict(r) for r in con.execute("select * from jobs order by title")]
+        con.close()
+        return found
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_one_daily_search_of_the_example_person_ends_with_scored_candidates(self):
+        settings.set("computer.tools.node", shutil.which("node"))
+        with mock.patch("builtins.print"):
+            job_run.main(["daily"])
+        log = self.log()
+        self.assertEqual({s["source"]: (s["ok"], s["leads"], s["cards"]) for s in log["sources"]},
+                         {job_pass.HAND: (1, 0, 0), "ats:Kranwerk": (1, 1, 1), "feed:Amt": (1, 1, 1), "feed:Gesperrt": (0, 0, 0)})
+        self.assertEqual((log["off"], log["failed"]), (["feed:Unklar"], ["feed:Gesperrt"]))
+        self.assertEqual((log["open_roles"], log["new_cards"]), (2, 2))
+        self.assertEqual([(r["title"], r["status"], r["fit"], r["language"]) for r in self.rows()],
+                         [("Lagerleiter", "open", 80, "German"), ("Teamleiter Lager", "open", 80, "German")])
+        cards = json.loads((self.my / "board.json").read_text())["tasks"]
+        self.assertEqual(sorted(card["title"] for card in cards), ["Hafenamt Musterstadt application: Lagerleiter (German) 80%",
+                                                                   "Kranwerk application: Teamleiter Lager (German) 80%"])
+        # The log of the addresses holds no fetch of a forbidden address.
+        folder = self.my / "search" / "runs" / f"{dt.date.today():%Y-%m-%d}-daily"
+        lines = [json.loads(line) for line in (folder / "fetch.jsonl").read_text().splitlines()]
+        forbidden = [line["address"] for line in lines if line["robots"].startswith("forbidden")]
+        self.assertEqual(forbidden, [CLOSED])
+        self.assertNotIn(CLOSED, self.table.calls)
+        self.assertFalse([url for url in self.table.calls if "unklar" in url])  # no request to a source that is off
+        self.assertLessEqual({url for url in self.table.calls if not url.endswith("/robots.txt")},
+                             {line["address"] for line in lines if line["robots"] == "permitted"})
+
+    def test_a_stopped_search_continues_in_its_folder_and_reads_only_the_sources_that_are_left(self):
+        fetched, stop = [], ["s3"]
+
+        def source(name):
+            def fetch():
+                fetched.append(name)
+                if name in stop:
+                    stop.remove(name)
+                    raise KeyboardInterrupt
+                return [lead(company=f"Kranwerk {name}")]
+            return {"name": name, "enabled": True, "fetch": fetch}
+        held = []
+
+        def resumable(runs, today, label):  # the choice is made under the lock
+            with open(runs / job_run.LOCK, "a") as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+            return real(runs, today, label)
+        real = job_run.resumable
+        with mock.patch.object(job_run, "pass_sources", lambda label, today, folder=None: [source(n) for n in ("s1", "s2", "s3")]), \
+                mock.patch.object(job_run.job_cards, "board_cli", FakeBoard()), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}), \
+                mock.patch.object(job_run, "resumable", resumable), mock.patch("builtins.print"):
+            with self.assertRaises(KeyboardInterrupt):
+                job_run.main(["daily"])
+            fetched.clear()
+            job_run.main(["daily"])
+            self.assertEqual((fetched, held), (["s3"], [True, True]))
+            runs = self.my / "search" / "runs"
+            self.assertEqual([p.name for p in runs.iterdir() if p.is_dir()], [f"{dt.date.today():%Y-%m-%d}-daily"])  # no second folder
+            log = self.log()
+            self.assertEqual(([s["source"] for s in log["sources"]], log["open_roles"]), (["s1", "s2", "s3"], 3))
+            self.assertIsNone(real(runs, dt.date.today(), "daily"))  # finished: the next run is a new one
+
+    def test_the_weekly_search_runs_the_sweep_and_the_run_list_is_rebuilt(self):
+        printed = []
+        self.table.pages[lead()["url"]] = (200, b"Apply now")
+        with mock.patch.object(job_run, "pass_sources", lambda label, today, folder=None: [src("feed:a", [lead()])]), \
+                mock.patch.object(job_run.job_cards, "board_cli", FakeBoard()), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}), \
+                mock.patch("builtins.print", lambda *args, **more: printed.append(args[0])):
+            job_run.main(["weekly"])
+        log = self.log("weekly")
+        self.assertEqual((log["pass"], log["expired"], log["not_confirmed"]), ("weekly", 0, 0))  # its page is live
+        self.assertEqual(printed[-1], "the run list")
+
+    def test_no_search_starts_without_the_scorer_and_without_the_applied_roles(self):
+        with mock.patch.dict(sys.modules, {"job_scorer": None}):
+            with self.assertRaises(ImportError):
+                job_run.main(["daily"])
+        with mock.patch.object(job_run.job_applied, "fetch", side_effect=RuntimeError("the tracker or the board gave no list")):
+            with self.assertRaises(RuntimeError):
+                job_run.main(["daily"])
+        self.assertFalse((self.my / "search" / "runs").exists())  # a search that cannot start leaves nothing
+
+    def test_no_search_starts_without_scoring_rules_and_an_old_title_list_gives_a_warning(self):
+        real = {name: sys.modules.pop(name, None) for name in ("job_scorer", "job_aliases")}  # the real scripts, not the stand-ins
+        import job_aliases
+        import job_scorer
+        printed = []
+        try:
+            with mock.patch.object(job_run.job_applied, "fetch", side_effect=RuntimeError("stop here")), \
+                    mock.patch("builtins.print", lambda *args, **more: printed.append(args[0])):
+                with self.assertRaises(RuntimeError):
+                    job_run.main(["daily"])
+                self.assertEqual(printed, [job_aliases.age_warning(dt.datetime.now())])  # the example list has no date
+                os.remove(self.my / "search" / "scoring-rules.md")
+                with self.assertRaises(job_scorer.ScoringRulesError):
+                    job_run.main(["daily"])
+        finally:
+            sys.modules.update({name: module for name, module in real.items() if module})
+        self.assertIn("never built or reviewed", printed[0])
+        self.assertFalse((self.my / "search" / "runs").exists())
+
+    def test_the_sources_of_a_search_are_the_leads_by_hand_and_the_sources_of_the_pack(self):
+        (self.my / "search" / "inbox.jsonl").write_text(json.dumps(
+            {"company": "Nordhafen Umschlag Betrieb", "title": "Buchhalter", "url": "https://stellen.unklar.example/stelle/9"}) + "\n")
+        found = job_run.pass_sources("daily", dt.date.today())
+        self.assertEqual([(s["name"], s["enabled"]) for s in found],
+                         [(job_pass.HAND, True), ("ats:Kranwerk", True), ("feed:Amt", True), ("feed:Gesperrt", True), ("feed:Unklar", False)])
+        self.assertEqual([ln["refused"] for ln in found[0]["fetch"]()], [job_sources.REFUSED])
+
+
+if __name__ == "__main__":
+    unittest.main()

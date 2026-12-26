@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "system": "linux",
+  "device_id": "example-device-0001",
+  "backup_folder": "none",
+  "browsers": {
+    "form_browser": "chromium",
+    "search_agents": "/usr/bin/chromium"
+  },
+  "ports": {
+    "form_browser": 9222,
+    "search_agents": 9300
+  },
+  "profiles": {
+    "search_agents": "/home/example/agent-find-me-a-job/my/browser-profiles",
+    "form_browser": "/home/example/agent-find-me-a-job/my/browser-profiles/form-browser"
+  },
+  "forms": "browser",
+  "tools": {
+    "pdflatex": "/usr/bin/pdflatex",
+    "pdftotext": "/usr/bin/pdftotext",
+    "node": "/usr/bin/node",
+    "git": "/usr/bin/git"
+  },
+  "loops": {
+    "batch_wait_seconds": 600,
+    "source_candidates": 20
+  },
+  "models": {
+    "default": "sonnet"
+  }
+}

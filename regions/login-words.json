@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "about": "The words of a login page that belong to no one country. scripts/fill_login.js reads them, and adds the words of each pack of the user: a pack has the same field names in its region file. A new word is one more entry here or there, and no change of code. A submit word is the full text of a button that sends a login. A create word is a part of the text of a button that makes an account. A failure word is the start of a word in a message that says that the login failed; with a hyphen before it, it is found inside a longer word too.",
+  "login_submit_words": ["sign in", "signin", "log in", "login", "next", "continue"],
+  "login_create_words": ["create", "regist", "sign up", "signup"],
+  "login_failure_words": ["lock", "invalid", "incorrect", "failed", "denied", "not recogni", "wrong", "could not", "try again"]
+}

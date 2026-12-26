@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "tracks": {
+    "Contabilidade": [
+      "Contador",
+      "Analista Contábil",
+      "Analista de Contabilidade",
+      "Contador Pleno"
+    ],
+    "Fiscal": [
+      "Analista Fiscal",
+      "Analista Tributário"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "source": "indeed",
+ "about": "The entry of the script reader indeed.py. Setup writes it into the sources file of the user at the start of the sources step, with the switch on. The library of the reader sends each search to this one address, for each country. The country of the pack is an option of that search, and each ad of the answer has its link on the Indeed site of that country: so this reader counts as a source of the country (COUNTRY_SITES in scripts/source_works.py). The quote is from the terms of the site, section 21, Site Rules.",
+ "first": "Beside this reader: Indeed's own connector and your Indeed alert emails give you jobs from Indeed inside its rules. In this version the connector is a channel by hand: you use it yourself.",
+ "install": "install_script_reader.py",
+ "default": true,
+ "entry": {
+  "reader": "api",
+  "name": "Indeed (script reader)",
+  "address": "https://apis.indeed.com/graphql",
+  "status": {
+   "api": {
+    "state": "forbidden",
+    "quote": "Use any automated system (bots, scrapers, spiders, AI or Agentic AI) to access, data-mine, or submit content to the Site, in bulk or otherwise, without Indeed's express written permission",
+    "link": "https://www.indeed.com/legal",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

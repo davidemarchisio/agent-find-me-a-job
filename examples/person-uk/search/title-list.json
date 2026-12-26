@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "tracks": {
+    "Nursing": [
+      "Staff Nurse",
+      "Registered Nurse",
+      "Newly Qualified Nurse",
+      "Community Staff Nurse"
+    ]
+  }
+}

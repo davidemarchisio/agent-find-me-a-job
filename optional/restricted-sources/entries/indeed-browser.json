@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "source": "indeed",
+ "packs": [
+  "de"
+ ],
+ "about": "The entry of the browser reader for Indeed (browser_agent.py), for the Germany pack only: the address is the site of that country. Another pack needs its own entry file with the site of its country. The quote is from the terms of the site, section 21, Site Rules.",
+ "entry": {
+  "reader": "browser",
+  "name": "Indeed (browser reader)",
+  "address": "https://de.indeed.com/",
+  "local": true,
+  "status": {
+   "browser": {
+    "state": "forbidden",
+    "quote": "Use any automated system (bots, scrapers, spiders, AI or Agentic AI) to access, data-mine, or submit content to the Site, in bulk or otherwise, without Indeed's express written permission",
+    "link": "https://www.indeed.com/legal",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

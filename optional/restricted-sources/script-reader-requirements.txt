@@ -1,0 +1,3 @@
+# The one dependency of the script readers for Indeed and Glassdoor and of the reader for LinkedIn.
+# The base install does not need it. install_script_reader.py installs it, and only when one of these readers is on.
+python-jobspy==1.5.0

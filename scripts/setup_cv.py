@@ -1,0 +1,709 @@
+#!/usr/bin/env python3
+"""The CV step of setup: from one read of the CV file to the profile, the facts and a compiled CV.
+
+Commands:
+  setup_cv.py text FILE              print the text of the CV file: a PDF, a DOCX or text
+  setup_cv.py read                   take the read of the CV as JSON from stdin, and save it as the draft
+  setup_cv.py flagged                each flagged fact that has no answer yet: its number and its flag
+  setup_cv.py answer ID --keep       the user says that the fact is correct as it is
+  setup_cv.py answer ID --drop       the user removes the fact
+  setup_cv.py answer ID TEXT         the user gives the new text of a line
+  setup_cv.py answer ID FIELD TEXT   the user gives a new title, where or dates of a job or a training
+  setup_cv.py skip                   the user skips the missing numbers: each such line stays as it is
+  setup_cv.py add ID TEXT            a new line for a job or a training, said by the user
+  setup_cv.py contact                after the one approval: the contact data and the languages go to the profile
+  setup_cv.py identity               make identity.tex from the profile again, after a changed value
+  setup_cv.py write [--over]         write the facts, the sections and the CV file. --over: after the "ok" for an edited file
+  setup_cv.py compile                compile the CV twice and check it
+  setup_cv.py accept                 the user accepts the compiled CV
+  setup_cv.py documents              each file of the documents folder, and if the list says what it is
+  setup_cv.py document NAME KIND LABEL  after the approval of the list: what the file is, as an entry of scripts/documents.py
+  setup_cv.py check                  the problems of the step. Exit 0: the profile of the step passes, and the day is saved
+  setup_cv.py parts                  after a restart: each part of the step that is saved, and the part to go on with
+
+The read is one JSON object:
+  origin     the name of the CV file in the documents folder. With none, the person gave the text
+  person     name, email, phone, street, postcode, city: each as the CV writes it
+  tagline    one line below the name, only when the CV has one
+  languages  one object: the name of each language, and its level as the value
+  sections   a list. Each: name (a file name of sections: summary, experience, education, skills,
+             languages, certifications), heading (as the CV writes it), plain (true: a paragraph,
+             not a list), entries. Each entry: title, where, dates, flag, lines. A line is a text, or
+             text and flag
+  sensitive  a list. Each: kind (one of KINDS) and text (the value as the CV writes it)
+
+A flag is one of FLAGS. A line of a job or a training with no digit and with no flag in the read gets
+the flag "no number". An empty flag in the read says that the line needs no number.
+A read of another form is refused, and the message names the first wrong part: a field, or the number
+of a section, an entry or a line. A field that this form does not name is refused too, at each level
+of the read: its value would be lost with no word.
+
+Sensitive data is listed, not saved: the draft keeps the kinds only. A line of the read that holds a
+sensitive value is left out, and a field that holds one stops the read. The languages are not
+compared: the name of a language is not sensitive. The CV file itself is a file of the user: this
+tool does not change it.
+
+The number of a fact is its place in the read: 2.1 is entry 1 of section 2, and 2.1.3 is its line 3.
+A removed fact keeps its number. The output names numbers, flags, kinds and files. It holds no text
+of a fact. `documents` prints file names: they are for the screen of the user.
+
+Test: python3 scripts/test_setup_cv.py
+"""
+import contextlib
+import datetime
+import io
+import json
+import os
+import re
+import sys
+import unicodedata
+
+sys.dont_write_bytecode = True
+import documents as document_list  # noqa: E402
+import latex_build  # noqa: E402
+import settings  # noqa: E402
+import setup_computer  # noqa: E402
+import setup_start  # noqa: E402
+import setup_state  # noqa: E402
+
+FLAGS = ("unclear", "inferred", "no number")
+NO_NUMBER = FLAGS[2]
+KINDS = ("gender", "disability status", "health", "date of birth", "nationality", "marital status",
+         "religion", "criminal record", "current or past salary")
+PERSON = ("name", "tagline", "street", "postcode", "city", "phone", "email")  # the order of identity.tex
+ENTRY_FIELDS = ("title", "where", "dates")
+READ_FIELDS = ("origin", "person", "tagline", "languages", "sections", "sensitive")  # the fields of a read
+SECTION_FIELDS = ("name", "heading", "plain", "entries")
+SAID = "said by the person in setup"  # another work writes another origin: its rows stay in the facts file
+FROM_CV = "CV file"
+NO_LIMIT = "999"  # the page limit until the region step gives one
+IDENTITY_HEAD = "% The name and the contact data of the person. Each document reads them from here.\n"
+FACTS_HEAD = """# Facts and their origins
+
+Each line is one confirmed fact and the place it came from. The career itself is in `sections/`.
+The contact data and the preferences are in `profile.json`.
+
+| Fact | Origin |
+|---|---|
+"""
+CV_FILE = """% The CV that setup made. scripts/setup_cv.py writes this file: never edit it by hand.
+\\documentclass[11pt]{article}
+\\usepackage{cvstyle_v2}
+
+\\begin{document}
+
+\\cvheader
+
+SECTIONS
+\\end{document}
+"""
+
+
+class CvError(Exception):
+    """A problem of the CV step. The text never holds a value of the user."""
+
+
+def _line(value):
+    """One line of text with single spaces. ValueError for another value."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError
+    return " ".join(value.split())
+
+
+def _holds(text, value):
+    """True when the text holds the value as whole words. Capital letters do not count."""
+    text, value = (unicodedata.normalize("NFKC", part).casefold() for part in (text, value))
+    return bool(re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", text))
+
+
+def _relative(name):
+    return os.path.relpath(settings.path(name), settings.path("my"))
+
+
+# ---------- the draft ----------
+
+def _draft():
+    place = settings.path("cv-read")
+    if not os.path.exists(place):
+        raise CvError("no read of the CV is saved: run `read` first")
+    try:
+        with open(place, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        raise CvError("the saved read of the CV cannot be read: run `read` again") from None
+
+
+def _save(draft, part):
+    with open(settings.path("cv-read"), "w", encoding="utf-8") as f:
+        json.dump(draft, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    _record(part, _relative("cv-read"))
+
+
+def _record(part, *paths):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        failed = setup_state.main(["record", part, *paths])
+    if failed:
+        raise CvError("the record failed: the repo of the personal folder refused it")
+
+
+def _facts(draft, live=True):
+    """Each fact as (number, the fact, True for an entry). live: without the removed ones."""
+    for s, section in enumerate(draft["sections"], 1):
+        for e, entry in enumerate(section["entries"], 1):
+            if live and entry.get("dropped"):
+                continue
+            if entry.get("title"):
+                yield f"{s}.{e}", entry, True
+            for number, line in enumerate(entry["lines"], 1):
+                if not (live and line.get("dropped")):
+                    yield f"{s}.{e}.{number}", line, False
+
+
+def flagged(draft):
+    return [(number, fact["flag"]) for number, fact, _ in _facts(draft) if fact.get("flag")]
+
+
+def _fact(draft, number, entry):
+    """The fact with the number. A number of two parts names an entry, also one with no title."""
+    parts = number.split(".")
+    try:
+        s, e, *rest = (int(part) - 1 for part in parts)
+        if min(s, e, *rest) < 0 or len(parts) not in (2, 3) or (len(parts) == 2) != entry:
+            raise ValueError
+        found = draft["sections"][s]["entries"][e]
+        return found["lines"][rest[0]] if rest else found
+    except (ValueError, IndexError):
+        raise CvError("no fact of this kind has this number: run `flagged`") from None
+
+
+# ---------- read ----------
+
+def _wrong(part):
+    """The refusal of a read. The part is a field or a number of the read, never a value of it."""
+    return ValueError(part)
+
+
+def _text(value, part):
+    try:
+        return _line(value)
+    except ValueError:
+        raise _wrong(f"{part} is not a text, or it is empty") from None
+
+
+def _known(item, allowed, part):
+    """Refuse a field that this tool does not know: its value would be lost with no word. The message
+    names the fields of the form, and not the field of the read, which can be a value."""
+    if not set(item) <= set(allowed):
+        raise _wrong(f"{part} holds a field that is not one of: " + ", ".join(allowed))
+
+
+def _flag(item, part, default=""):
+    flag = item.get("flag", default)
+    if flag not in ("", *FLAGS):
+        raise _wrong(f"the flag of {part} is not one of: " + ", ".join(FLAGS))
+    return {"flag": flag} if flag else {}
+
+
+def _entry(entry, number):
+    part = f"entry {number}"
+    if not isinstance(entry, dict) or not isinstance(entry.get("lines", []), list):
+        raise _wrong(f"{part} is not an object with a list `lines`")
+    _known(entry, (*ENTRY_FIELDS, "flag", "lines"), part)
+    found = {name: _text(entry[name], f"{name} of {part}") for name in ENTRY_FIELDS if entry.get(name)}
+    found.update(_flag(entry, part))
+    if "flag" in found and "title" not in found:
+        raise _wrong(f"{part} has a flag and no title: only a job or a training with a title is a fact of its own")
+    found["lines"] = []
+    for n, line in enumerate(entry.get("lines", []), 1):
+        line = {"text": line} if isinstance(line, str) else line
+        if not isinstance(line, dict):
+            raise _wrong(f"line {number}.{n} is not a text and not an object with `text`")
+        _known(line, ("text", "flag"), f"line {number}.{n}")
+        text = _text(line.get("text"), f"line {number}.{n}")
+        needs_number = "title" in found and not re.search(r"\d", text)
+        found["lines"].append({"text": text, **_flag(line, f"line {number}.{n}", NO_NUMBER if needs_number else "")})
+    return found
+
+
+def _checked(data):
+    """The read in its saved form, with the sensitive values in a second list. ValueError: not the form;
+    its text names the wrong part."""
+    if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
+        raise _wrong("the read is not one object with a list `sections`")
+    _known(data, READ_FIELDS, "the read")
+    person, languages = data.get("person", {}), data.get("languages", {})
+    sensitive = data.get("sensitive", [])
+    for name, part, kind in (("person", person, dict), ("languages", languages, dict), ("sensitive", sensitive, list)):
+        if not isinstance(part, kind):
+            raise _wrong(f"`{name}` is not {'one object' if kind is dict else 'a list'}")
+    _known(person, [name for name in PERSON if name != "tagline"], "`person`")
+    draft = {"format": settings.FORMAT, "origin": "", "sections": [],
+             "person": {name: _text(value, f"person.{name}") for name, value in person.items() if value},
+             "languages": {_text(name, "the name of a language"): _text(level, "the level of a language")
+                           for name, level in languages.items()}}
+    if data.get("tagline"):
+        draft["person"]["tagline"] = _text(data["tagline"], "`tagline`")
+    if data.get("origin"):
+        draft["origin"] = _text(data["origin"], "`origin`")
+        if os.path.basename(draft["origin"]) != draft["origin"]:
+            raise _wrong("`origin` is not the name of a file: it holds a folder")
+    names = []
+    for s, section in enumerate(data["sections"], 1):
+        if not isinstance(section, dict) or not isinstance(section.get("entries"), list):
+            raise _wrong(f"section {s} is not an object with a list `entries`")
+        _known(section, SECTION_FIELDS, f"section {s}")
+        name = section.get("name")
+        if not isinstance(name, str) or not latex_build.WORD.fullmatch(name) or name in names:
+            raise _wrong(f"the name of section {s} is not a file name of small letters, or a section before it has the same name")
+        names.append(name)
+        draft["sections"].append({"name": name, "heading": _text(section.get("heading"), f"the heading of section {s}"),
+                                  "plain": section.get("plain") is True,
+                                  "entries": [_entry(entry, f"{s}.{e}") for e, entry in enumerate(section["entries"], 1)]})
+    values = []
+    for n, item in enumerate(sensitive, 1):
+        if not isinstance(item, dict) or item.get("kind") not in KINDS:
+            raise _wrong(f"the kind of entry {n} of `sensitive` is not one of: " + ", ".join(KINDS))
+        _known(item, ("kind", "text"), f"entry {n} of `sensitive`")
+        values.append((item["kind"], _text(item.get("text"), f"the text of entry {n} of `sensitive`")))
+    return draft, values
+
+
+def read(data):
+    """Save the read as the draft, with no sensitive value in it. It gives the lines of the report."""
+    setup_start._guarded()
+    try:
+        draft, sensitive = _checked(data)
+    except ValueError as error:
+        raise CvError(f"the read does not have the form that the head of this tool names: {error}") from None
+    except (AttributeError, TypeError):
+        raise CvError("the read does not have the form that the head of this tool names") from None
+    if draft["origin"] and not os.path.isfile(os.path.join(settings.path("documents"), draft["origin"])):
+        raise CvError("the origin is not a file of the documents folder")
+    fields = [(f"person.{name}", value) for name, value in draft["person"].items()]
+    for s, section in enumerate(draft["sections"], 1):
+        fields.append((f"the heading of section {s}", section["heading"]))
+        fields += [(f"{name} of entry {s}.{e}", entry[name]) for e, entry in enumerate(section["entries"], 1)
+                   for name in ENTRY_FIELDS if name in entry]
+    left_out = []
+    for kind, value in sensitive:
+        for name, text in fields:
+            if _holds(text, value):
+                raise CvError(f"{name} holds data of the kind {kind}: take it out of the read")
+        for s, section in enumerate(draft["sections"], 1):
+            for e, entry in enumerate(section["entries"], 1):
+                kept = [line for line in entry["lines"] if not _holds(line["text"], value)]
+                if len(kept) < len(entry["lines"]):
+                    left_out.append(f"left out: lines of entry {s}.{e}: {len(entry['lines']) - len(kept)}, kind {kind}")
+                    entry["lines"] = kept
+    draft["sensitive"] = sorted({kind for kind, _ in sensitive})
+    _save(draft, "the read of the CV")
+    flags = flagged(draft)
+    return [f"saved: {len(draft['sections'])} sections, {sum(1 for _ in _facts(draft))} facts, {len(flags)} flagged",
+            *left_out,
+            *(f"sensitive, listed and not saved: {kind}" for kind in draft["sensitive"]),
+            *(f"{number}: {flag}" for number, flag in flags)]
+
+
+# ---------- the answers ----------
+
+def answer(number, *words):
+    """One answer of the user to one fact."""
+    setup_start._guarded()
+    draft = _draft()
+    entry = number.count(".") == 1
+    fact = _fact(draft, number, entry)
+    try:
+        if words in (("--keep",), ("--drop",)):
+            if words == ("--drop",):
+                fact["dropped"] = True
+        elif entry and len(words) == 2 and words[0] in ENTRY_FIELDS:
+            fact[words[0]] = _line(words[1])
+            fact["origin"] = SAID
+        elif not entry and len(words) == 1:
+            fact["text"] = _line(words[0])
+            fact["origin"] = SAID
+        else:
+            raise ValueError
+    except ValueError:
+        raise CvError("not an answer: --keep, --drop, a text for a line, or a field and a text for an entry") from None
+    fact.pop("flag", None)
+    _save(draft, "an answer to a fact of the CV")
+    return len(flagged(draft))
+
+
+def skip():
+    """The user skips the missing numbers: each such line keeps its text and loses the flag."""
+    setup_start._guarded()
+    draft = _draft()
+    found = [fact for _, fact, _ in _facts(draft) if fact.get("flag") == NO_NUMBER]
+    for fact in found:
+        del fact["flag"]
+    _save(draft, "the missing numbers of the CV are skipped")
+    return len(found)
+
+
+def add(number, text):
+    setup_start._guarded()
+    draft = _draft()
+    entry = _fact(draft, number, True)
+    if entry.get("dropped"):
+        raise CvError("this job or training is removed: it takes no new line")
+    try:
+        entry["lines"].append({"text": _line(text), "origin": SAID})
+    except ValueError:
+        raise CvError("the new line has no text") from None
+    _save(draft, "a new line of the CV")
+    return f"{number}.{len(entry['lines'])}"
+
+
+# ---------- the files ----------
+
+def _edited(paths):
+    """The named files of the personal folder that the user changed since the last record."""
+    there = [path for path in paths if os.path.exists(os.path.join(settings.path("my"), path))]
+    if not there:
+        return []
+    done = setup_state._git("status", "--porcelain", "--", *there)
+    if done.returncode:
+        raise CvError("the repo of the personal folder gave no answer: no file is written")
+    return [line[3:] for line in done.stdout.splitlines()]
+
+
+def _write(files, part, over=False, remove=()):
+    """Write each file (path below the personal folder, text), remove the named ones, and record the part."""
+    setup_start._guarded()
+    edited = [] if over else _edited([*files, *remove])
+    if edited:
+        raise CvError("edited since the last record, not written: " + ", ".join(edited) + ". Show the difference with "
+                      "`python3 scripts/setup_state.py edited FILE`, and write only after the ok of the user: --over")
+    for path, text in files.items():
+        place = os.path.join(settings.path("my"), path)
+        os.makedirs(os.path.dirname(place), exist_ok=True)
+        with open(place, "w", encoding="utf-8") as f:
+            f.write(text)
+    for path in remove:
+        os.remove(os.path.join(settings.path("my"), path))
+        setup_state._git("rm", "--quiet", "--cached", "--ignore-unmatch", "--", path)
+    _record(part, *files)
+
+
+def identity_text():
+    """The text of identity.tex, made from the profile."""
+    lines = []
+    for name in PERSON:
+        try:
+            value = settings.get(f"profile.person.{name}")
+        except settings.SettingsError:
+            if name == "name":
+                raise
+            continue
+        lines.append("\\newcommand{\\person%s}{%s}\n" % (name, latex_build.escape(value)))
+    return IDENTITY_HEAD + "".join(lines)
+
+
+def identity(over=False):
+    _write({_relative("identity"): identity_text()}, "identity.tex, made from the profile", over)
+
+
+def contact(over=False):
+    """After the approval of the user: the contact data and the languages of the draft go to the profile."""
+    setup_start._guarded()
+    draft = _draft()
+    missing = [name for name in ("name", "email") if name not in draft["person"]]
+    if missing:
+        raise CvError("the read has no " + " and no ".join(missing) + ": ask the user, and give the read again")
+    for name, value in draft["person"].items():
+        settings.set(f"profile.person.{name}", value)
+    for name, level in draft["languages"].items():
+        settings.set(f"profile.languages.{name}", level)
+    identity(over)
+
+
+def _region():
+    """The pack of the user. With none yet: a stand-in, the shipped pack of the country or the defaults."""
+    try:
+        return settings.get("profile.regions")[0], "the pack of the user"
+    except (settings.SettingsError, IndexError, TypeError):
+        pass
+    country = settings.get("profile.person.country")
+    folder = os.path.join(settings.path("repo"), "regions")
+    for pack in sorted(os.listdir(folder)):
+        try:
+            with open(os.path.join(folder, pack, "region.json"), encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and country in data.get("countries", []):
+            return data, f"the shipped pack {pack}, until the region step"
+    tongue = setup_computer.language()
+    return ({"latex_language": tongue["babel"] if tongue else "english", "page_limits": {"cv": NO_LIMIT}},
+            "defaults and no page limit, until the region step")
+
+
+def cv_text(names, order):
+    """The text of the CV file: the sections in the order of the region, and each other section of the person."""
+    more = [name for name in names if name not in order]
+    first = [name for name in more if name == "summary"]
+    lines = [*first, None, *(name for name in more if name not in first)]
+    return CV_FILE.replace("SECTIONS\n", "".join("\\cvsections\n" if name is None else "\\input{sections/%s}\n" % name for name in lines))
+
+
+def _section(section):
+    esc, blocks = latex_build.escape, ["\\section*{%s}" % latex_build.escape(section["heading"])]
+    for entry in section["entries"]:
+        if entry.get("dropped"):
+            continue
+        lines = [esc(line["text"]) for line in entry["lines"] if not line.get("dropped")]
+        block = []
+        if entry.get("title"):
+            where = ", " + esc(entry["where"]) if entry.get("where") else ""
+            dates = " \\hfill " + esc(entry["dates"]) if entry.get("dates") else ""
+            block.append("\\textbf{%s}%s%s" % (esc(entry["title"]), where, dates))
+        if lines and section["plain"]:
+            block += lines
+        elif lines:
+            block += ["\\begin{itemize}", *("  \\item " + line for line in lines), "\\end{itemize}"]
+        if block:
+            blocks.append("\n".join(block))
+    return "\n\n".join(blocks) + "\n"
+
+
+def _fact_rows(draft):
+    default = f"{FROM_CV}, `{os.path.basename(settings.path('documents'))}/{draft['origin']}`" if draft["origin"] else SAID
+    rows = []
+    for _, fact, entry in _facts(draft):
+        text = ", ".join(fact[name] for name in ENTRY_FIELDS if name in fact) if entry else fact["text"]
+        rows.append(tuple(part.replace("|", "\\|") for part in (text, fact.get("origin", default))))
+    return rows
+
+
+def _facts_text(rows):
+    """The facts file: the rows of the CV, then each row of the file that another work added."""
+    old = []
+    if os.path.exists(settings.path("facts")):
+        with open(settings.path("facts"), encoding="utf-8") as f:
+            for line in f.read().split("|---|---|\n", 1)[-1].splitlines():
+                parts = re.split(r"(?<!\\)\|", line)
+                if len(parts) == 4:
+                    old.append((parts[1].strip(), parts[2].strip()))
+    texts = {text for text, _ in rows}
+    rows = rows + [(text, origin) for text, origin in old if text not in texts and not origin.startswith((FROM_CV, SAID))]
+    return FACTS_HEAD + "".join(f"| {text} | {origin} |\n" for text, origin in rows)
+
+
+def write(over=False):
+    """Write the facts, the sections and the CV file from the draft. Each flagged fact has an answer first."""
+    setup_start._guarded()
+    draft = _draft()
+    open_flags = len(flagged(draft))
+    if open_flags:
+        raise CvError(f"{open_flags} flagged facts have no answer yet: run `flagged`")
+    settings.get("profile.person.name")  # the contact data is approved first: identity.tex needs it
+    files = _files(draft)
+    folder = settings.path("sections")
+    # A section of an earlier read that this read does not hold would stay on the CV: it is removed.
+    old = [os.path.join(_relative("sections"), name) for name in (sorted(os.listdir(folder)) if os.path.isdir(folder) else [])
+           if name.endswith(".tex") and os.path.join(_relative("sections"), name) not in files]
+    _write(files, "the facts, the sections and the CV file", over, old)
+    return sorted(files)
+
+
+def _files(draft):
+    """Each file that the draft gives: path below the personal folder, and text."""
+    order = latex_build._region(_region()[0], "section_order", latex_build.SECTIONS)
+    files = {os.path.join(_relative("sections"), section["name"] + ".tex"): _section(section) for section in draft["sections"]}
+    files[_relative("facts")] = _facts_text(_fact_rows(draft))
+    files[_relative("cv")] = cv_text([section["name"] for section in draft["sections"]], order)
+    return files
+
+
+def _pdf():
+    return settings.path("cv")[:-4] + ".pdf"
+
+
+def compile_cv():
+    region, origin = _region()
+    _, pages = latex_build.build(settings.path("cv"), region=region if isinstance(region, dict) else None)
+    return pages, origin
+
+
+def accept():
+    setup_start._guarded()
+    if not os.path.exists(_pdf()):
+        raise CvError("no compiled CV is there: run `compile` first")
+    if os.path.exists(settings.path("cv-read")):
+        draft, my = _draft(), settings.path("my")
+        if flagged(draft):
+            raise CvError("a flagged fact has no answer yet: run `flagged`")
+        # The user accepts what the PDF shows: it must be made from the last answers.
+        for path, text in _files(draft).items():
+            place = os.path.join(my, path)
+            if not os.path.exists(place) or open(place, encoding="utf-8").read() != text:
+                raise CvError("an answer is newer than the written files: run `write` and `compile` again")
+            if os.path.getmtime(place) > os.path.getmtime(_pdf()):
+                raise CvError("the written files are newer than the compiled CV: run `compile` again")
+        os.remove(settings.path("cv-read"))  # from now on the sections are the master of the career
+        setup_state._git("rm", "--quiet", "--cached", "--ignore-unmatch", "--", _relative("cv-read"))
+    settings.set("setup-state.cv_accepted", datetime.date.today().isoformat())
+    _record("the user accepted the compiled CV", _relative("cv"))
+
+
+# ---------- the documents ----------
+
+# The list has one tool and one form: scripts/documents.py. This step writes each entry with that tool.
+
+def documents():
+    try:
+        listed = {entry["file"] for entry in document_list.load()}
+    except document_list.Problem as problem:
+        raise CvError(str(problem)) from None
+    folder = settings.path("documents")
+    own = (os.path.basename(settings.path("document-list")), document_list.SMALL)
+    names = sorted(name for name in os.listdir(folder) if name not in own) if os.path.isdir(folder) else []
+    return [f"{name}: {'in the list' if name in listed else 'no label yet'}" for name in names]
+
+
+def document(name, kind, label):
+    setup_start._guarded()
+    if kind not in document_list.KINDS:
+        raise CvError("the kind of a document is one of: " + ", ".join(document_list.KINDS))
+    try:
+        document_list.add(name, kind, label)
+    except document_list.Problem:  # the text of the problem holds the name that was given
+        raise CvError("a document is a file of the documents folder, and it has a label") from None
+    _record("the list of the documents", _relative("document-list"))
+
+
+# ---------- check ----------
+
+def check():
+    """The problems of the step: names of fields and files, never a value."""
+    own = ("profile.person.", "profile.languages", "profile.licences")
+    found = [line for line in settings.check() if any(name in line for name in own)]
+    try:
+        with open(settings.path("identity"), encoding="utf-8") as f:
+            if f.read() != identity_text():
+                found.append("identity.tex is not made from the profile: run `identity`")
+    except (OSError, settings.SettingsError):
+        found.append("identity.tex is missing: run `contact`")
+    for name in ("sections", "facts", "cv"):
+        place = settings.path(name)
+        if not (os.listdir(place) if os.path.isdir(place) else os.path.exists(place)):
+            found.append(f"missing: {_relative(name)}: run `write`")
+    if os.path.exists(settings.path("cv-read")) and flagged(_draft()):
+        found.append("a flagged fact has no answer yet: run `flagged`")
+    try:
+        settings.get("setup-state.cv_accepted")
+    except settings.SettingsError:
+        found.append("the user did not accept the compiled CV yet: run `compile`, then `accept`")
+    return found
+
+
+def _saved(key):
+    try:
+        return settings.get(key) not in settings.EMPTY
+    except settings.SettingsError:
+        return False
+
+
+def parts():
+    """After a restart: each part of the step that a file shows, and the part to go on with. No value."""
+    accepted = _saved("setup-state.cv_accepted")
+    draft = _draft() if os.path.exists(settings.path("cv-read")) else None
+    read = accepted or draft is not None
+    files = all(os.listdir(place) if os.path.isdir(place) else os.path.exists(place)
+                for place in map(settings.path, ("sections", "facts", "cv")))
+    no_label = sum(line.endswith("no label yet") for line in documents())
+    contact_saved = _saved("profile.person.name")
+    kinds = len(draft.get("sensitive", [])) if draft else 0
+    found = [(3, "the read of the CV", read, "saved", "not saved"),
+             # the screen of part 4 leaves no mark of its own: it counts as shown when part 5 is saved
+             (4, "the sensitive data of the old CV", contact_saved or not kinds, "nothing to show, or shown before",
+              f"kinds that are listed and not saved: {kinds}. Show the screen"),
+             (5, "the contact data and the languages", contact_saved, "approved", "not approved"),
+             (6, "the work permit", _saved("profile.form_answers.work_permit"), "answered", "not asked"),
+             (8, "the flagged facts", read and not (draft and flagged(draft)), "answered",
+              f"with no answer: {len(flagged(draft))}" if draft else "no read is saved"),
+             (9, "the written files and the compiled CV", files and os.path.exists(_pdf()), "there", "not there"),
+             (10, "the accept of the CV", accepted, "given", "not given"),
+             (11, "the documents", not no_label, "each file has a label", f"files with no label: {no_label}"),
+             (12, "the check", _saved("setup-state.cv_checked"), "passed", "not passed")]
+    lines = [f"part {number}, {name}: {yes if done else no}" for number, name, done, yes, no in found]
+    first = next((number for number, _, done, _, _ in found if not done), None)
+    return lines + [f"go on with part {first}" if first else "each part is saved: the step is done"]
+
+
+def main(args):
+    command, rest = (args[0], args[1:]) if args else ("", [])
+    try:
+        if command == "text" and len(rest) == 1:
+            if not os.path.isfile(rest[0]):
+                raise CvError("not a file")
+            text = setup_start._text(rest[0])
+            if not re.search(r"[^\W\d_]{3}", text):
+                raise CvError("the file has no text that can be read: ask for pasted text, then use the interview")
+            print(text)
+        elif command == "read" and not rest:
+            try:
+                data = json.load(sys.stdin)
+            except ValueError:
+                raise CvError("stdin does not hold JSON") from None
+            print("\n".join(read(data)))
+        elif command == "flagged" and not rest:
+            found = flagged(_draft())
+            print("\n".join(f"{number}: {flag}" for number, flag in found) or "no flagged fact is open")
+        elif command == "answer" and len(rest) in (2, 3):
+            print(f"saved. Flagged facts with no answer: {answer(*rest)}")
+        elif command == "skip" and not rest:
+            print(f"skipped: {skip()} lines stay with no number")
+        elif command == "add" and len(rest) == 2:
+            print(f"saved: line {add(*rest)}")
+        elif command in ("contact", "identity", "write") and rest in ([], ["--over"]):
+            if command == "write":
+                print("written: " + ", ".join(write(bool(rest))))
+            else:
+                (contact if command == "contact" else identity)(bool(rest))
+                print("saved: the contact data and the languages, and identity.tex" if command == "contact" else "written: identity.tex")
+        elif command == "compile" and not rest:
+            pages, origin = compile_cv()
+            print(f"passed: {_relative('cv')[:-4]}.pdf in the personal folder, pages: {pages}")
+            print(f"the values of the region: {origin}")
+        elif command == "accept" and not rest:
+            accept()
+            print("accepted: the sections are now the master of the career")
+        elif command == "documents" and not rest:
+            print("\n".join(documents()) or "the documents folder holds no file")
+        elif command == "document" and len(rest) == 3:
+            document(*rest)
+            print("saved: the list of the documents")
+        elif command == "check" and not rest:
+            found = check()
+            if not found:  # the accept is not the end of the step: this day is
+                setup_start._guarded()
+                settings.set("setup-state.cv_checked", datetime.date.today().isoformat())
+                _record("the CV step passed its check")
+            print("\n".join(found) if found else "the CV step passes its check")
+            return 1 if found else 0
+        elif command == "parts" and not rest:
+            print("\n".join(parts()))
+        else:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+    except (CvError, setup_start.StartError, settings.SettingsError) as error:
+        print(f"setup: {error}", file=sys.stderr)
+        return 1
+    except (KeyError, TypeError, AttributeError):  # a saved read that another hand changed
+        print("setup: the saved read of the CV does not have its form: run `read` again", file=sys.stderr)
+        return 1
+    except latex_build.Problem as problem:
+        print(f"not passed: {problem}", file=sys.stderr)
+        return 1
+    except OSError as error:  # the text of the error holds a path: only its kind is printed
+        print(f"setup: a file cannot be read or written ({type(error).__name__})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

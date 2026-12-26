@@ -1,0 +1,151 @@
+# Sources and regions
+
+This file is for the user. It says what a source is, how you change your sources, and what the state of your region means.
+
+The results of the live tests are not in this file. They are in two sections of `README.md`: "Regions", and "The five sources whose terms forbid automated reading".
+
+## What a source is
+
+A source is one place that lists jobs: a job board, the job page of an employer, a feed. Each source is one entry of your own file, `my/region/<pack>/sources.json`. Setup writes it. Change it with the commands of this file only.
+
+Each source has three things:
+
+- **A reader type:** how it is read. The search reads `api` (a script on an API or a feed), `pages` (a script on pages) and `browser` (an agent in a browser). The other types are `alert` (an alert email), `connector` (an official connector) and `hand` (by hand).
+- **A status** for that reader type: what the terms of the source say. One of four words:
+
+  | Status | What it means | On or off |
+  |---|---|---|
+  | allowed | The service offers this access, or its terms have no ban and its robots.txt permits the paths | On. You can switch it off |
+  | unclear | The terms cannot be read, or two texts say different things | Off. You can switch it on |
+  | forbidden | The terms ban automated reading, or robots.txt disallows the path | Off. You can switch it on |
+  | blocked | The site refused a request | Off, with no switch |
+
+- **A switch.** Only you set it. No agent sets it. The switch never changes the status: a forbidden source that you switched on is shown as "forbidden, switched on by the user", never as "allowed".
+
+Each status has the deciding sentence, quoted, its link and the date when it was read. A status is valid for 90 days from that date. After that it is shown as expired, and you start the new read with `/setup sources`.
+
+## See your sources
+
+PACK is the name of your pack. `python3 scripts/settings.py get profile.regions` prints it.
+
+```
+python3 scripts/setup_sources.py screen PACK
+python3 scripts/sources.py status PACK
+```
+
+The first command shows the sources in four groups: on, your choice, off, blocked. Each line names the status, the deciding sentence, its link and the date. The second prints one line for each source: the address, the reader type and the status as it is shown.
+
+The four groups, by what you can do:
+
+- **on:** allowed, or switched on by you, or on by default.
+- **your choice:** unclear or forbidden, with a switch.
+- **off:** the source has no status, or it needs a reader that is not built. It is on the list "sites to read yourself".
+- **blocked:** the site refused a request. The system does not go around a block.
+
+## Change your sources
+
+ADDRESS is the address of the source as the `screen` command shows it.
+
+| You want to | Command |
+|---|---|
+| Add a source | Ask your assistant to add the site, in a run of `/setup sources`. It reads the terms first and saves the source with its status. The command behind it is `python3 scripts/setup_sources.py add PACK JSON` |
+| Remove a source that you added | `python3 scripts/setup_sources.py remove PACK ADDRESS` |
+| Read the text before a switch | `python3 scripts/setup_sources.py switch PACK ADDRESS show` |
+| Switch a source on or off | `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off` |
+| Read one source through the outside reader | `python3 scripts/setup_sources.py outside PACK ADDRESS on` or `off` |
+
+- A source of the shared pack and a reader of the five sites are not removed: switch them off.
+- A blocked source and a source with no reader have no switch.
+- A source that you switched on still needs its test: run `/setup sources` again.
+- The page reader is local. The outside reader is a service of another company, and it sees the address of each page that it reads for that source. It is an option for one source that is read as a list page, and it needs your clear yes.
+
+## The five large sites
+
+The terms of five job sites forbid automated reading: LinkedIn, Indeed, Glassdoor, XING and the Bundesagentur für Arbeit. Most job ads are on these sites, so the search reads them. Their readers are in the folder `optional/restricted-sources/`.
+
+- One reader for each site is on by default, for the packs where it applies. Setup writes it into your sources file with the switch on, and it shows you the text for that source.
+- The status of each stays "forbidden". It is shown as "forbidden, on by default".
+- Each reader uses no login, reads at a low volume, and stops after a block. A block stops the source for that day.
+- The use is your own choice.
+
+See the readers, with the state and the fixed text of each:
+
+```
+python3 scripts/setup_sources.py optional PACK
+```
+
+Switch one reader off, or on again. SOURCE is the name in brackets in the output of the command above, and READER is its reader type:
+
+```
+python3 scripts/setup_sources.py optional PACK SOURCE READER off
+python3 scripts/setup_sources.py optional PACK SOURCE READER on
+```
+
+- A site can have two readers, each with its own switch: a script (reader type `api`) and an agent in a browser (reader type `browser`). Have one reader of a site on, not both.
+- The script readers for Indeed and Glassdoor need one install of a library. Setup shows the command and runs it only after your yes. With no install the switch stays, and the search gets no ad from that site. The reader for LinkedIn asks the same library first. Without the library it reads the guest search of the site itself.
+- You can delete the folder `optional/restricted-sources/`. Then setup writes no such reader and shows no switch, these five sites get no request, and all else works.
+
+With no reader, two ways by hand work for each of these sites: set a job alert on the site, and add a job by hand. Never give this system your login of a site.
+
+The count of each live test, the quoted terms and the removal requests are in the section "The five sources whose terms forbid automated reading" of `README.md`. The rules of the readers are in `optional/restricted-sources/README.md`.
+
+## Regions
+
+A region pack holds the conventions and the job sources of one country. Your pack is the folder `my/region/<pack>/`, with two files:
+
+- `my/region/<pack>/region.json`: the conventions. The paper, the date format, the page limits of the CV and the letter, the order of the sections, the rules of a letter, and the words that a script looks for in an ad.
+- `my/region/<pack>/sources.json`: the job sources.
+
+The shared data of the packs is in `regions/`. This version ships five packs:
+
+| Folder | Countries | It holds |
+|---|---|---|
+| `regions/de/` | Germany | conventions and a source pack |
+| `regions/uk/` | the UK | conventions and a source pack |
+| `regions/us/` | the US | conventions only |
+| `regions/nordics/` | Denmark, Finland, Iceland, Norway, Sweden | conventions only |
+| `regions/global-remote/` | remote work with no country | conventions only |
+
+For each other country, setup builds the conventions and the sources on your computer. A second country is one more folder below `my/region/`.
+
+### What "ready" and "limited" mean
+
+The state of the region says how well the search works in your region. It is one of three words. Setup finds it on your computer, for your titles, on that day.
+
+| State | When |
+|---|---|
+| ready | At least 3 sources work. At least 2 of them are sources of the country itself, with allowed access or on by default. Your own titles gave a live ad on at least 2 |
+| limited | At least 1 source works, and the region is not ready |
+| by hand only | No source works |
+
+A source works when one test of it has each of these:
+
+- at least 5 different ads for the tested job;
+- at least 80% of them are in the region;
+- at least 3 of the first 5 are for the searched job;
+- 3 opened ads are live;
+- the search address comes from the links of the site.
+
+Sources on one platform count as one. A source with no mark "local" is global, so a region is never ready with only global sources. One reader counts as a source of the country with no mark: the reader for Indeed that is on by default, because it searches the Indeed site of your country. The reader for LinkedIn does not count: that site has one address for all countries.
+
+In each state you can go on with the jobs that you add by hand:
+
+- **limited:** a search runs, and it can find few ads.
+- **by hand only:** setup runs no search for the ads of the sources. The score check and the trial use the jobs that you added by hand. The score check needs 3 of them.
+
+See the state and each open point:
+
+```
+python3 scripts/setup_limited.py status PACK
+```
+
+A search tells you each source that gave no ad in the last 3 searches. `/setup sources` tests such a source again.
+
+## The duty to name a source
+
+Some sources permit the reading and ask for a name or a link. The section "Job sources: the duty to name them" of `README.md` lists these duties. You keep them when you show a job from such a source to another person.
+
+## Language and script
+
+- The check for instructions in an ad knows English, German and Portuguese. For an ad in another language the check is weaker: it still removes hidden text.
+- This version works only with languages written in Latin letters. After your "ok" in setup, the search takes in no ad that is mainly in a script that you switched off.

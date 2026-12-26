@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""The computer step of setup: the programs, the hooks, the allow rules, the backup folder, two tests.
+
+Commands:
+  setup_computer.py look [--no-admin] [FEATURE...]     find each program of the list, save its place, name what is missing
+  setup_computer.py install [--no-admin] [FEATURE...]  run the installs for the user only, after the yes of the user
+  setup_computer.py hooks                              turn on the three hooks and prove it with a refused test message
+  setup_computer.py rules                              show the allow rules by purpose
+  setup_computer.py rules write                        write them into the local settings file, after the yes of the user
+  setup_computer.py rules off                          remove them
+  setup_computer.py backup FOLDER|none                 save the backup folder; it is outside this folder
+  setup_computer.py pdf [LANGUAGE [TEXT]]              compile a test PDF in the language of the CV
+  setup_computer.py browser                            start the search browser on a local test page
+
+The list is scripts/dependencies.json. A FEATURE is a condition of that list: timer, sheet, pass-cli, herdr.
+Installs need two approvals. The first is one admin line: `look` prints it, the user runs it, and no
+command of this script runs it or any other command with admin rights. The second is the list of
+installs for the user only: `install` runs it. With --no-admin, TeX Live for the user only is a part
+of that second list, and no admin line is needed for LaTeX.
+
+LANGUAGE is the name of the language, or its name for the LaTeX package babel. It is needed only when
+the list has no entry for the language of the CV; then TEXT is a line in that language with its special
+letters. With an entry, TEXT replaces the test line of the list.
+
+On Windows with no WSL each command stops. No output holds a value of the user.
+
+Test: python3 scripts/test_setup_computer.py
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import job_fetch  # noqa: E402
+import latex_build  # noqa: E402
+import settings  # noqa: E402
+import setup_start  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOOKS = ("pre-commit", "commit-msg", "pre-push")
+HOOKS_FOLDER = ".githooks"
+LOCAL = (".claude", "settings.local.json")
+ADMIN_WORDS = ("sudo", "doas", "su", "pkexec")
+NEVER = ("send", "submit", "account", "install", "push")  # no allow rule holds one of these words
+BACKUP = "computer.backup_folder"
+# An install writes only in the named places (scripts/write-places.json). The list gives pip and npm a flag
+# for their caches; this variable stops the cache that npm makes in the temporary folder.
+QUIET = {"NODE_DISABLE_COMPILE_CACHE": "1"}
+NONE = "none"
+WINDOWS = """Setup stops here: Windows with no WSL is not supported.
+What to do: install the Windows Subsystem for Linux, open this folder in it, then type /setup again."""
+MACOS = "macOS: this system is built, not tested. Ask the user before you go on."
+TRAILER = "a test message\n\nCo-authored-by: Claude <test@test.invalid>\n"
+PAGE_WORD = "Testseite"
+IDENTITY = "".join("\\newcommand{\\person%s}{%s}\n" % (part, "Setup Test" if part == "name" else "")
+                   for part in ("name", "street", "postcode", "city", "phone", "email"))
+
+
+class ComputerError(Exception):
+    """A problem of the computer step. The text never holds a value."""
+
+
+def _data(name):
+    with open(os.path.join(HERE, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _system():
+    """The system. Windows stops each command."""
+    try:
+        name = settings.get("computer.system")
+    except settings.SettingsError:
+        name = setup_start.system()
+    if name == "windows":
+        raise ComputerError(WINDOWS)
+    return name
+
+
+def _texlive():
+    return os.path.join(os.path.expanduser("~"), _data("dependencies.json")["texlive_user"]["folder"])
+
+
+def find(program):
+    """The place of a program: on the search path, or where an install for the user only puts it."""
+    repo = settings.path("repo")
+    places = [os.path.join(repo, ".venv", "bin"), os.path.join(repo, "node_modules", ".bin"),
+              *sorted(glob.glob(os.path.join(_texlive(), "tl", "bin", "*")))]
+    return shutil.which(program) or shutil.which(program, path=os.pathsep.join(places))
+
+
+def _there(entry):
+    """The place of the program of an entry, True for an entry with a test command that passes, or None."""
+    if "file" in entry:  # a program of LaTeX that works only with this file of a package
+        return find(entry["program"]) if _has_language(entry) else None
+    if "test" not in entry:
+        return find(entry["program"])
+    try:
+        done = subprocess.run(entry["test"], cwd=settings.path("repo"), capture_output=True, stdin=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return True if done.returncode == 0 else None
+
+
+def _wanted(entries, features):
+    return [entry for entry in entries if entry["when"] == "always" or entry["when"] in features]
+
+
+def language(name=None):
+    """The entry of the list for the language of the CV, or None when the list has none."""
+    if name is None:
+        try:
+            name = settings.get("profile.document_language")
+        except settings.SettingsError:
+            return None
+    name = name.strip().lower()
+    return next((entry for entry in _data("dependencies.json")["languages"]
+                 if name in entry["names"] or name == entry["babel"]), None)
+
+
+def _has_language(entry):
+    tool = find("kpsewhich")
+    return bool(tool) and subprocess.run([tool, entry["file"]], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+
+
+def _unique(words):
+    return list(dict.fromkeys(words))
+
+
+def _admin_lines(missing, tongue, manager, own_tex):
+    """The lines that the user runs for the missing programs of the system, and what has no line.
+
+    own_tex: TeX Live for the user only is installed in this run, so no line names a part of LaTeX.
+    tongue: the entry of the language of the CV, when its LaTeX package is missing."""
+    programs = [entry for entry in missing if not (own_tex and entry.get("tex"))]
+    key = {"apt-get": "apt", "brew": "brew"}.get(manager)
+    names = [word for entry in programs for word in ([entry[key]] if key and entry.get(key) else [])]
+    no_line = [entry["program"] for entry in programs if not (key and entry.get(key))]
+    if tongue and not own_tex:
+        if key == "apt" and tongue.get("apt"):
+            names.append(tongue["apt"])
+        elif not any(entry.get("tex") for entry in programs):  # a full install of LaTeX brings each language
+            no_line.append(f"the LaTeX package of the language of the CV ({tongue['collection']} of TeX Live)")
+    if not names:
+        return [], no_line
+    start = _data("dependencies.json")["admin"][manager]
+    if key == "apt":
+        return [f"{start} {' '.join(_unique(' '.join(names).split()))}"], no_line
+    casks = _unique(name.split()[1] for name in names if name.startswith("--cask "))
+    plain = _unique(name for name in names if not name.startswith("--cask "))
+    return ([f"{start} {' '.join(plain)}"] if plain else []) + [f"{start} --cask {cask}" for cask in casks], no_line
+
+
+def _texlive_lines(tongue):
+    collection = tongue["collection"] if tongue else ""
+    return [line.replace("{collection}", collection).rstrip() for line in _data("dependencies.json")["texlive_user"]["lines"]]
+
+
+def _installs(features, no_admin, tongue):
+    """The installs for the user only that are still missing, as (program, commands). A command is a list or a shell line."""
+    found = []
+    if no_admin and not find("pdflatex"):
+        found.append(("TeX Live for the user only", _texlive_lines(tongue)))
+    seen = []  # two installs share a command, or one holds each word of another: it is shown and run once
+    for entry in _wanted(_data("dependencies.json")["user"], features):
+        if not _there(entry):
+            found.append((entry["program"], [command for command in entry["commands"]
+                                             if not any(set(_words(command)) <= set(_words(one)) for one in seen)]))
+            seen += entry["commands"]
+    return found
+
+
+def _words(command):
+    return _shown(command).split()
+
+
+def _shown(command):
+    return command if isinstance(command, str) else " ".join(command)
+
+
+def look(features=(), no_admin=False):
+    """Find each program, save its place, and give the lines of the screen."""
+    system = _system()
+    setup_start._guarded()
+    listed = _data("dependencies.json")
+    lines = [MACOS] if system == "macos" else []
+    found, missing = [], []
+    for entry in _wanted(listed["programs"], features):
+        place = _there(entry)
+        (found if place else missing).append(entry)
+        if isinstance(place, str):
+            settings.set(f"computer.tools.{entry['program']}", place)
+    for entry in _wanted(listed["user"], features):
+        place = _there(entry)
+        if isinstance(place, str):
+            settings.set(f"computer.tools.{entry['program']}", place)
+        if place:
+            found.append(entry)
+    tongue = language()
+    tex_there = not any(entry.get("tex") for entry in missing)
+    need_language = bool(tongue) and not (tex_there and _has_language(tongue))
+    lines.append("found: " + (", ".join(entry["program"] for entry in found) or "none"))
+    if tongue is None:
+        lines.append("the list has no LaTeX package for the language of the CV, or that language is not saved yet: "
+                     "run `pdf LANGUAGE TEXT` with the name of the language for babel. When that test fails, "
+                     "the user installs the language package of TeX Live")
+    manager = next((name for name in listed["admin"] if shutil.which(name)), None)
+    own_tex = no_admin and not find("pdflatex")
+    admin, no_line = _admin_lines(missing, tongue if need_language else None, manager, own_tex)
+    if admin:
+        lines.append("approval 1, the admin line. The user runs it in a terminal. Setup never runs it:")
+        lines += [f"  {line}" for line in admin]
+        if not find("pdflatex") and not no_admin:
+            lines.append("  with no admin rights: run `look --no-admin`. TeX Live is then installed for the user only")
+    if no_line:
+        lines.append("missing, and this list has no install line for it on this system. The user installs it "
+                     "with the package manager of the system or from the site of the program: " + ", ".join(no_line))
+    user = _installs(features, no_admin, tongue)
+    if user:
+        lines.append("approval 2, the installs for the user only. After the yes, run `install` with the same arguments:")
+        lines += [f"  {_shown(command)}" for _, commands in user for command in commands]
+    if not (admin or no_line or user):
+        lines.append("missing: none")
+    return lines
+
+
+def _no_admin_rights(command):
+    words = re.split(r"[\s;&|()'\"`]+", _shown(command))
+    if any(os.path.basename(word) in ADMIN_WORDS for word in words):
+        raise ComputerError("an install of the list asks for admin rights: setup does not run it")
+
+
+def install(features=(), no_admin=False, run=None):
+    """Run each install for the user only that is still missing. It gives the lines and the count of failures."""
+    _system()
+    run = run or subprocess.run
+    lines, failed = [], 0
+    for program, commands in _installs(features, no_admin, language()):
+        code = 0
+        for command in commands:
+            _no_admin_rights(command)
+            argv = ["sh", "-c", command] if isinstance(command, str) else command
+            try:
+                code = run(argv, cwd=settings.path("repo"), stdin=subprocess.DEVNULL, env={**os.environ, **QUIET}).returncode
+            except OSError:
+                code = 1
+            if code:
+                break
+        failed += bool(code)
+        lines.append(f"{'FAILED' if code else 'installed'}: {program}")
+    return lines or ["nothing to install"], failed
+
+
+def _git(*args):
+    return subprocess.run(["git", "-C", settings.path("repo"), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+
+def hooks():
+    """Turn on the hooks of this folder and prove that git runs them. It gives the lines of the report."""
+    _system()
+    repo = settings.path("repo")
+    for name in HOOKS:
+        if not os.access(os.path.join(repo, HOOKS_FOLDER, name), os.X_OK):
+            raise ComputerError(f"the hook {name} is missing or cannot run")
+    if _git("config", "--local", "core.hooksPath", HOOKS_FOLDER).returncode:
+        raise ComputerError("git did not save the setting of the hooks")
+    lines = [f"hook {name}: on" for name in HOOKS]
+    version = tuple(map(int, re.findall(r"\d+", _git("--version").stdout)[:2]))
+    if version < (2, 36):
+        return lines + ["not proven: this git is older than 2.36 and cannot run one hook alone"]
+    with tempfile.TemporaryDirectory() as folder:
+        message = os.path.join(folder, "message")
+        with open(message, "w", encoding="utf-8") as f:
+            f.write(TRAILER)
+        if _git("hook", "run", "commit-msg", "--", message).returncode == 0:
+            raise ComputerError("the hooks are set, and git did not refuse the test message")
+    return lines + ["proven: git refused a test message with a co-author trailer"]
+
+
+def _rules():
+    purposes = _data("allow-rules.json")["purposes"]
+    return purposes, [rule for purpose in purposes for rule in purpose["rules"]]
+
+
+def _local():
+    """The local settings file of Claude Code in this folder: (its path, its content)."""
+    target = os.path.join(settings.path("repo"), *LOCAL)
+    if not os.path.exists(target):
+        return target, {}
+    try:
+        with open(target, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("permissions", {}), dict) \
+            or not isinstance(data.get("permissions", {}).get("allow", []), list):
+        raise ComputerError("the local settings file of Claude Code cannot be read: it is not changed")
+    return target, data
+
+
+def rules(act=None):
+    """Show the allow rules, write them, or remove them. It gives the lines of the screen."""
+    purposes, shipped = _rules()
+    if act is None:
+        return [line for purpose in purposes for line in (f"{purpose['purpose']}:", *(f"  {rule}" for rule in purpose["rules"]))]
+    target, data = _local()
+    allow = data.get("permissions", {}).get("allow", [])
+    gone = act == "off" and os.path.exists(target) and not [rule for rule in allow if rule not in shipped] \
+        and data in ({}, {"permissions": {"allow": allow}})
+    if act == "write":
+        data.setdefault("permissions", {})["allow"] = allow + [rule for rule in shipped if rule not in allow]
+    else:
+        kept = [rule for rule in allow if rule not in shipped]
+        if kept:
+            data["permissions"]["allow"] = kept
+        elif "permissions" in data:
+            data["permissions"].pop("allow", None)
+            if not data["permissions"]:
+                del data["permissions"]
+    if data:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    elif gone:
+        os.remove(target)
+    if act == "write":
+        return [f"written: {len(shipped)} allow rules. To remove them: /setup permissions off"]
+    return ["removed: the allow rules of this system" + (". The local settings file held nothing else and is gone" if gone else "")]
+
+
+def _inside(folder, outer):
+    return os.path.commonpath([folder, outer]) == outer
+
+
+def backup(place):
+    """Save the backup folder, or "none". It gives the lines of the screen."""
+    _system()
+    setup_start._guarded()
+    if place == NONE:
+        settings.set(BACKUP, NONE)
+        return ["saved: no backup folder",
+                "WARNING: with no backup, a broken disk loses the CV, the applications and the tracker"]
+    folder = os.path.realpath(os.path.expanduser(place))
+    if not os.path.isdir(folder):
+        raise ComputerError("the backup folder is not there: the user makes it first")
+    if any(_inside(folder, os.path.realpath(settings.path(name))) for name in ("repo", "my")):
+        raise ComputerError("the backup folder must be outside this folder and outside the personal folder")
+    settings.set(BACKUP, folder)
+    return [f"saved: {BACKUP}",
+            "say to the user: a folder of a cloud service stores the CV and the applications at that service"]
+
+
+def pdf(name=None, text=None):
+    """Compile a test PDF in the language of the CV, with the letters of that language. It gives the language."""
+    _system()
+    tongue, text = language(name), " ".join((text or "").split())
+    if not tongue and not (name and text):
+        raise ComputerError("the list has no entry for the language of the CV: give the name of the language for babel, and a line of text in it")
+    babel, sample = (tongue["babel"], text or tongue["sample"]) if tongue else (name, text)
+    if not latex_build.WORD.fullmatch(babel):
+        raise ComputerError("the name of the language for babel is one word in small letters")
+    sample = " ".join(sample.split())
+    document = "\\documentclass[11pt]{article}\n\\usepackage{cvstyle_v2}\n\\begin{document}\n%s\n\\end{document}\n" % latex_build.escape(sample)
+    tool = find("pdflatex")
+    if not tool:
+        raise ComputerError("pdflatex is not installed")
+    with tempfile.TemporaryDirectory() as folder:
+        # The style reads the name and the contact data of the person: the test gives it a stand-in with no value.
+        for file, content in (("test.tex", document), ("identity.tex", IDENTITY)):
+            with open(os.path.join(folder, file), "w", encoding="utf-8") as f:
+                f.write(content)
+        env = {**os.environ, "TEXINPUTS": os.pathsep.join([folder, latex_build.LATEX, ""])}
+        done = subprocess.run([tool, "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", "-jobname", "test",
+                               rf"\def\regionlanguage{{{babel}}}\input{{test.tex}}"],
+                              cwd=folder, env=env, capture_output=True, stdin=subprocess.DEVNULL)
+        log = ""
+        if os.path.exists(os.path.join(folder, "test.log")):
+            with open(os.path.join(folder, "test.log"), encoding="utf-8", errors="replace") as f:
+                log = f.read()
+        if done.returncode or not os.path.exists(os.path.join(folder, "test.pdf")):
+            reason = re.search(r"^! (?:LaTeX|Package \w+) Error: ([^\n]*)", log, re.M)
+            raise ComputerError("the test PDF did not compile" + (f": {reason.group(1)}" if reason else ""))
+        if latex_build.MISSING.search(log):
+            raise ComputerError("the test PDF has a missing character: the font has no such letter")
+        reader = find("pdftotext")
+        if not reader:
+            raise ComputerError("pdftotext is not installed")
+        shown = subprocess.run([reader, os.path.join(folder, "test.pdf"), "-"], capture_output=True, stdin=subprocess.DEVNULL)
+        if latex_build._fold(sample) not in latex_build._fold(shown.stdout.decode("utf-8", "replace")):
+            raise ComputerError("the text of the test PDF does not hold each letter of the test line")
+    return babel
+
+
+def browser(read=job_fetch.crawl4ai):
+    """Start the search browser on a local page. No request leaves the computer."""
+    _system()
+    tool = find("crwl")
+    if not tool:
+        raise ComputerError("the search browser is not installed: run `look`")
+    with tempfile.TemporaryDirectory() as folder:
+        page = os.path.join(folder, "page.html")
+        with open(page, "w", encoding="utf-8") as f:
+            f.write(f"<html><body><h1>{PAGE_WORD}</h1><p>a local page of setup</p></body></html>\n")
+        try:
+            status, _, text = read("file://" + page, tool=tool)
+        except OSError:
+            status, text = None, ""
+    if status != 200 or PAGE_WORD not in text:
+        raise ComputerError("the search browser did not start, or it did not read the local test page. On Linux it can "
+                            "need libraries of the system: the user runs `.venv/bin/playwright install-deps` in a "
+                            "terminal. That command asks for admin rights, so setup never runs it")
+
+
+def _options(args):
+    """(the features, no admin) of the arguments of look and install. ValueError for an unknown one."""
+    listed = _data("dependencies.json")
+    known = {entry["when"] for entry in (*listed["programs"], *listed["user"])} - {"always"}
+    features = [arg for arg in args if arg != "--no-admin"]
+    if not known.issuperset(features):
+        raise ValueError
+    return features, "--no-admin" in args
+
+
+def main(args):
+    command, rest = (args[0], args[1:]) if args else ("", [])
+    try:
+        if command == "look":
+            print("\n".join(look(*_options(rest))))
+        elif command == "install":
+            lines, failed = install(*_options(rest))
+            print("\n".join(lines))
+            if failed:
+                return 1
+        elif command == "hooks" and not rest:
+            print("\n".join(hooks()))
+        elif command == "rules" and rest in ([], ["write"], ["off"]):
+            _system()
+            print("\n".join(rules(*rest)))
+        elif command == "backup" and len(rest) == 1:
+            print("\n".join(backup(rest[0])))
+        elif command == "pdf" and len(rest) <= 2:
+            print(f"passed: the test PDF compiles in the language {pdf(*rest)} with no missing character")
+        elif command == "browser" and not rest:
+            browser()
+            print("passed: the search browser starts")
+        else:
+            raise ValueError
+    except ValueError:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    except (ComputerError, setup_start.StartError, settings.SettingsError) as error:
+        print(f"setup: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:  # the text of the error holds a path: only its kind is printed
+        print(f"setup: a file cannot be read or written ({type(error).__name__})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

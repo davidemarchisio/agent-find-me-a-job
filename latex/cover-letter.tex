@@ -1,0 +1,65 @@
+% The template of a cover letter. Copy it to the folder of an application.
+% Replace only the words in capital letters. Do not change the structure, the packages or the spacing.
+% Compile with scripts/latex_build.py. The letter has one page: if it is longer, cut text.
+% Never change the margins, the font size or the spacing to make it fit.
+\documentclass[11pt]{article}
+\usepackage{cvstyle_v2} % the same style as the CV
+
+\begin{document}
+
+\cvheader
+
+\vspace{1.5em}
+
+% --- The employer ---
+EMPLOYER\\
+CONTACT PERSON\\
+EMPLOYER CITY
+
+% --- Place and date ---
+\begin{flushright}
+\personcity, \regiondate
+\end{flushright}
+
+% --- Subject line ---
+\textbf{SUBJECT}
+
+\vspace{1.8em}
+
+% --- Salutation ---
+SALUTATION
+
+\vspace{0.6em}
+
+% The check of the letter counts the paragraphs and the words between the next mark and the mark after
+% paragraph 4 (scripts/verify_application.py). Keep both marks. A paragraph ends with an empty line.
+%% letter text starts
+
+% --- Paragraph 1: the problem (2 or 3 sentences) ---
+% Why the employer hires for this job, read from the full ad. No praise and no public news.
+PROBLEM PARAGRAPH
+
+\vspace{0.5em}
+
+% --- Paragraph 2: the fit (3 or 4 sentences) ---
+% 2 or 3 results from the CV. Each number must be in the sections of the personal folder.
+FIT PARAGRAPH
+
+\vspace{0.5em}
+
+% --- Paragraph 3: the value (2 or 3 sentences) ---
+% What the person brings to this team.
+VALUE PARAGRAPH
+
+\vspace{0.5em}
+
+% --- Paragraph 4: the close (1 or 2 sentences) ---
+% Ask for a talk. State a start date or a pay only when the ad asks for it.
+CLOSE PARAGRAPH
+%% letter text ends
+
+\vspace{1.5em}
+CLOSING\\[1ex]
+\personname
+
+\end{document}

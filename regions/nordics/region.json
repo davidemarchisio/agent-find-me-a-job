@@ -1,0 +1,220 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for the Nordic countries: Denmark, Finland, Iceland, Norway and Sweden. A rule holds for the five countries, or it names the country of a statement. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about these countries. The pack has no source list: setup builds the job sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-25",
+  "paper": "a4",
+  "date_format": "%Y-%m-%d",
+  "section_order": [
+    "experience",
+    "education",
+    "skills"
+  ],
+  "page_limits": {
+    "cv": "2",
+    "cover-letter": "1"
+  },
+  "documents": {
+    "certificates": "user",
+    "references": "user",
+    "work-sample": "user",
+    "cv": "system",
+    "cover-letter": "system"
+  },
+  "countries": [
+    "DK",
+    "FI",
+    "IS",
+    "NO",
+    "SE"
+  ],
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer in each of the five countries. The limit is the value page_limits.cv. In Sweden the employment service says \"1–2 sidor är en bra längd för ett cv\". In Iceland and in Finland the official pages give 1 to 2 pages. In Norway a read page says to keep the CV within two pages. In Denmark a read page says that most employers prefer a CV of 2 pages or fewer. Leave out what does not serve the job: the pages of Sweden and Iceland say that a CV does not need each job and each course.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/skriva-cv",
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job",
+        "https://www.ntnu.edu/career/writing-your-cv",
+        "https://www.aalto.fi/en/student-guide/writing-a-cv",
+        "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cv"
+      ],
+      "state": "confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "A photo is not a duty in any of the countries: use a photo only when the user gives one, and then a professional one. In Sweden and in Norway the read pages say that a photo is a choice. In Denmark a read page puts the photo with the optional parts and says that most employers prefer one. In Finland two read pages say that recruiters usually expect a photo, and that an anonymous recruitment wants none. The contact data are the full name, the phone number and the email address, in each country. The postal address is usual in Sweden and in Norway; in Finland a read page says that it is not included now, and the town is enough. The date of birth: in Norway it is usual and optional; in Finland a read page says that the date and the place of birth are not needed. A link to a LinkedIn profile is usual. No read page asks for the family status, the nationality or the religion: do not write them.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/skriva-cv",
+        "https://www.ntnu.edu/career/writing-your-cv",
+        "https://arbeidsplassen.nav.no/slik-skriver-du-en-god-cv",
+        "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cv",
+        "https://www.aalto.fi/en/student-guide/writing-a-cv",
+        "https://sites.utu.fi/rekry/?p=7643",
+        "https://island.is/en/cv-and-letter-of-introduction"
+      ],
+      "state": "confirmed"
+    },
+    "dates": {
+      "rule": "In each part the newest entry is first, in each of the five countries: the last job and the last education are at the top. Each entry has its time, with its start and its end. A time as month and year is enough: read pages of Norway and Finland write \"month year – month year\" or \"01/2022 – 12/2022\", and a job that goes on is \"05/2022 – present\". In Denmark a read page says to write a year with four numbers. Leave no time without an entry when the facts permit it: read pages of Finland and Norway say so. In Finland the usual list of a CV starts with the date of the document.",
+      "links": [
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job",
+        "https://www.ntnu.edu/career/writing-your-cv",
+        "https://arbeidsplassen.nav.no/slik-skriver-du-en-god-cv",
+        "https://www.aalto.fi/en/student-guide/writing-a-cv",
+        "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cv",
+        "https://sites.utu.fi/rekry/?p=7643"
+      ],
+      "state": "confirmed"
+    },
+    "date_form": {
+      "rule": "Write a full date as year-month-day in numbers (the value date_format): this form cannot be read in two ways.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "paper": {
+      "rule": "Each document is on A4 paper (the value paper). The read pages of Sweden, Denmark and Finland measure a letter in A4 pages: in Sweden \"Max en A4-sida\", in Denmark \"no longer than one A4 page\", in Finland \"a single A4-sized page\". No read page names another paper size.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev",
+        "https://workindenmark.dk/job-search-in-denmark/your-cover-letter",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter"
+      ],
+      "state": "confirmed"
+    },
+    "section_order": {
+      "rule": "A CV has no fixed order of its parts: read pages of Sweden, Norway and Finland say that there is more than one way to build it. The name and the contact data are at the top. A short profile or summary of 2 to 4 sentences, written for this job, can follow: in Sweden \"Sammanfattning\". Then the work and the education, each with the newest entry first. A student puts the education first; a person with more work experience puts the work first (read pages of Norway and Finland). The skills follow: languages with the level, and IT skills. In Norway a read page puts the references at the end. The default is the value section_order. The user can change the order.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/skriva-cv",
+        "https://www.ntnu.edu/career/writing-your-cv",
+        "https://www.aalto.fi/en/student-guide/writing-a-cv",
+        "https://sites.utu.fi/rekry/?p=7643"
+      ],
+      "state": "confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter has 1 page or less (the value page_limits.cover-letter), in each of the five countries. In Sweden: \"Max en A4-sida är en bra längd på ett personligt brev\". In Norway: \"bør helst ikke være lenger enn en side\". In Iceland the official page gives half a page to 1 page. A letter has three parts: a short start that names the job and why the person applies, a main part that answers the needs of the ad with examples, and a short end that says the person is glad to come to an interview. The letter is written new for each job. It does not tell the CV again: the CV looks back, the letter looks at what the person can do for this employer.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev",
+        "https://workindenmark.dk/job-search-in-denmark/your-cover-letter",
+        "https://arbeidsplassen.nav.no/tips-til-jobbsoknaden",
+        "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job",
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://www.ntnu.edu/career/writing-your-cover-letter",
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter",
+        "https://sites.utu.fi/rekry/?p=7643",
+        "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cover-letter"
+      ],
+      "state": "confirmed"
+    },
+    "letter_counts": {
+      "rule": "A letter has 3 to 4 paragraphs: a read page of Norway and a read page of Finland say so. In Finland the model is four paragraphs: the start, the skills, the work personality, the closing. The pages give a range and not one number, so this rule has no value for the paragraphs. For the words, one read page only, of Norway, gives a number: 300 to 350 words at most. No read page of Sweden, Denmark or Iceland gives a number of paragraphs or of words.",
+      "links": [
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter"
+      ],
+      "state": "confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Start the letter with the name of the person and of the employer when the ad names them, and with a friendly greeting. Close with a short friendly closing phrase and then the full name: read pages of Norway, Iceland and Finland say so. In Iceland the page puts the email address and the phone number below the name, and then the list of the documents that go with the letter. Before the closing, say that the person is glad to come to an interview: in Sweden for example \"Jag ser fram emot att träffa er och få berätta mer om mig själv\". No read page gives the words of the greeting or of the closing in Swedish, Danish, Norwegian, Finnish or Icelandic: the English pages of Norway give \"Yours sincerely\" and \"Best wishes\". Use a plain and polite phrase of the language of the ad.",
+      "links": [
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job",
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "Write in a professional tone that is direct and not stiff. In Sweden: \"Uttryck dig professionellt. Men undvik att bli alltför formell\". In Norway a read page says that letters use a direct style and need no highly formal language. In Finland the read pages say that a strict letter form is not important now and that the person can write more informally in the letter than in the CV. In Denmark the style follows the employer: more informal for an advertising agency than for a bank. Write short sentences and short paragraphs, with no words of one trade that not all readers know. Write in the language of the ad. No read page gives a rule for the form of address.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev",
+        "https://www.ntnu.edu/career/writing-your-cover-letter",
+        "https://workindenmark.dk/job-search-in-denmark/your-cover-letter",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter",
+        "https://tyomarkkinatori.fi/en/personal-customers/search-for-work/tips-for-finding-a-job"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "Show each quality with a fact or an example, and do not list qualities. This holds in each country with a read page on it: Sweden, Denmark, Norway and Finland. Write what the employer gains from the person, not what the person gains from the job (Denmark, Finland). Do not sound arrogant: a read page of Finland says to show the personality and to give no arrogant impression, and a read page of Norway says that an example makes the person appear more humble than a claim. Do not start each sentence with \"I\": read pages of Norway and Iceland say so. Write nothing negative about the person, and nothing about what the person cannot do (Norway, Finland).",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev",
+        "https://workindenmark.dk/job-search-in-denmark/your-cover-letter",
+        "https://www.ntnu.edu/career/writing-your-cover-letter",
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter",
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://arbeidsplassen.nav.no/tips-til-jobbsoknaden"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not use worn phrases, and do not name a quality with no example. In Sweden the employment service names \"stresstålig\", \"utåtriktad\" and \"gillar att ha många bollar i luften\". In Norway a read page names claims such as \"I am result-oriented\" and \"I am very service-minded\", and standard reasons for the wish to have the job. In Finland the read pages name clichés, conditional forms, truisms, the language of offices, and sentences such as \"I am applying for this position because it would provide me with good experience in my field\" and \"although I don’t have any experience\". Do not copy the sentences of the ad or of a sample letter.",
+      "links": [
+        "https://arbetsformedlingen.se/for-arbetssokande/jobbansokan/personligt-brev",
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://www.ntnu.edu/career/writing-your-cover-letter",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter",
+        "https://sites.utu.fi/rekry/?p=7643"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "An application is the CV and the letter. Send a diploma or a certificate only when the ad asks for it, and then send each document that the ad names. In Norway the employment service gives the sentence \"Eg sender vitnemål og attestar ved førespurnad\" for the letter, and says to send copies and never the original documents. In Iceland the documents that go with the letter are listed below the signature. References are persons that the employer can call, not papers: name them only when the ad asks. If not, the CV can say that references come on request: in Sweden \"Referenser lämnas på begäran\", in Norway and Finland \"References are available upon request\"; in Denmark a read page says to write no contact data of a reference in the CV. Two or three persons are enough, each one asked first, and no friend and no family member. The system does not make these documents: the user gives them.",
+      "links": [
+        "https://arbeidsplassen.nav.no/slik-skriver-du-en-god-cv",
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://island.is/en/cv-and-letter-of-introduction",
+        "https://arbetsformedlingen.se/for-arbetssokande/cv-ansokan-och-intervju/referenser",
+        "https://www.ntnu.edu/career/writing-your-cv",
+        "https://www.aalto.fi/en/student-guide/writing-a-cv",
+        "https://www.students.aau.dk/choices-along-the-way-and-jobs/job-and-internship-search/cv"
+      ],
+      "state": "confirmed"
+    },
+    "salary": {
+      "rule": "State a pay only when the ad asks for it.",
+      "links": [
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter"
+      ],
+      "state": "not confirmed"
+    },
+    "follow_up": {
+      "rule": "In Norway, ask about the state of an application when no answer came 14 days or more after the last day of the ad: the employment service says \"to-tre uker etter søknadsfristen\", and a read page of a university says a couple of weeks after the deadline. The days count from the last day of the ad, not from the day of sending. For an application with no ad, a read page of Norway also gives a couple of weeks. For Sweden, Denmark, Finland and Iceland no read page gives a number of days. The pack has one number, so the number of Norway is used there too: it is not confirmed for these four countries. In Finland a read page says that a call after sending is permitted and not a duty.",
+      "links": [
+        "https://arbeidsplassen.nav.no/tips-til-jobbsoknaden",
+        "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
+        "https://www.ntnu.edu/career/writing-your-cover-letter",
+        "https://www.aalto.fi/en/student-guide/writing-a-cover-letter"
+      ],
+      "values": {
+        "days": "14"
+      },
+      "state": "confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [],
+      "state": "not confirmed"
+    }
+  }
+}

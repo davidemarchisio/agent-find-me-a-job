@@ -1,0 +1,4 @@
+#!/bin/sh
+# Before a commit: the file check and the scan, on the git index.
+python3 scripts/check_files.py || exit 1
+exec python3 scripts/scan.py

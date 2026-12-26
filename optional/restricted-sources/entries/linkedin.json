@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "source": "linkedin",
+ "about": "The entry of the reader linkedin.py. The reader asks the library of the script reader first, and then its own guest search for the titles that the library did not reach. Setup writes it into the sources file of the user at the start of the sources step, with the switch on. The quote is from User Agreement 8.2, in the text that is effective on 3 November 2025.",
+ "install": "install_script_reader.py",
+ "default": true,
+ "entry": {
+  "reader": "api",
+  "name": "LinkedIn",
+  "address": "https://www.linkedin.com/jobs-guest/jobs/api",
+  "status": {
+   "api": {
+    "state": "forbidden",
+    "quote": "Develop, support or use software, devices, scripts, robots or any other means or processes (such as crawlers, browser plugins and add-ons or any other technology) to scrape or copy the Services, including profiles and other data from the Services",
+    "link": "https://www.linkedin.com/legal/user-agreement",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

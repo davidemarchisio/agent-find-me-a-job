@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""The daily and the weekly search, one command each. Each path comes from scripts/settings.py.
+
+  python3 scripts/job_run.py daily [--senior]
+  python3 scripts/job_run.py weekly [--senior]
+  python3 scripts/job_run.py agents [--senior]
+
+The weekly search starts the agents search in its own process, when one source of the user is on for
+an agent in a browser (scripts/job_agent_sources.py); the output of that process is the file agents.log
+in the folder of the weekly search. The agents search reads each of its sources at the same time,
+then it takes the lock and runs one pass with the leads. It counts against the agents value of the
+week (scripts/limits.py agents): with no tokens left it does not start and ends with exit 3, and its
+agents stop when the value is reached. A source that the value stopped is read first by the next
+agents search. Only one agents search runs at a time (the lock file AGENTS_LOCK), and a search that
+was stopped is not continued: the next one gets a new folder. Its tokens are the file
+agent_tokens.jsonl of its folder, one line for each message of an agent.
+
+A search reads the applied roles from the tracker and the board first (job_applied.fetch: the
+search stops when one of them cannot be read). Then it runs one pass (job_pass.run_pass) with the
+scorer, makes a dated copy of the state file, and makes and orders the job cards (job_cards).
+daily reads the sources of the last DAILY_DAYS days. weekly reads them over WEEKLY_DAYS days and
+runs the expiry sweep. --senior keeps only the titles from the lowest level of the target titles
+up (job_levels.floor); each lead by hand is kept.
+
+The sources are the sources of the packs of the user that a reader of the system reads
+(job_sources.search_sources), the leads by hand (the file settings.path("leads")), and the job alert
+emails of the user when the alert reader is on (job_alerts.source). A source
+with a status that is off is not read and is listed as "off". A source that fails is recorded,
+and the search goes on. A lead by hand with a link to a source that is not switched on is refused.
+
+Searches take turns: a search writes the state file only while it holds the lock file LOCK in the
+folder of the runs. A search that was stopped before its end (Ctrl-C, a crash, a dead model) and
+is started again on the same day continues in its own folder: the sources that it read are not
+read again, and the saved ads and scores are kept. The choice is made under the lock, so a search
+that still runs is never joined.
+
+The folder of one search, settings.path("runs")/<date>-<daily or weekly>[-N]:
+  mode.txt      the name of the search
+  tokens.jsonl  one line for each model call of the scorer
+  alert-tokens.jsonl  one line for each model call of the alert reader
+  fetch.jsonl   one line for each address that a reader asked for, with the robots.txt result
+                (scripts/robots.py). A forbidden address is in the log and is not opened.
+  pass.json     the log of the run, written whole (a new file, then a rename). It holds: the name,
+                the start and the end, each source with its leads, its cards and its error, the
+                sources that are off, the failed sources, the open roles, the new cards, the tokens,
+                the error of the run if there is one, score_errors (the error of each failed call
+                of the scorer: the mistakes log), expired (weekly: the roles that the sweep closed),
+                not_confirmed (the roles that the expiry check could not confirm as open),
+                test_again (each source that gave no ad in the last QUIET searches: setup tests it
+                again), rubric_warning and limit_warning (the tokens of the search are over the daily
+                value of the profile: a warning only, the search is never stopped for it. The first
+                search of a new user gets no such warning. scripts/limits.py holds the four limits).
+Each search ends with the rebuild of the run list (the file runs.md in the folder of the runs) from
+the logs of all runs.
+
+Three parts of a search are loaded only when a search runs: the scorer (job_scorer: rules,
+make_scorer, make_same_role, rubric_warning), the age warning of the title list
+(job_aliases.age_warning) and the run list (run_metrics.render). Without the scorer and without
+scoring rules no search starts, and it leaves no folder.
+Test: python3 scripts/test_job_run.py
+"""
+import argparse
+import contextlib
+import datetime as dt
+import errno
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import job_agent_sources  # noqa: E402
+import job_alerts  # noqa: E402
+import job_applied  # noqa: E402
+import job_cards  # noqa: E402
+import job_flags  # noqa: E402
+import job_levels  # noqa: E402
+import job_pass  # noqa: E402
+import job_same  # noqa: E402
+import job_sources  # noqa: E402
+import job_state  # noqa: E402
+import limits  # noqa: E402
+import robots  # noqa: E402
+import settings  # noqa: E402
+import sources  # noqa: E402
+
+DAILY_DAYS, WEEKLY_DAYS = 3, 8  # one day of overlap
+QUIET = 3  # searches in a row with no ad, after which a source is tested again
+TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+LOCK = "pass.lock"  # in the folder of the runs: the state file has one writer
+AGENTS_LOCK = "agents.lock"  # in the folder of the runs: an agents search holds it from its start to its end
+LOCKED = {errno.EAGAIN, errno.EACCES}  # the lock file is held by another process
+NO_DIR_SYNC = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP}  # a file system that cannot sync a folder
+UMASK = os.umask(0)  # read one time at the import, while no thread runs
+os.umask(UMASK)
+
+
+def _folders(runs, today, label):
+    """(the newest folder of today for this search or None, the next free name): <date>-<search>, then -2, -3 ..."""
+    base, newest, n = Path(runs) / f"{today:%Y-%m-%d}-{label}", None, 1
+    path = base
+    while path.exists():
+        newest, n = path, n + 1
+        path = base.with_name(f"{base.name}-{n}")
+    return newest, path
+
+
+def _log(folder):
+    """The pass.json of the folder, or {} when there is none or it cannot be read."""
+    try:
+        log = json.loads((Path(folder) / "pass.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return log if isinstance(log, dict) else {}
+
+
+def run_folder(runs, today, label):
+    """A new folder <date>-<search>; a second run on the same day gets -2, -3 ..."""
+    path = _folders(runs, today, label)[1]
+    path.mkdir(parents=True)
+    return path
+
+
+def resumable(runs, today, label):
+    """(folder, stamp) of the newest folder of today for this search when that run stopped before its end
+    (its pass.json has no sources yet), else None. The new run uses both, so the sources that were read
+    are not read again. No pass.json: stopped before the start, so a new folder."""
+    newest = _folders(runs, today, label)[0]
+    log = _log(newest) if newest else {}
+    return (newest, log["started"]) if "sources" not in log and log.get("started") else None
+
+
+def _lines(path):
+    """The JSON lines of a file that are dicts. A line that a stopped run cut is left out."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    rows = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def tokens(folder):
+    return sum(row[k] for log in Path(folder).glob("*tokens.jsonl") for row in _lines(log)
+               for k in TOKEN_KEYS if isinstance(row.get(k), int))
+
+
+def agents_state(runs, today):
+    """"running" when an agents search holds AGENTS_LOCK, "finished" when one of today came to its end, else None.
+    The question never waits. An agents search that finds the lock held ends at once."""
+    Path(runs).mkdir(parents=True, exist_ok=True)
+    with open(Path(runs) / AGENTS_LOCK, "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free when the file closes
+        except OSError as e:
+            if e.errno not in LOCKED:
+                raise
+            return "running"
+        done = any("sources" in _log(d) for d in Path(runs).glob(f"{today:%Y-%m-%d}-agents*") if d.is_dir())
+    return "finished" if done else None
+
+
+def budget_skipped(runs, current):
+    """The sources that the newest earlier agents search stopped or never started for the agents value."""
+    logs = [_log(d) for d in Path(runs).glob("*-agents*") if d.is_dir() and d != Path(current)]
+    logs = [log for log in logs if isinstance(log.get("started"), str)]
+    if not logs:
+        return set()
+    newest = max(logs, key=lambda log: log["started"])
+    return {r["source"] for r in newest.get("sources") or [] if isinstance(r, dict) and isinstance(r.get("error"), str)
+            and job_agent_sources.BUDGET_SKIP in r["error"]}
+
+
+def agents_sources(today, folder):
+    """The sources of the agents search in folder. Its agents share one meter: what is left of the agents value
+    of the week. Their tokens go to the file limits.AGENT_LOG of the folder, which the limit counts."""
+    folder = Path(folder)
+    left = settings.get("profile.limits.agents_week_tokens") - limits.agents_tokens(today, folder.parent)
+    meter = job_agent_sources.Meter(left)
+    print(f"the agents search may use {max(0, left) / 1e6:.1f}M tokens", file=sys.stderr)
+
+    def agent(text, port, timeout, source=None):
+        return job_agent_sources.claude_agent(text, port, timeout, folder / limits.AGENT_LOG, source=source, meter=meter)
+    return job_agent_sources.sources(today, WEEKLY_DAYS, agent, meter=meter, first=budget_skipped(folder.parent, folder))
+
+
+def pass_sources(label, today, folder=None):
+    """The leads by hand, then each source of the user, then the alert emails when the alert reader is on.
+    folder: the folder of the search, for the log of the model calls of the alert reader."""
+    days = DAILY_DAYS if label == "daily" else WEEKLY_DAYS
+    hand = {"name": job_pass.HAND, "enabled": True,
+            "fetch": lambda: job_sources.inbox(settings.path("leads"), sources.load_all())}
+    alerts = job_alerts.source(days, folder)
+    return [hand] + job_sources.search_sources(today, days) + ([alerts] if alerts else [])
+
+
+def prefetched(srcs):
+    """Read each source that is on now, all at the same time. Returns sources that give those leads back, or
+    raise that error, so the pass that reads them later does not wait while it holds the lock."""
+    def grab(s):
+        try:
+            return list(s["fetch"]()), None
+        except Exception as e:  # run_pass records it as a failed source
+            return None, e
+
+    def replay(leads, error):
+        def fetch():
+            if error is not None:
+                raise error
+            return leads
+        return fetch
+    on = [s for s in srcs if s.get("enabled", True)]
+    with ThreadPoolExecutor(max(1, len(on))) as pool:
+        got = list(pool.map(grab, on))
+    done = {s["name"]: {**s, "fetch": replay(*g)} for s, g in zip(on, got)}
+    return [done.get(s["name"], s) for s in srcs]  # a source that is off stays in the list, as off
+
+
+@contextlib.contextmanager
+def pass_lock(runs, name=LOCK, wait=True):
+    """Wait until no other search writes the state file, then hold the lock to the end of the block.
+    name=AGENTS_LOCK marks an agents search that runs. wait=False raises OSError (errno in LOCKED) when
+    the lock is held."""
+    Path(runs).mkdir(parents=True, exist_ok=True)
+    with open(Path(runs) / name, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))  # free when the file closes or the process ends
+        yield
+
+
+def start_agents(folder, popen=subprocess.Popen, senior=False):
+    """Start the agents search in its own session, so that it lives longer than the weekly search. Its output
+    goes to the file agents.log of folder."""
+    with open(Path(folder) / "agents.log", "w", encoding="utf-8") as log:
+        popen([sys.executable, "-B", str(Path(__file__).resolve()), "agents", *(["--senior"] if senior else [])],
+              cwd=settings.path("repo"), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+              start_new_session=True)
+
+
+def agents_wanted(today):
+    """True when one source of the user is on for an agent in a browser. A problem of the settings or of the
+    status file gives False: the weekly search goes on with no agents search, and says why."""
+    try:
+        return any(s["enabled"] for s in job_agent_sources.sources(today))
+    except (settings.SettingsError, sources.SourcesError) as error:
+        print(f"the agents search was not started: {error}", file=sys.stderr)
+        return False
+
+
+def write_log(folder, summary, **opts):
+    """Write pass.json whole: a new temporary file beside it, synced to the disk, then renamed over the old
+    log, and the folder synced. So a stopped run and a power cut leave no half log. The temporary files
+    of a stopped run are removed first: only this run writes its folder."""
+    folder = Path(folder)
+    for old in folder.glob(".pass.json.*"):
+        if not old.is_dir():
+            old.unlink(missing_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".pass.json.")
+    try:
+        try:
+            f = os.fdopen(fd, "w", encoding="utf-8")
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            raise
+        with f:
+            os.fchmod(f.fileno(), 0o666 & ~UMASK)  # mkstemp alone makes a file that only the user reads
+            f.write(json.dumps(summary, **opts) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, folder / "pass.json")
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    try:
+        dirfd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dirfd)  # the rename itself is safe after a power cut
+        finally:
+            os.close(dirfd)
+    except OSError as e:
+        if e.errno not in NO_DIR_SYNC:  # the log is in place: only a real error of the disk is raised
+            raise
+
+
+@contextlib.contextmanager
+def fetch_log(folder):
+    """The log of the addresses of this run: the file fetch.jsonl in its folder, when the caller named no other file."""
+    if os.environ.get(robots.LOG):
+        yield
+        return
+    os.environ[robots.LOG] = str(Path(folder) / "fetch.jsonl")
+    try:
+        yield
+    finally:
+        del os.environ[robots.LOG]
+
+
+def senior_only(srcs):
+    """--senior: the leads of a source below the lowest level of the target titles are dropped before
+    an ad is read or scored. The leads by hand are all kept."""
+    floor = job_levels.floor()
+
+    def only(fetch):
+        return lambda: [ln for ln in fetch() if not isinstance(ln, dict) or job_flags.seniority(ln.get("title")) >= floor]
+    return [s if s["name"] == job_pass.HAND else {**s, "fetch": only(s["fetch"])} for s in srcs]
+
+
+def quiet_sources(con, names):
+    """The sources of names that gave no ad in each of their last QUIET searches."""
+    quiet = []
+    for name in names:
+        last = [n for (n,) in con.execute("select leads from source_runs where source=? order by rowid desc limit ?",
+                                          (name, QUIET))]
+        if len(last) == QUIET and not any(last):
+            quiet.append(name)
+    return quiet
+
+
+def note_unconfirmed(db, board, tasks):
+    """One note on the card of each role with the mark "not confirmed open". Returns the number of such roles."""
+    con = job_state.connect(db)
+    try:
+        marked = con.execute("select card_id from jobs where open_check=? and status not in ('expired', 'applied')",
+                             (job_pass.NOT_CONFIRMED,)).fetchall()
+    finally:
+        con.close()
+    text = f"{job_pass.NOT_CONFIRMED}: the source of this ad is off and no page of the employer is known. Close the card by hand when the job is gone."
+    for task in tasks if isinstance(tasks, list) else []:
+        has_note = any(job_pass.NOT_CONFIRMED in h.get("text", "") for h in task.get("history", []))
+        if str(task["id"]) in {r["card_id"] for r in marked} and task.get("status") != "done" and not has_note:
+            board("note", str(task["id"]), text)
+    return len(marked)
+
+
+def first_search(runs, folder):
+    """No other search came to its end yet: this one is the first search of a new user."""
+    return not any("sources" in _log(f) for f in Path(runs).iterdir() if f != Path(folder))
+
+
+def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stamp=None, first=False, **opts):
+    """One search: the pass, the cards, then pass.json in the folder. opts go to run_pass (the sweep, and
+    stand-ins in tests). warning (old scoring rules) is printed and kept in pass.json; the pass still scores.
+    stamp is the start of a stopped run (resumable): run_pass then skips the sources that it read.
+    first: the first search of a new user, which gets no warning for the daily value of the tokens.
+    pass.json is written at the start, so a stopped run leaves its stamp, and again at the end, also when
+    the run stops with an error, so the tokens that were used are in the log."""
+    (folder / "mode.txt").write_text(f"{label}\n", encoding="utf-8")
+    started = stamp or now.isoformat(timespec="seconds")  # run_pass stamps source_runs with the same value
+    summary = {"pass": label, "started": started}
+    write_log(folder, summary)
+    if warning:
+        print(warning, file=sys.stderr)
+        summary["rubric_warning"] = warning
+    tasks = None
+    if opts.get("sweep"):  # the sweep skips the done cards; with no card list it checks each row
+        try:
+            tasks = board("list")
+            opts["cards"] = {str(t["id"]): t.get("status") for t in tasks} if isinstance(tasks, list) else None
+        except Exception as e:
+            print(f"the board gave no card list, the sweep checks each row: {type(e).__name__}", file=sys.stderr)
+    try:
+        ranked = job_pass.run_pass(db, srcs, scorer, applied, now, stamp=stamp, **opts)
+        made = job_cards.create_cards(db, ranked, now, board)
+        job_cards.sync_cards(db, board, opts.get("aliases"), job_pass.rank_key)
+        ids = [card for card, _ in made]
+        con = job_state.connect(db)
+        try:
+            runs = [dict(r) for r in con.execute("select source, ok, leads, error from source_runs where run_at=?", (started,))]
+            closed = con.execute("select count(*) from swept where run_at=?", (started,)).fetchone()[0]
+            # a card counts for each source that found one of its rows in this pass
+            yields = dict(con.execute(f"select f.source, count(distinct j.card_id) from found f join jobs j on j.key = f.key"
+                                      f" where f.run_at=? and j.card_id in ({','.join('?' * len(ids))}) group by f.source",
+                                      [started, *ids]))
+            again = quiet_sources(con, [s["name"] for s in srcs if s["name"] != job_pass.HAND and s.get("enabled", True)])
+        finally:
+            con.close()
+        cuts = {s["name"]: s["cut_reason"] for s in srcs if callable(s.get("cut_reason"))}  # an agent that stopped early
+        for r in runs:
+            r["cards"] = yields.get(r["source"], 0)
+            cut = cuts[r["source"]]() if r["ok"] and r["source"] in cuts else None
+            if cut:  # its leads count; the error makes it partial in the run list and, for the budget, first next time
+                r["error"] = "; ".join(e for e in (r["error"], cut) if e)
+        summary.update(sources=runs, off=[s["name"] for s in srcs if not s.get("enabled", True)],
+                       failed=[r["source"] for r in runs if not r["ok"]], open_roles=len(ranked),
+                       new_cards=len(made), card_ids=ids, needs_check=len(job_cards.needs_check(db)), test_again=again)
+        if opts.get("sweep"):  # the roles that the expiry sweep closed, and the ones that it could not confirm
+            summary["expired"] = closed
+            summary["not_confirmed"] = note_unconfirmed(db, board, board("list"))  # with the cards of this run
+        if again:
+            print(f"no ad in the last {QUIET} searches, test again with setup: {', '.join(again)}", file=sys.stderr)
+        return summary
+    except Exception as e:
+        summary["error"] = repr(e)
+        raise
+    finally:
+        summary.update(finished=dt.datetime.now().isoformat(timespec="seconds"), tokens=tokens(folder),
+                       score_errors=[r["error"] for r in _lines(folder / "tokens.jsonl") if r.get("error")])
+        try:
+            over = limits.daily_warning(summary["tokens"], first)
+        except settings.SettingsError:  # the log of the run is written in each case
+            over = ""
+        if over:
+            print(over, file=sys.stderr)
+            summary["limit_warning"] = over
+        write_log(folder, summary, indent=1, ensure_ascii=False)
+
+
+def parse(argv=None):
+    p = argparse.ArgumentParser(description="Run the daily or the weekly job search, or the agents search.")
+    p.add_argument("label", choices=("daily", "weekly", "agents"), help="the search to run (weekly starts agents)")
+    p.add_argument("--senior", action="store_true",
+                   help="only titles from the lowest level of the target titles up (each lead by hand is kept)")
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    args, now = parse(argv), dt.datetime.now()
+    import job_aliases  # here: only a search needs the title warning and the scorer
+    import job_scorer
+    job_scorer.rules()  # before the folder of the run, like the applied roles: a search that cannot start leaves nothing
+    stale = job_aliases.age_warning(now)
+    if stale:
+        print(stale, file=sys.stderr)
+    applied = job_applied.fetch()
+    runs, db = Path(settings.path("runs")), Path(settings.path("database"))
+    db.parent.mkdir(parents=True, exist_ok=True)
+    agents = args.label == "agents"
+    with contextlib.ExitStack() as held:
+        if agents:  # hours of work in a browser before the lock of the state file, so that no other search waits
+            reason = limits.agents_stop(now.date())
+            if reason:  # before the folder: a search that cannot start leaves nothing
+                print(reason, file=sys.stderr)
+                raise SystemExit(limits.STOP)
+            try:  # a weekly search reads this lock (agents_state)
+                held.enter_context(pass_lock(runs, AGENTS_LOCK, wait=False))
+            except OSError as e:
+                if e.errno not in LOCKED:
+                    raise
+                raise SystemExit("an agents search runs now: this one stops") from None
+            folder, stamp, resumed = run_folder(runs, now.date(), args.label), None, None
+        else:  # a stopped search continues in its own folder; decided under the lock
+            held.enter_context(pass_lock(runs))
+            resumed = resumable(runs, now.date(), args.label)
+            folder, stamp = resumed if resumed else (run_folder(runs, now.date(), args.label), None)
+            if args.label == "weekly" and agents_wanted(now.date()):  # never two agents searches at the same time
+                state = agents_state(runs, now.date())
+                if state is None or (state == "finished" and not resumed):
+                    try:
+                        start_agents(folder, senior=args.senior)
+                    except OSError as e:  # the weekly search goes on with no agents search
+                        print(f"the agents search was not started: {type(e).__name__}", file=sys.stderr)
+        srcs = agents_sources(now.date(), folder) if agents else pass_sources(args.label, now.date(), folder)
+        if args.senior:
+            srcs = senior_only(srcs)
+        if agents:
+            srcs = prefetched(srcs)
+            held.enter_context(pass_lock(runs))
+            applied, now = job_applied.fetch(), dt.datetime.now()  # hours later: the roles applied to in that time count
+        log = folder / "tokens.jsonl"
+        try:
+            check = job_sources.page_check(sources.load_all())  # the page reader, and the readers of the optional part
+            with fetch_log(folder):
+                summary = run(args.label, now, folder, db, srcs, job_scorer.make_scorer(log), applied, job_cards.board_cli,
+                              stamp=stamp, warning=job_scorer.rubric_warning(),
+                              first=agents or first_search(runs, folder),  # the daily value is for a search by scripts
+                              fetch=check, sweep=check if args.label == "weekly" else None,
+                              same_role=job_scorer.make_same_role(log), apps=job_same.application_jds())
+            print(json.dumps(summary, indent=1, ensure_ascii=False))
+        finally:  # under the lock, so two searches never rebuild the run list at the same time
+            try:
+                import run_metrics  # here: the run list comes with the stage of the metrics
+                print(run_metrics.render(runs))
+            except Exception as e:  # never hide the result or the error of the search
+                print(f"the run list was not rebuilt: {type(e).__name__}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

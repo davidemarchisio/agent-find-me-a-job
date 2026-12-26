@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Tests of the reader linkedin.py: the library first, the guest search after it, and the read of one job page.
+
+No test opens an address and no test needs the library: each answer of the site and of the
+library is invented here, in the form of the answers that the reader knows. No ad, company or person is real. The record of the searches
+is in a temporary folder.
+
+Run: python3 optional/restricted-sources/test_linkedin.py
+"""
+import contextlib
+import datetime
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.parse
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
+sys.dont_write_bytecode = True
+import conditions  # noqa: E402
+import job_fetch  # noqa: E402
+import linkedin  # noqa: E402
+import robots  # noqa: E402
+import script_reader  # noqa: E402
+import settings  # noqa: E402
+import sources  # noqa: E402
+
+TODAY = datetime.date(2030, 6, 30)
+TITLES = ["Lagerleiter", "Teamleiter Lager"]
+VIEW = "https://de.linkedin.com/jobs/view/lagerleiter-m-w-d-at-kranwerk-4001?position=1&amp;pageNum=0"
+CARD = ('<li><div class="base-card"><a class="base-card__full-link" href="%s"></a>'
+        '<h3 class="base-search-card__title">\n %s \n</h3>'
+        '<h4 class="base-search-card__subtitle"><a href="https://de.linkedin.com/company/x">%s</a></h4>'
+        '<span class="job-search-card__location">\n Musterstadt \n</span>'
+        '<time class="job-search-card__listdate" datetime="2030-06-28">2 days ago</time></div></li>')
+AD = ('<section><div class="show-more-less-html__markup show-more-less-html__markup--clamp-after-5">\n'
+      "<p>Sie leiten das Lager in Musterstadt.</p>\n</div>\n"
+      '<button class="show-more-less-html__button">Show more</button></section>')
+
+
+def listing(*jobs):
+    """One answer of the search: a card for each (link, title, company)."""
+    return (200, "".join(CARD % job for job in jobs).encode())
+
+
+FIRST = listing((VIEW, "Lagerleiter (m/w/d)", "Kranwerk"),
+                ("https://de.linkedin.com/jobs/view/4002", "Buchhalter", "Nordhafen Umschlag Betrieb"),
+                ("https://de.linkedin.com/company/kranwerk", "Lagerleiter", "No job page"))
+SECOND = listing((VIEW, "Lagerleiter (m/w/d)", "Kranwerk"),
+                 ("https://de.linkedin.com/jobs/view/teamleiter-lager-4003", "Teamleiter Lager", "Nordhafen Umschlag Betrieb"))
+
+
+def entry(on=True):
+    with open(os.path.join(HERE, "entries", "linkedin.json"), encoding="utf-8") as f:
+        source = {"country": "DE", **json.load(f)["entry"]}
+    if on:
+        sources.switch(source, linkedin.READER, True)
+    return source
+
+
+def site(*answers):
+    """A site with fixed answers, one for each request: (status, body). It keeps each request."""
+    left, asked = list(answers), []
+
+    def get(url, headers):
+        asked.append((url, headers))
+        return left.pop(0) if left else (200, AD.encode())
+
+    get.asked = asked
+    return get
+
+
+def missing():
+    """A library that is not installed: the guest search reads each title."""
+    raise ImportError(script_reader.INSTALL)
+
+
+class Table:
+    """An answer in the form of the table of the library."""
+
+    def __init__(self, *jobs, error=None, warnings=()):
+        self.jobs = [{"job_url": "https://www.linkedin.com/jobs/view/%s" % number, "title": title, "company": "Kranwerk",
+                      "location": "Musterstadt, Germany", "date_posted": datetime.date(2030, 6, 28),
+                      "description": "<p>Aus der Bibliothek.</p>", "emails": ["invented-mail"]} for number, title in jobs]
+        self.attrs = {"errors": {"linkedin": error} if error else {}, "warnings": {"linkedin": list(warnings)} if warnings else {}}
+
+    def to_dict(self, form):
+        return self.jobs
+
+
+def library(*answers):
+    """A stand-in for the library: fixed answers, one for each call. It keeps the options of each call."""
+    left, calls = list(answers), []
+
+    def scrape(**options):
+        calls.append(options)
+        return left.pop(0) if left else Table()
+
+    load = lambda: (scrape, {"germany"})  # noqa: E731
+    load.calls = calls
+    return load
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.dict(os.environ, {settings.VARIABLE: folder.name})
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop(robots.LOG, None)
+        self.items, self.waits = [entry()], []
+
+    def more(self, get):
+        return {"today": TODAY, "get": get, "sleep": self.waits.append, "clock": lambda: 100.0, "library": missing, "environ": {}}
+
+    def page(self, url, get):
+        return linkedin.page(self.items, url, today=TODAY, get=get, sleep=self.waits.append, clock=lambda: 100.0)
+
+    def search(self, get, titles=TITLES, **values):
+        return linkedin.search(self.items, titles, 3, place="Germany", **{**self.more(get), **values})
+
+
+class Search(Case):
+    def test_the_search_gives_the_jobs_that_pass_the_title_filter_with_their_ad_text(self):
+        get = site(FIRST, SECOND)
+        status, error, leads = self.search(get)
+        self.assertEqual(status, "ok")
+        self.assertIn("the guest search read 2 of 2 titles", error)  # the library is not installed here
+        self.assertIn("install_script_reader.py run", error)
+        self.assertEqual(leads, [
+            {"company": "Kranwerk", "title": "Lagerleiter (m/w/d)", "location": "Musterstadt",
+             "url": "https://www.linkedin.com/jobs/view/4001", "posted": "2030-06-28",
+             "jd": "<p>Sie leiten das Lager in Musterstadt.</p>"},
+            {"company": "Nordhafen Umschlag Betrieb", "title": "Teamleiter Lager", "location": "Musterstadt",
+             "url": "https://www.linkedin.com/jobs/view/4003", "posted": "2030-06-28",
+             "jd": "<p>Sie leiten das Lager in Musterstadt.</p>"}])
+
+    def test_one_request_for_each_title_and_one_for_each_job_that_passed(self):
+        get = site(FIRST, SECOND)
+        self.search(get)
+        asked = [url for url, _ in get.asked]
+        self.assertEqual([url.split("?")[0] for url in asked],
+                         ["%s/seeMoreJobPostings/search" % linkedin.GUEST] * 2
+                         + ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
+        self.assertIn("keywords=Teamleiter+Lager&location=Germany&f_TPR=r259200&start=0", asked[1])
+        self.assertFalse([url for url in asked if "4002" in url])  # the job that did not pass gets no request
+
+    def test_the_search_asks_with_each_country_name_until_the_site_knows_one_and_keeps_that_name(self):
+        there = lambda answer: (answer[0], answer[1].replace(b"Musterstadt", b"Musterstadt, Germany"))  # noqa: E731
+        abroad = listing(("https://de.linkedin.com/jobs/view/4009", "Lagerleiter", "Kranwerk"))  # the site did not know the name
+        get = site(abroad, there(FIRST), there(SECOND))
+        status, _, leads = linkedin.search(self.items, TITLES, 3, place=["Deutschland", "Germany"], **self.more(get))
+        places = [urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("location") for url, _ in get.asked[:3]]
+        self.assertEqual((status, places), ("ok", [["Deutschland"], ["Germany"], ["Germany"]]))
+        self.assertEqual([lead["url"][-4:] for lead in leads], ["4001", "4003"])  # no job of the answer for the unknown name
+
+    def test_with_no_answer_for_a_country_of_the_pack_the_jobs_of_the_first_name_are_taken(self):
+        get = site(FIRST, (200, b""))
+        status, _, leads = linkedin.search(self.items, TITLES[:1], 3, place=["Germany", "Deutschland"], **self.more(get))
+        self.assertEqual((status, [lead["url"][-4:] for lead in leads], len(get.asked)), ("ok", ["4001"], 3))
+
+    def test_each_request_waits_and_carries_the_one_client_name_and_no_cookie(self):
+        get = site(FIRST, SECOND)
+        self.search(get)
+        self.assertEqual(self.waits, [conditions.WAIT] * 3)
+        for _, headers in get.asked:
+            self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
+
+    def test_the_skip_words_of_the_user_hold(self):
+        get = site(FIRST)
+        status, _, leads = self.search(get, titles=TITLES[:1], skip=["m/w/d"])
+        self.assertEqual((status, leads, len(get.asked)), ("ok", [], 1))
+
+    def test_a_job_with_no_ad_text_on_its_page_stays_a_lead(self):
+        get = site(FIRST, (200, b"<p>Another page.</p>"))
+        status, _, leads = self.search(get, titles=TITLES[:1])
+        self.assertEqual((status, [lead["jd"] for lead in leads]), ("ok", [None]))
+
+    def test_the_second_search_of_the_day_makes_no_request(self):
+        self.search(site(FIRST, SECOND))
+        get = site(FIRST)
+        self.assertEqual(self.search(get)[::2], ("done", []))
+        self.assertEqual(get.asked, [])
+        self.assertEqual(self.search(get, today=TODAY + datetime.timedelta(days=1))[0], "ok")
+
+    def test_a_reader_that_is_off_makes_no_request_and_takes_no_search(self):
+        self.items = [entry(on=False)]
+        get = site(FIRST)
+        self.assertEqual(self.search(get)[::2], ("off", []))
+        self.assertEqual(get.asked, [])
+        self.items = [entry()]
+        self.assertEqual(self.search(get)[0], "ok")
+
+    def test_an_answer_that_is_no_list_fails_with_no_second_try(self):
+        get = site((500, b""))
+        self.assertEqual(self.search(get)[:2], ("failed", "status 500"))
+        self.assertEqual(len(get.asked), 1)
+
+
+class Library(Case):
+    """The first part of a search: the library, as for the other two sites of the script reader."""
+
+    def test_the_library_reads_first_and_the_guest_search_gets_no_request(self):
+        get, load = site(), library(Table(("4001", "Lagerleiter")), Table(("4003", "Teamleiter Lager")))
+        status, error, leads = self.search(get, library=load)
+        self.assertEqual((status, error, get.asked), ("ok", "", []))
+        self.assertEqual([(lead["url"], lead["jd"]) for lead in leads],
+                         [("https://www.linkedin.com/jobs/view/4001", "<p>Aus der Bibliothek.</p>"),
+                          ("https://www.linkedin.com/jobs/view/4003", "<p>Aus der Bibliothek.</p>")])
+        self.assertEqual([(call["site_name"], call["search_term"], call["location"]) for call in load.calls],
+                         [("linkedin", "Lagerleiter", "Germany"), ("linkedin", "Teamleiter Lager", "Germany")])
+        self.assertTrue(all(call["fetch_description"] is True for call in load.calls))  # the ad texts are on
+        self.assertNotIn("invented-mail", json.dumps(leads))
+        self.assertEqual(self.search(get, library=load)[0], "done")  # one search a day for both parts
+
+    def test_the_guest_search_reads_only_the_titles_that_the_library_did_not_reach(self):
+        get, load = site(SECOND), library(Table(("4001", "Lagerleiter")), Table(error="an answer that is no list"))
+        status, error, leads = self.search(get, library=load)
+        self.assertEqual(status, "ok")
+        self.assertIn("the guest search read 1 of 2 titles", error)
+        asked = [url for url, _ in get.asked]
+        self.assertEqual(len(asked), 2)  # the list of the second title, and the ad text of the one new job
+        self.assertIn("keywords=Teamleiter+Lager", asked[0])
+        self.assertEqual(asked[1], "%s/jobPosting/4003" % linkedin.GUEST)  # the job of the library keeps its ad text: no request
+        self.assertEqual([(lead["url"][-4:], lead["jd"]) for lead in leads],
+                         [("4001", "<p>Aus der Bibliothek.</p>"), ("4003", "<p>Sie leiten das Lager in Musterstadt.</p>")])
+        self.assertEqual(self.search(get, library=load)[0], "done")
+
+    def test_after_a_refusal_of_the_site_the_guest_search_does_not_run(self):
+        for code in (401, 403, 429):
+            for place in ("error", "warnings"):
+                with self.subTest(code=code, place=place):
+                    self.setUp()
+                    text = f"job 4001: response status code {code} (blocked: use a proxy)"
+                    table = Table(("4001", "Lagerleiter"), **{place: text if place == "error" else [text]})
+                    get, load = site(), library(table, table)
+                    status, error, leads = self.search(get, library=load)
+                    calls = 2 if (code, place) == (429, "error") else 1  # "too many requests" for a list: one new try
+                    self.assertEqual((status, len(leads), len(load.calls), get.asked), ("blocked", 1, calls, []))
+                    self.assertIn(f"status {code}", error)  # the report names the status of the refusal
+                    self.assertTrue(conditions.blocked_today("linkedin", TODAY))
+                    with self.assertRaises(conditions.Blocked):  # and no read of one page today
+                        self.page(VIEW, get)
+
+    def test_a_pack_with_no_country_of_the_library_is_read_by_the_guest_search(self):
+        get, load = site(FIRST), library()
+        status, error, leads = linkedin.search(self.items, TITLES[:1], 3, place="Atlantis", **{**self.more(get), "library": load})
+        self.assertEqual((status, load.calls, [lead["url"][-4:] for lead in leads]), ("ok", [], ["4001"]))
+        self.assertIn("no country", error)
+
+
+class Block(Case):
+    def test_a_block_stops_the_reader_for_the_run_and_for_the_day(self):
+        for answer in ((401, b""), (403, b""), (302, b"https://www.linkedin.com/authwall?x=1"), (200, b"<p>Verify you are human</p>")):
+            with self.subTest(answer=answer):
+                self.setUp()
+                get = site(FIRST, answer)
+                status, _, leads = self.search(get)
+                self.assertEqual(status, "blocked")
+                self.assertEqual(len(get.asked), 2)  # no request after the block: not for the ad texts
+                self.assertEqual([lead["jd"] for lead in leads], [None])  # the lead that was found before stays
+                self.assertEqual(self.search(get)[0], "blocked")  # no new search today
+                with self.assertRaises(conditions.Blocked):  # and no read of one page today
+                    self.page(VIEW, get)
+                self.assertEqual(len(get.asked), 2)
+
+    def test_a_block_at_the_read_of_one_page_stops_the_search_of_the_day(self):
+        get = site((403, b""))
+        with self.assertRaises(conditions.Blocked):
+            self.page(VIEW, get)
+        self.assertEqual(self.search(get)[0], "blocked")
+        self.assertEqual(len(get.asked), 1)
+
+    def test_no_file_of_this_reader_names_a_second_reader_or_a_new_try(self):
+        with open(os.path.join(HERE, "linkedin.py"), encoding="utf-8") as f:
+            text = f.read().lower()
+        for word in ("jobspy", "retry", "prox", "cookie"):
+            self.assertNotIn(word, text)
+        self.assertNotIn("urllib.request", text)  # each request goes through a door of the conditions
+
+
+class Page(Case):
+    def test_the_page_of_one_job_is_read_at_the_guest_address_and_takes_no_search(self):
+        get = site((200, AD.encode()))
+        status, text = self.page(VIEW.replace("&amp;", "&"), get)
+        self.assertEqual((status, text), (200, AD))
+        self.assertEqual([url for url, _ in get.asked], ["%s/jobPosting/4001" % linkedin.GUEST])
+        self.assertEqual(self.search(site(FIRST, SECOND))[0], "ok")  # the search of the day is still free
+
+    def test_a_page_that_is_gone_gives_its_status(self):
+        get = site((404, b""))
+        self.assertEqual(self.page("https://www.linkedin.com/jobs/view/4001/", get), (404, ""))
+        self.assertEqual(self.page("https://www.linkedin.com/jobs/view/4001", get)[0], 200)  # no block
+
+    def test_each_other_address_is_refused_with_no_request(self):
+        get = site()
+        for url in ("https://www.linkedin.com/in/a-person", "https://www.linkedin.com/jobs/search?keywords=x",
+                    "https://linkedin.other.example/jobs/view/4001", "https://jobs.other.example/jobs/view/4001",
+                    "ftp://www.linkedin.com/jobs/view/4001", ""):
+            with self.subTest(url=url), self.assertRaises(conditions.Refused):
+                self.page(url, get)
+        self.items = [entry(on=False)]
+        with self.assertRaises(conditions.Refused):
+            self.page(VIEW, get)
+        self.assertEqual(get.asked, [])
+
+
+class Switch(Case):
+    """The switch opens the host for this script only."""
+
+    ADDRESSES = ("%s/jobPosting/4001" % linkedin.GUEST, "https://www.linkedin.com/jobs/view/4001",
+                 "https://de.linkedin.com/jobs/view/4001", "https://www.linkedin.com/jobs/search?keywords=x")
+
+    def test_the_host_stays_closed_for_the_page_reader_when_the_switch_is_on(self):
+        asked = []
+        check = job_fetch.make_check(self.items, get=lambda url: asked.append(url) or (200, b""),
+                                     resolve=lambda host, port: [(0, 0, 0, "", ("93.184.216.34", port))],
+                                     readers={"crawl4ai": lambda url: asked.append(url) or (200, url, "")})
+        for url in self.ADDRESSES:
+            with self.subTest(url=url):
+                self.assertFalse(sources.may_open(self.items, url, "pages"))
+                for read in (check, check.read):
+                    with self.assertRaises(PermissionError):
+                        read(url)
+        self.assertEqual(asked, [])  # no request, also not for the robots.txt
+
+    def test_the_host_stays_closed_for_the_agents_in_a_browser_when_the_switch_is_on(self):
+        for url in self.ADDRESSES:
+            for reader in ("browser", "alert", "connector", "hand"):
+                self.assertFalse(sources.may_open(self.items, url, reader), (url, reader))
+        self.assertIn(("linkedin.com", "browser"), sources.not_read(self.items))
+        with self.assertRaises(conditions.Refused):
+            conditions.door(self.items, linkedin.SOURCE, "browser")
+        self.assertTrue(sources.may_open(self.items, self.ADDRESSES[0], linkedin.READER))
+
+    def test_the_entry_is_off_and_forbidden_and_the_switch_does_not_change_the_state(self):
+        off, on = entry(on=False)["status"]["api"], self.items[0]["status"]["api"]
+        self.assertEqual((sources.on(off), off["state"], sources.on(on), on["state"]), (False, "forbidden", True, "forbidden"))
+        self.assertEqual(sources.shown(on, TODAY).split(", ")[:2], ["forbidden", "switched on by the user"])
+        self.assertFalse(sources.allowed_access(on))
+
+
+class Command(Case):
+    def run_main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = linkedin.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_search_prints_one_status_line_and_one_line_for_each_job(self):
+        lead = {"company": "Kranwerk", "title": "Lagerleiter", "location": "", "url": "https://www.linkedin.com/jobs/view/4001",
+                "posted": None, "jd": "<p>Text</p>"}
+        with mock.patch.object(linkedin.sources, "load", return_value=self.items), \
+                mock.patch.object(linkedin, "search", return_value=("ok", "", [lead])) as search:
+            code, out, _ = self.run_main("search", "de", "3")
+        self.assertEqual((code, [json.loads(line) for line in out.splitlines()]), (0, [{"status": "ok", "error": ""}, lead]))
+        self.assertEqual(search.call_args.args[2], 3)
+        self.assertEqual(len(search.call_args.args), 7)  # the last two: the country names and the country codes of the pack
+
+    def test_the_read_of_one_page_prints_the_page_and_waits_before_the_next_call(self):
+        with mock.patch.object(linkedin.sources, "load_all", return_value=self.items), \
+                mock.patch.object(linkedin.time, "sleep") as sleep:
+            with mock.patch.object(linkedin, "page", return_value=(404, "")):
+                self.assertEqual(self.run_main("page", VIEW)[:2], (0, '{"status": 404, "text": ""}\n'))
+            with mock.patch.object(linkedin, "page", side_effect=conditions.Blocked("stopped")):
+                self.assertEqual(self.run_main("page", VIEW)[0], 3)
+            with mock.patch.object(linkedin, "page", side_effect=conditions.Refused("no")):
+                self.assertEqual(self.run_main("page", VIEW)[0], 3)
+        self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)] * 3)
+
+    def test_a_wrong_call_prints_the_help_and_makes_no_request(self):
+        for args in ((), ("search", "de"), ("search", "de", "0"), ("page",), ("other", "x")):
+            self.assertEqual(self.run_main(*args)[0], 2, args)
+
+
+if __name__ == "__main__":
+    unittest.main()

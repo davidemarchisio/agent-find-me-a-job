@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""The employer-page reader: the open jobs on the pages of a site, by configuration.
+
+Command: job_employer.py PACK [--since YYYY-MM-DD] [--all-titles]
+Python:  run(pack, since=None, all_titles=False)   the same lines as dicts; a job can hold "jd"
+         read(items, ...)                          the same for given sources and filter values
+
+For each site the command prints one status line as JSON
+    {"source", "status", "jobs", "error"}
+and then one line for each job: {"source", "title", "url", "location", "posted"}, with
+"company" and "deadline" when the page of the job gives them. "posted" is YYYY-MM-DD, or ""
+when the site gives no date. --since keeps the jobs of that day and later, and each job with
+no date. One site that fails never stops the others.
+
+The status of a site:
+    ok          it was read
+    truncated   it was read up to a limit of its entry
+    list only   its list was read; the site does not permit its ad pages, and none was opened
+    off         no request was made: the error says why
+    forbidden   robots.txt does not permit the list
+    blocked     the site refused the request; no new request goes to that host in this run
+    failed      each other problem
+
+The sites are the sources of the pack (sources.json) with the field "page". A new site is a
+new entry there: this file holds no site, no employer and no country value. One site:
+
+    {"reader": "pages", "name": "the employer or the board", "country": "DE",
+     "address": "see the kinds", "page": {"kind": "list", ...}, "status": {"pages": {...}}}
+
+The three kinds of "page", and the address of each:
+    list     A list page, read as Markdown through a browser. "link" is an expression that
+             finds the address of a job. An image in the text of a link is no part of the
+             title; a link with only an image gets the text of the image. The place and the date come from the table cells
+             after the link. Optional: "split", the sign between the parts of a link text
+             "title, place, ..."; "range", an expression with two groups (first, last) for
+             the text of the page that names its jobs ("7 - 12 of 300+"): a page that shows
+             fewer jobs is read one more time; "reader", the name of the outside reader of
+             scripts/job_fetch.py when the user picked it.
+    sitemap  The address of the site, or of one sitemap file (.xml). The job addresses come
+             from the sitemaps that robots.txt names, the newest first. "link" is an
+             expression that finds the address of a job. Only a page with job data is a job.
+    json     An address that gives JSON, or a page that holds JSON in a script element (the
+             data of the page). "rows" is the path to the list of jobs (a.b.c); without it
+             the JSON itself is the list. "title", "location" and "posted" are the paths in
+             one job. "link" is the address of the job: one path as {a.b}, or a text with
+             {path} parts. A link with no host is on the host of the list.
+For list and json: an address with {n} is a paged list. n starts at "first" (0) and grows by
+"step" (1), for "max_pages" (10) pages, and the list ends at a page with no new job.
+For each kind: "pause", the seconds between two requests (3), and "max_ads" (50). Also
+"company": the company of each job whose page names no employer, for the job page of one
+employer and for a recruiter that names no client. Without it the search drops such a job.
+
+The rules:
+- A site is read only when its own status for the reader type pages is on (scripts/sources.py).
+- Each address is opened through scripts/job_fetch.py: no private address, no host on the
+  list of hosts that are not read, robots.txt for each address, and no new try after a block.
+- The page of each job with a wanted title is opened for its job data (JSON-LD, the type
+  JobPosting): title, place, dates, employer and the full text. A page with no job data, a
+  dead page and a page that must not be opened keep the data of the list, with no text.
+  A block on the page of a job does not change the status of the site: its list was read.
+  The host is stopped, so the next pages of that host keep the data of the list too.
+- The title filter is the one of scripts/fetch_ats.py: profile.targets.title_words and
+  profile.targets.skip_words. --all-titles turns it off.
+
+Test: python3 scripts/test_job_employer.py
+"""
+import datetime as dt
+import html
+import json
+import re
+import sys
+import time
+import urllib.parse
+
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import fetch_ats  # noqa: E402
+import job_fetch  # noqa: E402
+import settings  # noqa: E402
+import sources  # noqa: E402
+
+READER = job_fetch.READER
+MAX_PAGES, MAX_ADS, MAX_SITEMAPS, PAUSE = 10, 50, 20, 3
+SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
+IMAGE = re.compile(r'!\[([^\]]*)\]\([^)\s]*(?:\s+"([^"]*)")?\s*\)')  # an image: its alt text, its title
+LINK = re.compile(r'\[((?:!\[[^\]]*\]\([^)]*\)|[^\]])+)\]\((https?://[^)\s]+)(?:\s+"([^"]*)")?[^)]*\)')  # the text can hold images
+CELLS = re.compile(r"[ \t]*\|[ \t]*([^|\n]*)\|[ \t]*(\d{4}-\d\d-\d\d)?")  # the cells after a link, same line: place, date
+PART = re.compile(r"\{([\w.]+)\}")
+
+
+def _day(value, number=False):
+    """A date value as YYYY-MM-DD, or "". A number is a time in milliseconds, when numbers count."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float) if number else str):
+        return ""
+    day = fetch_ats.day(value)
+    return day if sources.DATE.fullmatch(day) else ""
+
+
+def _dig(data, path):
+    """The value at a path (a.b.c) of nested JSON objects, or None."""
+    for name in filter(None, (path or "").split(".")):
+        data = data.get(name) if isinstance(data, dict) else None
+    return data
+
+
+def jobposting(page):
+    """The first schema.org JobPosting in the JSON-LD blocks of a page, or None."""
+    for attributes, block in SCRIPT.findall(page):
+        if "ld+json" not in attributes.lower():
+            continue
+        try:
+            todo = [json.loads(block)]
+        except ValueError:
+            continue
+        while todo:
+            x = todo.pop()
+            if isinstance(x, list):
+                todo += x
+            elif isinstance(x, dict):
+                kinds = x.get("@type") if isinstance(x.get("@type"), list) else [x.get("@type")]
+                if any(str(kind).rsplit("/", 1)[-1] == "JobPosting" for kind in kinds):  # the type can be a full address
+                    return x
+                todo += [x["@graph"]] if "@graph" in x else []
+    return None
+
+
+def _place(post):
+    places = post.get("jobLocation") or []
+    places = places if isinstance(places, list) else [places]
+    addresses = [p.get("address") for p in places if isinstance(p, dict)]
+    names = [a.get("addressLocality") if isinstance(a, dict) else a for a in addresses]
+    return ", ".join(dict.fromkeys(n for n in names if isinstance(n, str) and n))
+
+
+def _text(value):
+    """A JSON-LD value as text: the name of an object, the first of a list, '' for anything else."""
+    value = value[0] if isinstance(value, list) and value else value
+    value = value.get("name") if isinstance(value, dict) else value
+    return value if isinstance(value, str) else ""
+
+
+def items(text, link, split=None):
+    """{address: (title, place, posted)} for the job links of a list in Markdown. The first link to a job counts.
+    A link with no text of its own gets the alt text or the title of its image, the title of the link, or the
+    words of the address, until a later link to the same job has a text."""
+    found, no_text = {}, set()
+    for m in LINK.finditer(text):
+        title, url = IMAGE.sub("", m[1]).strip(), m[2]
+        if not re.search(link, url) or url in found and not (title and url in no_text):
+            continue
+        no_text.discard(url)
+        if not title:
+            image = IMAGE.search(m[1])
+            title = (image and (image[1] or image[2]) or m[3] or _slug(url)).strip()
+            no_text.add(url)
+        place, posted = "", ""
+        if split and split in title:
+            title, place = [part.strip() for part in title.split(split)][:2]
+        elif (cell := CELLS.match(text[m.end():m.end() + 300])):
+            place, posted = cell[1].strip(), cell[2] or ""
+        found[url] = (title, place, posted)
+    return found
+
+
+def _list_page(url, page, check, sleep):
+    def text():
+        return check.read(url, page.get("reader", job_fetch.DEFAULT))
+
+    first = text()
+    found = items(first, page["link"], page.get("split"))
+    named = re.search(page["range"], first) if page.get("range") else None
+    if named and len(found) < int(named[2]) - int(named[1]) + 1:  # a page can show fewer jobs than it names
+        sleep(page.get("pause", PAUSE))
+        found = {**found, **items(text(), page["link"], page.get("split"))}
+    return found
+
+
+def _rows(body, page):
+    """The list of jobs of a JSON answer, or of the data of a page: the first script element
+    with JSON that holds a list at the path "rows". With no path, the list must hold a job."""
+    path = page.get("rows")
+    try:
+        found = _dig(json.loads(body), path)
+    except ValueError:
+        for _, text in SCRIPT.findall(body):
+            start = re.search(r"[\[{]", text)
+            try:
+                found = _dig(json.JSONDecoder().raw_decode(text, start.start())[0], path) if start else None
+            except ValueError:
+                continue
+            if isinstance(found, list) and (path or any(isinstance(row, dict) and _dig(row, page["title"]) for row in found)):
+                return found
+        found = None
+    if not isinstance(found, list):  # a changed form must fail the source, not read as no job
+        raise ValueError("the address gives no list of jobs")
+    return found
+
+
+def _field(row, path):
+    """One field of a job as text: a text or a number, '' for each other value."""
+    value = _dig(row, path)
+    return str(value) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+
+def _address(base, template, row):
+    """The address of one job: one field of the job, or a text with fields. '' when the field is empty."""
+    whole = PART.fullmatch(template)
+    if whole:
+        value = _field(row, whole[1])
+        return urllib.parse.urljoin(base, value) if value else ""
+    return urllib.parse.urljoin(base, PART.sub(lambda m: urllib.parse.quote(_field(row, m[1])), template))
+
+
+def _data_page(url, page, check):
+    status, body = check(url)
+    if status != 200:
+        raise OSError("status %s" % status)
+    found = {}
+    for row in _rows(body, page):
+        link = _address(url, page["link"], row) if isinstance(row, dict) else ""
+        if urllib.parse.urlsplit(link).scheme in ("http", "https"):
+            text = lambda key: str(_dig(row, page[key]) or "") if page.get(key) else ""  # noqa: E731
+            found.setdefault(link, (text("title"), text("location"), _day(_dig(row, page.get("posted")), True)
+                                    if page.get("posted") else ""))
+    return found
+
+
+def _paged(address, page, one, sleep):
+    """({address: ...}, truncated) over the pages of a list. It ends at a page with no new job."""
+    urls = [address]
+    if "{n}" in address:
+        urls = [address.replace("{n}", str(page.get("first", 0) + i * page.get("step", 1)))
+                for i in range(page.get("max_pages", MAX_PAGES))]
+    found = {}
+    for url in urls:
+        try:
+            new = {key: job for key, job in one(url).items() if key not in found}
+        except PermissionError:
+            raise
+        except (OSError, ValueError):  # a page past the end can be an error page: the list ends there
+            if not found:
+                raise
+            new = {}
+        if not new:
+            return found, False
+        found.update(new)
+        sleep(page.get("pause", PAUSE))
+    return found, "{n}" in address  # the last page of the limit still gave a new job
+
+
+def sitemap_urls(address, link, check, since=None):
+    """(title, address) of the job pages in the sitemaps that robots.txt names, the newest first.
+    A page with no date is kept. An address that is a .xml file is the one sitemap to start from."""
+    root = address.rstrip("/")
+    if root.endswith(".xml"):
+        todo = [root]
+    else:
+        _, rules = check(root + "/robots.txt")
+        todo = re.findall(r"(?im)^sitemap:\s*(\S+)", rules) or [root + "/sitemap.xml"]
+    urls, seen = {}, set()
+    while todo and len(seen) < MAX_SITEMAPS:
+        place = todo.pop(0)
+        if place in seen:
+            continue
+        seen.add(place)
+        try:
+            status, body = check(place)
+        except job_fetch.Blocked:
+            raise
+        except (OSError, ValueError):  # down or not permitted: skip it, keep the others
+            continue
+        if status != 200:
+            continue
+        # An expression and no XML reader: one sign that is not valid XML must not lose the whole file.
+        todo += [html.unescape(m) for m in re.findall(r"<(?:\w+:)?sitemap>\s*<(?:\w+:)?loc>\s*([^<\s]+)", body)]
+        for block in re.findall(r"<(?:\w+:)?url>(.*?)</(?:\w+:)?url>", body, re.S):
+            page = re.search(r"<(?:\w+:)?loc>\s*([^<\s]+)", block)
+            mod = re.search(r"<(?:\w+:)?lastmod>\s*([^<\s]{10})", block)
+            page, mod = html.unescape(page[1]) if page else "", mod[1] if mod else ""
+            if re.search(link, page) and (not mod or not since or mod >= since):
+                urls[page] = max(mod, urls.get(page, ""))  # one address in two sitemaps is one job
+    return [(_slug(page), page) for page, _ in sorted(urls.items(), key=lambda entry: entry[1], reverse=True)]
+
+
+def _slug(url):
+    """The title words of a job address: its last path part with a letter that is no long ID."""
+    parts = [urllib.parse.unquote(part) for part in urllib.parse.urlsplit(url).path.split("/") if part]
+    words = [part for part in parts if re.search(r"[A-Za-z]", part) and not re.fullmatch(r"[0-9a-fA-F-]{32,36}", part)]
+    return re.sub(r"[-_]+", " ", (words or parts or [""])[-1])
+
+
+def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sleep):
+    """(jobs, status) of one site. `keep` is the title filter."""
+    address, page = source["address"], source["page"]
+    by_sitemap, pause = page["kind"] == "sitemap", page.get("pause", PAUSE)
+    fresh = lambda day: not since or not day or day >= since  # noqa: E731
+    if by_sitemap:  # the words of the address stand for the title until the page is read
+        found, cut = {url: (title, "", "") for title, url in sitemap_urls(address, page["link"], check, since)}, False
+    elif page["kind"] == "json":
+        found, cut = _paged(address, page, lambda url: _data_page(url, page, check), sleep)
+    else:
+        found, cut = _paged(address, page, lambda url: _list_page(url, page, check, sleep), sleep)
+    wanted = [(url, job) for url, job in found.items() if keep(job[0]) and fresh(job[2])]
+    limit = page.get("max_ads", MAX_ADS)
+    jobs, opened, refused = [], 0, 0
+    for url, (title, place, posted) in wanted[:limit]:
+        job, status, text = {"title": title, "url": url, "location": place, "posted": posted}, 0, ""
+        try:
+            status, text = check(url)
+            opened += 1
+            sleep(pause)
+        except job_fetch.Blocked:  # the host is stopped: the next pages get no request
+            pass
+        except PermissionError:
+            refused += 1
+        except (OSError, ValueError):  # a dead page, or an address that is not public
+            sleep(pause)
+        post = jobposting(text) if status == 200 else None
+        if post:
+            more = {"title": _text(post.get("title")), "location": _place(post), "posted": _day(post.get("datePosted")),
+                    "deadline": _day(post.get("validThrough")), "company": _text(post.get("hiringOrganization")),
+                    "jd": _text(post.get("description"))}
+            job.update({key: value for key, value in more.items() if value})
+        elif by_sitemap:  # the words of an address alone are no job
+            continue
+        if keep(job["title"]) and fresh(job["posted"]):
+            jobs.append({key: html.unescape(value) if key in ("title", "location", "company") else value
+                         for key, value in job.items()})
+    status = "list only" if refused and not opened else "truncated" if cut or len(wanted) > limit else "ok"
+    return jobs, status
+
+
+def refusal(items, source):  # noqa: A002 - the same name as in scripts/sources.py
+    """The reason why a site is not read, or None. No request is made for a refused site."""
+    if not sources.on(source.get("status", {}).get(READER)):
+        return "the status of this source is not allowed, and the user did not switch it on"
+    if not sources.may_open(items, source["address"], READER):
+        return "the host is on the list of hosts that are not read"
+    return None
+
+
+def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep):  # noqa: A002
+    """One status dict for each site of the sources, each followed by its jobs."""
+    check = check or job_fetch.make_check(items)
+    keep = lambda title: all_titles or fetch_ats.on_track(title, words, skip)  # noqa: E731
+    for source in items:
+        if not source.get("page"):
+            continue
+        name = source.get("name") or source["address"]
+
+        def line(status, jobs=0, error=""):
+            return {"source": name, "status": status, "jobs": jobs, "error": error}
+
+        reason = refusal(items, source)
+        if reason:
+            yield line("off", error=reason)
+            continue
+        try:
+            jobs, status = read_site(source, check, keep, since, sleep)
+        except job_fetch.Blocked as error:
+            yield line("blocked", error=str(error))
+            continue
+        except PermissionError as error:
+            yield line("forbidden", error=str(error))
+            continue
+        except Exception as error:  # one dead site must not stop the others
+            yield line("failed", error=f"{type(error).__name__}: {error}")
+            continue
+        yield line(status, len(jobs))
+        for job in jobs:
+            yield {"source": name, **job}
+
+
+def run(pack, since=None, all_titles=False, **more):
+    return read(sources.load(pack), fetch_ats._optional("profile.targets.title_words", []),
+                fetch_ats._optional("profile.targets.skip_words", []), since, all_titles, **more)
+
+
+def main(args):
+    since, all_titles = None, "--all-titles" in args
+    args = [a for a in args if a != "--all-titles"]
+    try:
+        if "--since" in args:
+            i = args.index("--since")
+            since = dt.date.fromisoformat(args[i + 1]).isoformat()
+            del args[i:i + 2]
+        if len(args) != 1 or args[0].startswith("-"):
+            raise ValueError
+    except (ValueError, IndexError):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        for line in run(args[0], since, all_titles):
+            print(json.dumps({k: v for k, v in line.items() if k != "jd"}, ensure_ascii=False))  # the ad text is for Python
+    except (sources.SourcesError, settings.SettingsError) as error:
+        print(f"job_employer: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

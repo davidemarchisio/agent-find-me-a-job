@@ -1,0 +1,20 @@
+#!/bin/sh
+# Before a push: the file check and the scan on each commit that the push sends, then all tests.
+while read -r ref sha remote_ref remote_sha; do
+    case "$sha" in
+        *[!0]*) ;;
+        *) continue ;;  # the push deletes a branch: no commit is sent
+    esac
+    case "$remote_sha" in
+        *[!0]*) range="$remote_sha..$sha" ;;
+        *) range="$sha" ;;
+    esac
+    commits=$(git rev-list "$range") || exit 1
+    for commit in $commits; do
+        python3 scripts/check_files.py "$commit" || exit 1
+    done
+    python3 scripts/scan.py --commits "$range" || exit 1
+done
+# The tests make their own repos: they must not get the git variables of this hook.
+unset $(git rev-parse --local-env-vars)
+exec python3 -B scripts/run_tests.py </dev/null

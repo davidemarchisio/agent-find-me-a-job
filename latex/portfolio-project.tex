@@ -1,0 +1,31 @@
+% The template of one project of a portfolio. scripts/setup_portfolio.py copies it to the folder projects/.
+% Replace each word in capital letters. Write the labels in the language of the portfolio.
+% Each fact must be in the sections or in the facts file of the personal folder. A field with no fact:
+% delete its line. Never fill a field with a guess.
+% Name no person. Name an employer or a client only when the user says that the name may be shown.
+% Pass text of the user through: python3 scripts/latex_build.py escape
+%
+% The field list:
+%  1. title      what the project was, in a few words
+%  2. role       the role of the person in the project
+%  3. period     the start and the end, in the date format of the region
+%  4. context    the kind of employer or client, for example its sector and its size
+%  5. problem    what was wrong or missing before the project
+%  6. work       what the person did, in 2 to 4 sentences or list items
+%  7. result     what changed, with each number from the facts
+%  8. methods    the methods and the tools that the person used
+%  9. proof      optional: a public link, or the document of the personal folder that shows the result
+
+\projecttitle{TITLE}
+
+\projectfacts{ROLE}{PERIOD}{CONTEXT}
+
+\projectfield{Problem}{PROBLEM}
+
+\projectfield{Work}{WORK}
+
+\projectfield{Result}{RESULT}
+
+\projectfield{Methods and tools}{METHODS}
+
+\projectfield{Proof}{PROOF}

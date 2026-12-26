@@ -1,0 +1,5880 @@
+{
+  "format": 1,
+  "about": "The numbers, dates, places and names that a rewritten file shares with its source file. One entry for each shared value: \"file\" is the rewritten file, \"kind\" is number, date, place or name, \"value\" is the shared value, \"source\" is the source file and its line, as path:line. scripts/fresh_reader.py lists the candidates. The owner approves the list in stage B6.",
+  "values": [
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/job_fetch.py:25"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "443",
+      "source": "scripts/job_fetch.py:39"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/job_fetch.py:39"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "401",
+      "source": "scripts/job_fetch.py:103"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "403",
+      "source": "scripts/job_fetch.py:103"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_fetch.py:105"
+    },
+    {
+      "file": "scripts/job_fetch.py",
+      "kind": "number",
+      "value": "429",
+      "source": "scripts/job_fetch.py:129"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "93.184.216.34",
+      "source": "scripts/test_job_fetch.py:8"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "10.0.0.5",
+      "source": "scripts/test_job_fetch.py:9"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/test_job_fetch.py:39"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_job_fetch.py:39"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "403",
+      "source": "scripts/test_job_fetch.py:73"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "401",
+      "source": "scripts/test_job_fetch.py:74"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/test_job_fetch.py:75"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "42",
+      "source": "scripts/test_job_fetch.py:83"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "0.02",
+      "source": "scripts/test_job_fetch.py:106"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "224.0.0.1",
+      "source": "scripts/test_job_fetch.py:120"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "127.0.0.1",
+      "source": "scripts/test_job_fetch.py:135"
+    },
+    {
+      "file": "scripts/test_job_fetch.py",
+      "kind": "number",
+      "value": "302",
+      "source": "scripts/test_job_fetch.py:147"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/fetch_ats.py:44"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/fetch_ats.py:44"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/fetch_ats.py:66"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/fetch_ats.py:75"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/fetch_ats.py:76"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "31",
+      "source": "scripts/fetch_ats.py:90"
+    },
+    {
+      "file": "scripts/fetch_ats.py",
+      "kind": "number",
+      "value": "2,000",
+      "source": "scripts/fetch_ats.py:225"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "date",
+      "value": "2025-11-06",
+      "source": "scripts/fetch_ats.py:310"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/fetch_ats.py:44"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/fetch_ats.py:66"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/fetch_ats.py:76"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "31",
+      "source": "scripts/fetch_ats.py:90"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/fetch_ats.py:295"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "06",
+      "source": "scripts/fetch_ats.py:296"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/fetch_ats.py:297"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "03",
+      "source": "scripts/fetch_ats.py:298"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "55",
+      "source": "scripts/fetch_ats.py:303"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "04",
+      "source": "scripts/fetch_ats.py:303"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/fetch_ats.py:303"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "02",
+      "source": "scripts/fetch_ats.py:304"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "48",
+      "source": "scripts/fetch_ats.py:306"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "21.468",
+      "source": "scripts/fetch_ats.py:306"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "13",
+      "source": "scripts/fetch_ats.py:307"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "2025",
+      "source": "scripts/fetch_ats.py:310"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "42",
+      "source": "scripts/fetch_ats.py:311"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "21",
+      "source": "scripts/fetch_ats.py:312"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "26",
+      "source": "scripts/fetch_ats.py:312"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/fetch_ats.py:324"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/fetch_ats.py:324"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "16",
+      "source": "scripts/fetch_ats.py:324"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "0200",
+      "source": "scripts/fetch_ats.py:329"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "45",
+      "source": "scripts/fetch_ats.py:357"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/fetch_ats.py:359"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "150",
+      "source": "scripts/fetch_ats.py:389"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/fetch_ats.py:419"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "place",
+      "value": "Germany",
+      "source": "scripts/fetch_ats.py:19"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "place",
+      "value": "Deutschland",
+      "source": "scripts/fetch_ats.py:102"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "place",
+      "value": "France",
+      "source": "scripts/fetch_ats.py:380"
+    },
+    {
+      "file": "scripts/test_fetch_ats.py",
+      "kind": "place",
+      "value": "Spain",
+      "source": "scripts/fetch_ats.py:380"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_employer.py:39"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/job_employer.py:39"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/job_employer.py:66"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_employer.py:173"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "32,36",
+      "source": "scripts/job_employer.py:203"
+    },
+    {
+      "file": "scripts/job_employer.py",
+      "kind": "number",
+      "value": "50",
+      "source": "scripts/job_employer.py:226"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "93.184.216.34",
+      "source": "scripts/test_job_employer.py:8"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_employer.py:9"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_job_employer.py:23"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/test_job_employer.py:23"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_employer.py:69"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/test_job_employer.py:86"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_employer.py:123"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_employer.py:124"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "03",
+      "source": "scripts/test_job_employer.py:127"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "1.0",
+      "source": "scripts/test_job_employer.py:152"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "0.9",
+      "source": "scripts/test_job_employer.py:152"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "04",
+      "source": "scripts/test_job_employer.py:153"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "07",
+      "source": "scripts/test_job_employer.py:195"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "06",
+      "source": "scripts/test_job_employer.py:208"
+    },
+    {
+      "file": "scripts/test_job_employer.py",
+      "kind": "number",
+      "value": "429",
+      "source": "scripts/test_job_employer.py:210"
+    },
+    {
+      "file": "scripts/job_sources.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_sources.py:43"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_sources.py:18"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_sources.py:44"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "08",
+      "source": "scripts/test_job_sources.py:92"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_sources.py:94"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "06",
+      "source": "scripts/test_job_sources.py:119"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "429",
+      "source": "scripts/test_job_sources.py:340"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/test_job_sources.py:347"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "place",
+      "value": "Germany",
+      "source": "scripts/test_job_sources.py:45"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "place",
+      "value": "Deutschland",
+      "source": "scripts/test_job_sources.py:105"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "name",
+      "value": "Arbeitgeber",
+      "source": "scripts/test_job_sources.py:163"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "name",
+      "value": "Ort",
+      "source": "scripts/test_job_sources.py:163"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "name",
+      "value": "Bewerbungsfrist",
+      "source": "scripts/test_job_sources.py:164"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "name",
+      "value": "Sachbearbeitung",
+      "source": "scripts/test_job_sources.py:166"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "place",
+      "value": "Brazil",
+      "source": "scripts/test_job_sources.py:263"
+    },
+    {
+      "file": "scripts/model_call.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/job_agent_sources.py:293"
+    },
+    {
+      "file": "scripts/job_state.py",
+      "kind": "number",
+      "value": "1,4",
+      "source": "scripts/job_state.py:37"
+    },
+    {
+      "file": "scripts/job_state.py",
+      "kind": "number",
+      "value": "14",
+      "source": "scripts/job_state.py:68"
+    },
+    {
+      "file": "scripts/job_applied.py",
+      "kind": "number",
+      "value": "1899",
+      "source": "scripts/job_applied.py:62"
+    },
+    {
+      "file": "scripts/job_applied.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/job_applied.py:62"
+    },
+    {
+      "file": "scripts/job_applied.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/job_applied.py:62"
+    },
+    {
+      "file": "scripts/job_applied.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_applied.py:65"
+    },
+    {
+      "file": "scripts/job_spacing.py",
+      "kind": "number",
+      "value": "14",
+      "source": "scripts/job_spacing.py:15"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "90",
+      "source": "scripts/job_same.py:8"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "0.9",
+      "source": "scripts/job_same.py:38"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "50",
+      "source": "scripts/job_same.py:39"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "1,3",
+      "source": "scripts/job_same.py:151"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_same.py:177"
+    },
+    {
+      "file": "scripts/job_same.py",
+      "kind": "number",
+      "value": "0.8",
+      "source": "scripts/job_same.py:182"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026-11-01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026-10-01",
+      "source": "scripts/test_job_pass.py:302"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026-11",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "2026-10-02",
+      "source": "scripts/test_job_pass.py:728"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "date",
+      "value": "03.11.2026",
+      "source": "scripts/test_job_pass.py:1525"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/test_job_pass.py:29"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_job_pass.py:166"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_job_pass.py:319"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "14",
+      "source": "scripts/test_job_pass.py:519"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "03",
+      "source": "scripts/test_job_pass.py:533"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "123",
+      "source": "scripts/test_job_pass.py:727"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "02",
+      "source": "scripts/test_job_pass.py:728"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "72",
+      "source": "scripts/test_job_pass.py:729"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "70",
+      "source": "scripts/test_job_pass.py:836"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "number",
+      "value": "46302",
+      "source": "scripts/test_job_pass.py:1525"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "name",
+      "value": "German",
+      "source": "scripts/test_job_pass.py:180"
+    },
+    {
+      "file": "scripts/test_job_applied.py",
+      "kind": "name",
+      "value": "Deutsche",
+      "source": "scripts/test_job_pass.py:721"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-01",
+      "source": "scripts/test_job_same.py:382"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-02",
+      "source": "scripts/test_job_same.py:383"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-03",
+      "source": "scripts/test_job_same.py:384"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-04",
+      "source": "scripts/test_job_same.py:385"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-05",
+      "source": "scripts/test_job_same.py:404"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-10-01",
+      "source": "scripts/test_job_same.py:422"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/test_job_same.py:527"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "date",
+      "value": "2026-11-10",
+      "source": "scripts/test_job_same.py:577"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_job_same.py:15"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "27001",
+      "source": "scripts/test_job_same.py:64"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "800",
+      "source": "scripts/test_job_same.py:68"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "53",
+      "source": "scripts/test_job_same.py:68"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "123456",
+      "source": "scripts/test_job_same.py:71"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/test_job_same.py:83"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "70",
+      "source": "scripts/test_job_same.py:106"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_job_same.py:108"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/test_job_same.py:114"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "55",
+      "source": "scripts/test_job_same.py:262"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "101",
+      "source": "scripts/test_job_same.py:318"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_same.py:382"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "2026",
+      "source": "scripts/test_job_same.py:382"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_same.py:382"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_same.py:382"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "02",
+      "source": "scripts/test_job_same.py:383"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "72",
+      "source": "scripts/test_job_same.py:383"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "03",
+      "source": "scripts/test_job_same.py:384"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "04",
+      "source": "scripts/test_job_same.py:385"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "75",
+      "source": "scripts/test_job_same.py:402"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/test_job_same.py:404"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "102",
+      "source": "scripts/test_job_same.py:513"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_same.py:527"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "number",
+      "value": "61",
+      "source": "scripts/test_job_same.py:690"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "Frankfurt",
+      "source": "scripts/test_job_same.py:54"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "Remote",
+      "source": "scripts/test_job_same.py:55"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "ISO27001",
+      "source": "scripts/test_job_same.py:60"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "ISO9001",
+      "source": "scripts/test_job_same.py:60"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "ABC1234",
+      "source": "scripts/test_job_same.py:63"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "ISO",
+      "source": "scripts/test_job_same.py:65"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "IEC27001",
+      "source": "scripts/test_job_same.py:65"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "IEC",
+      "source": "scripts/test_job_same.py:65"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "EN62443",
+      "source": "scripts/test_job_same.py:65"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "ISO_27001",
+      "source": "scripts/test_job_same.py:65"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "IEC27002",
+      "source": "scripts/test_job_same.py:67"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "IEC62443",
+      "source": "scripts/test_job_same.py:69"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "R-123456",
+      "source": "scripts/test_job_same.py:71"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "Munich",
+      "source": "scripts/test_job_same.py:78"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "English",
+      "source": "scripts/test_job_same.py:83"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "German",
+      "source": "scripts/test_job_same.py:238"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "Bremen",
+      "source": "scripts/test_job_same.py:341"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "Bavaria",
+      "source": "scripts/test_job_same.py:642"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "Germany",
+      "source": "scripts/test_job_same.py:642"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "München",
+      "source": "scripts/test_job_same.py:643"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "Stadt",
+      "source": "scripts/test_job_same.py:655"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "Stadtwerke",
+      "source": "scripts/test_job_same.py:655"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "name",
+      "value": "Hybrid",
+      "source": "scripts/test_job_same.py:681"
+    },
+    {
+      "file": "scripts/test_job_same.py",
+      "kind": "place",
+      "value": "France",
+      "source": "scripts/test_job_same.py:707"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/tracker.py:39"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "number",
+      "value": "1,200",
+      "source": "scripts/tracker.py:224"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/tracker.py:229"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/tracker.py:271"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "name",
+      "value": "Open",
+      "source": "scripts/tracker.py:14"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "name",
+      "value": "Close",
+      "source": "scripts/tracker.py:14"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "name",
+      "value": "Direct",
+      "source": "scripts/tracker.py:38"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "name",
+      "value": "Job",
+      "source": "scripts/tracker.py:38"
+    },
+    {
+      "file": "scripts/tracker.py",
+      "kind": "name",
+      "value": "Contract",
+      "source": "scripts/tracker.py:38"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "01.01.2020",
+      "source": "scripts/test_tracker.py:157"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "2999-01-01",
+      "source": "scripts/test_tracker.py:159"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "31.12.2999",
+      "source": "scripts/test_tracker.py:205"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "2026-10-30",
+      "source": "scripts/test_tracker.py:207"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "2026-10-27",
+      "source": "scripts/test_tracker.py:216"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "date",
+      "value": "2026-10-01",
+      "source": "scripts/test_tracker.py:274"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "2026",
+      "source": "scripts/test_tracker.py:12"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "0.3",
+      "source": "scripts/test_tracker.py:82"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_tracker.py:156"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "2999",
+      "source": "scripts/test_tracker.py:159"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_tracker.py:159"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_tracker.py:207"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "27",
+      "source": "scripts/test_tracker.py:216"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "999",
+      "source": "scripts/test_tracker.py:232"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/test_tracker.py:254"
+    },
+    {
+      "file": "scripts/board.py",
+      "kind": "number",
+      "value": "120",
+      "source": "scripts/board.py:24"
+    },
+    {
+      "file": "scripts/board.py",
+      "kind": "name",
+      "value": "Company",
+      "source": "scripts/board.py:1"
+    },
+    {
+      "file": "scripts/board.py",
+      "kind": "name",
+      "value": "Role",
+      "source": "scripts/board.py:1"
+    },
+    {
+      "file": "scripts/board.py",
+      "kind": "name",
+      "value": "Language",
+      "source": "scripts/board.py:1"
+    },
+    {
+      "file": "scripts/job_cards.py",
+      "kind": "name",
+      "value": "Deadline",
+      "source": "scripts/job_cards.py:26"
+    },
+    {
+      "file": "scripts/job_cards.py",
+      "kind": "name",
+      "value": "Blocked",
+      "source": "scripts/job_cards.py:30"
+    },
+    {
+      "file": "scripts/job_cards.py",
+      "kind": "name",
+      "value": "Also",
+      "source": "scripts/job_cards.py:43"
+    },
+    {
+      "file": "scripts/job_cards.py",
+      "kind": "name",
+      "value": "Locations",
+      "source": "scripts/job_cards.py:87"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "number",
+      "value": "75",
+      "source": "scripts/test_board.py:39"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_board.py:40"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_board.py:47"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "name",
+      "value": "GmbH",
+      "source": "scripts/test_board.py:39"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "name",
+      "value": "German",
+      "source": "scripts/test_board.py:39"
+    },
+    {
+      "file": "scripts/test_board.py",
+      "kind": "name",
+      "value": "English",
+      "source": "scripts/test_board.py:39"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11-01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-12-01",
+      "source": "scripts/test_job_pass.py:811"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "01.12.2026",
+      "source": "scripts/test_job_pass.py:896"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11-08",
+      "source": "scripts/test_job_pass.py:965"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11-02",
+      "source": "scripts/test_job_pass.py:1236"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-10-06",
+      "source": "scripts/test_job_pass.py:1247"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "date",
+      "value": "2026-11-30",
+      "source": "scripts/test_job_pass.py:1247"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/test_job_pass.py:29"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "90",
+      "source": "scripts/test_job_pass.py:153"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_job_pass.py:166"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_job_pass.py:319"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_job_pass.py:346"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_job_pass.py:518"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "02",
+      "source": "scripts/test_job_pass.py:728"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "70",
+      "source": "scripts/test_job_pass.py:836"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "55",
+      "source": "scripts/test_job_pass.py:840"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "99",
+      "source": "scripts/test_job_pass.py:840"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "52",
+      "source": "scripts/test_job_pass.py:886"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "65",
+      "source": "scripts/test_job_pass.py:886"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "101",
+      "source": "scripts/test_job_pass.py:895"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "102",
+      "source": "scripts/test_job_pass.py:897"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "103",
+      "source": "scripts/test_job_pass.py:897"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "08",
+      "source": "scripts/test_job_pass.py:965"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "30.11",
+      "source": "scripts/test_job_pass.py:1234"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "85",
+      "source": "scripts/test_job_pass.py:1238"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "06",
+      "source": "scripts/test_job_pass.py:1247"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "number",
+      "value": "999",
+      "source": "scripts/test_job_pass.py:1302"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "GmbH",
+      "source": "scripts/test_job_pass.py:60"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "German",
+      "source": "scripts/test_job_pass.py:180"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "English",
+      "source": "scripts/test_job_pass.py:729"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Deadline",
+      "source": "scripts/test_job_pass.py:896"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Blocked",
+      "source": "scripts/test_job_pass.py:932"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Posted",
+      "source": "scripts/test_job_pass.py:1236"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Mustermann",
+      "source": "scripts/test_job_pass.py:1425"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Teamleiter",
+      "source": "scripts/test_job_pass.py:1449"
+    },
+    {
+      "file": "scripts/test_job_cards.py",
+      "kind": "name",
+      "value": "Leiter",
+      "source": "scripts/test_job_pass.py:1459"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "date",
+      "value": "9999-12-31",
+      "source": "scripts/job_pass.py:163"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/job_pass.py:12"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "50",
+      "source": "scripts/job_pass.py:43"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_pass.py:44"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/job_pass.py:44"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/job_pass.py:47"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/job_pass.py:47"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "32",
+      "source": "scripts/job_pass.py:48"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/job_pass.py:49"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "25",
+      "source": "scripts/job_pass.py:49"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_pass.py:52"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/job_pass.py:55"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "75",
+      "source": "scripts/job_pass.py:134"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "9999",
+      "source": "scripts/job_pass.py:163"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/job_pass.py:163"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "31",
+      "source": "scripts/job_pass.py:163"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/job_pass.py:196"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "410",
+      "source": "scripts/job_pass.py:407"
+    },
+    {
+      "file": "scripts/job_pass.py",
+      "kind": "number",
+      "value": "0.0",
+      "source": "scripts/job_pass.py:445"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-01-01",
+      "source": "scripts/test_job_pass.py:299"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-10-01",
+      "source": "scripts/test_job_pass.py:302"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-05",
+      "source": "scripts/test_job_pass.py:303"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-12-30",
+      "source": "scripts/test_job_pass.py:311"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-12",
+      "source": "scripts/test_job_pass.py:312"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-03",
+      "source": "scripts/test_job_pass.py:533"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-12-01",
+      "source": "scripts/test_job_pass.py:811"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-07",
+      "source": "scripts/test_job_pass.py:964"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-08",
+      "source": "scripts/test_job_pass.py:965"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-02",
+      "source": "scripts/test_job_pass.py:1236"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "date",
+      "value": "2026-11-21",
+      "source": "scripts/test_job_pass.py:1496"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_pass.py:24"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "25",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_pass.py:26"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/test_job_pass.py:29"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_pass.py:62"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "49",
+      "source": "scripts/test_job_pass.py:133"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "90",
+      "source": "scripts/test_job_pass.py:153"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_job_pass.py:166"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "9000",
+      "source": "scripts/test_job_pass.py:214"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "32",
+      "source": "scripts/test_job_pass.py:266"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/test_job_pass.py:303"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_job_pass.py:319"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_pass.py:320"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "61",
+      "source": "scripts/test_job_pass.py:325"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "88",
+      "source": "scripts/test_job_pass.py:325"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "75",
+      "source": "scripts/test_job_pass.py:337"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "74",
+      "source": "scripts/test_job_pass.py:337"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "59",
+      "source": "scripts/test_job_pass.py:337"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "50",
+      "source": "scripts/test_job_pass.py:337"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_job_pass.py:346"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "41",
+      "source": "scripts/test_job_pass.py:368"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "23",
+      "source": "scripts/test_job_pass.py:392"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "0.05",
+      "source": "scripts/test_job_pass.py:457"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "13",
+      "source": "scripts/test_job_pass.py:467"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_job_pass.py:518"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "14",
+      "source": "scripts/test_job_pass.py:519"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "03",
+      "source": "scripts/test_job_pass.py:533"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "34",
+      "source": "scripts/test_job_pass.py:557"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "62",
+      "source": "scripts/test_job_pass.py:557"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/test_job_pass.py:589"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "73",
+      "source": "scripts/test_job_pass.py:604"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_pass.py:682"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "123",
+      "source": "scripts/test_job_pass.py:727"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "02",
+      "source": "scripts/test_job_pass.py:728"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "40.0",
+      "source": "scripts/test_job_pass.py:832"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "26",
+      "source": "scripts/test_job_pass.py:832"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "70",
+      "source": "scripts/test_job_pass.py:836"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "55",
+      "source": "scripts/test_job_pass.py:840"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "99",
+      "source": "scripts/test_job_pass.py:840"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/test_job_pass.py:846"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "07",
+      "source": "scripts/test_job_pass.py:964"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "08",
+      "source": "scripts/test_job_pass.py:965"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_job_pass.py:967"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/test_job_pass.py:968"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "410",
+      "source": "scripts/test_job_pass.py:969"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "number",
+      "value": "21",
+      "source": "scripts/test_job_pass.py:1496"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "place",
+      "value": "Germany",
+      "source": "scripts/test_job_pass.py:101"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Ehrenamt",
+      "source": "scripts/test_job_pass.py:152"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "EUR",
+      "source": "scripts/test_job_pass.py:172"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "German",
+      "source": "scripts/test_job_pass.py:180"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Staatsexamen",
+      "source": "scripts/test_job_pass.py:189"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "place",
+      "value": "Paris",
+      "source": "scripts/test_job_pass.py:202"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "place",
+      "value": "France",
+      "source": "scripts/test_job_pass.py:202"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Leitung",
+      "source": "scripts/test_job_pass.py:237"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "PhD",
+      "source": "scripts/test_job_pass.py:249"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Diplome",
+      "source": "scripts/test_job_pass.py:280"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Maßnahmen",
+      "source": "scripts/test_job_pass.py:650"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Straße",
+      "source": "scripts/test_job_pass.py:650"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "English",
+      "source": "scripts/test_job_pass.py:729"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Mustermann",
+      "source": "scripts/test_job_pass.py:1425"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Bereichsleiter",
+      "source": "scripts/test_job_pass.py:1448"
+    },
+    {
+      "file": "scripts/test_job_pass.py",
+      "kind": "name",
+      "value": "Teamleiter",
+      "source": "scripts/test_job_pass.py:1449"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_run.py:22"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/test_job_run.py:53"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "date",
+      "value": "2026-11",
+      "source": "scripts/test_job_run.py:414"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_run.py:22"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_job_run.py:24"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_job_run.py:24"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/test_job_run.py:24"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "404",
+      "source": "scripts/test_job_run.py:47"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_run.py:53"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "101",
+      "source": "scripts/test_job_run.py:59"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "102",
+      "source": "scripts/test_job_run.py:59"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_job_run.py:140"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_run.py:414"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "08",
+      "source": "scripts/test_job_run.py:654"
+    },
+    {
+      "file": "scripts/test_job_run.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_run.py:660"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_scorer.py:9"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "600",
+      "source": "scripts/job_scorer.py:21"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/job_scorer.py:41"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "32",
+      "source": "scripts/job_scorer.py:42"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "24",
+      "source": "scripts/job_scorer.py:43"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "31",
+      "source": "scripts/job_scorer.py:43"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "16",
+      "source": "scripts/job_scorer.py:44"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "23",
+      "source": "scripts/job_scorer.py:44"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/job_scorer.py:45"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "25",
+      "source": "scripts/job_scorer.py:46"
+    },
+    {
+      "file": "scripts/job_scorer.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_scorer.py:143"
+    },
+    {
+      "file": "scripts/job_aliases.py",
+      "kind": "number",
+      "value": "28",
+      "source": "scripts/job_aliases.py:19"
+    },
+    {
+      "file": "scripts/job_aliases.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_aliases.py:52"
+    },
+    {
+      "file": "scripts/job_aliases.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/job_aliases.py:81"
+    },
+    {
+      "file": "scripts/job_aliases.py",
+      "kind": "name",
+      "value": "Applied",
+      "source": "scripts/job_aliases.py:146"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/job_outcomes.py:16"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_outcomes.py:16"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "name",
+      "value": "Source",
+      "source": "scripts/job_outcomes.py:39"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "name",
+      "value": "Fit",
+      "source": "scripts/job_outcomes.py:39"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "name",
+      "value": "Cards",
+      "source": "scripts/job_outcomes.py:39"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "name",
+      "value": "Applied",
+      "source": "scripts/job_outcomes.py:39"
+    },
+    {
+      "file": "scripts/job_outcomes.py",
+      "kind": "name",
+      "value": "Replied",
+      "source": "scripts/job_outcomes.py:39"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/run_metrics.py:17"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.2",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.1",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.5",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.01",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/run_metrics.py:75"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.0",
+      "source": "scripts/run_metrics.py:126"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "1.25",
+      "source": "scripts/run_metrics.py:136"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "3600",
+      "source": "scripts/run_metrics.py:225"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "120",
+      "source": "scripts/run_metrics.py:292"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "0.8",
+      "source": "scripts/run_metrics.py:311"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "2026",
+      "source": "scripts/run_metrics.py:390"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/run_metrics.py:415"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "CLAUDE_CODE_SESSION_ID",
+      "source": "scripts/run_metrics.py:8"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Cost",
+      "source": "scripts/run_metrics.py:8"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Interruptions",
+      "source": "scripts/run_metrics.py:13"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "AskUserQuestion",
+      "source": "scripts/run_metrics.py:14"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "USD",
+      "source": "scripts/run_metrics.py:33"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Claude",
+      "source": "scripts/run_metrics.py:36"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Code",
+      "source": "scripts/run_metrics.py:36"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Run",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Hours",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Tokens",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Sources",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Leads",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Cards",
+      "source": "scripts/run_metrics.py:41"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Typed",
+      "source": "scripts/run_metrics.py:41"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Denied",
+      "source": "scripts/run_metrics.py:41"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Longest",
+      "source": "scripts/run_metrics.py:41"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Notes",
+      "source": "scripts/run_metrics.py:41"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Source",
+      "source": "scripts/run_metrics.py:176"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Status",
+      "source": "scripts/run_metrics.py:274"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Flag",
+      "source": "scripts/run_metrics.py:274"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "OVER",
+      "source": "scripts/run_metrics.py:311"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "WARNING",
+      "source": "scripts/run_metrics.py:311"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Week",
+      "source": "scripts/run_metrics.py:326"
+    },
+    {
+      "file": "scripts/run_metrics.py",
+      "kind": "name",
+      "value": "Runs",
+      "source": "scripts/run_metrics.py:326"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_job_scorer.py:11"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_scorer.py:12"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "340",
+      "source": "scripts/test_job_scorer.py:12"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/test_job_scorer.py:12"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_job_scorer.py:31"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "70",
+      "source": "scripts/test_job_scorer.py:31"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "32",
+      "source": "scripts/test_job_scorer.py:36"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/test_job_scorer.py:36"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_job_scorer.py:41"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "number",
+      "value": "90",
+      "source": "scripts/test_job_scorer.py:56"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "name",
+      "value": "Ignore",
+      "source": "scripts/test_job_scorer.py:11"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "name",
+      "value": "Second",
+      "source": "scripts/test_job_scorer.py:32"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "name",
+      "value": "Rate",
+      "source": "scripts/test_job_scorer.py:121"
+    },
+    {
+      "file": "scripts/test_job_scorer.py",
+      "kind": "name",
+      "value": "Sure",
+      "source": "scripts/test_job_scorer.py:184"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_aliases.py:13"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_aliases.py:13"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_aliases.py:13"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "number",
+      "value": "28",
+      "source": "scripts/test_job_aliases.py:88"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "number",
+      "value": "29",
+      "source": "scripts/test_job_aliases.py:90"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Leiter",
+      "source": "scripts/test_job_aliases.py:32"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Stale",
+      "source": "scripts/test_job_aliases.py:53"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Shared",
+      "source": "scripts/test_job_aliases.py:54"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Old",
+      "source": "scripts/test_job_aliases.py:75"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Title",
+      "source": "scripts/test_job_aliases.py:75"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Keep",
+      "source": "scripts/test_job_aliases.py:75"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Other",
+      "source": "scripts/test_job_aliases.py:75"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "New",
+      "source": "scripts/test_job_aliases.py:76"
+    },
+    {
+      "file": "scripts/test_job_aliases.py",
+      "kind": "name",
+      "value": "Bogus",
+      "source": "scripts/test_job_aliases.py:76"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2000",
+      "source": "scripts/run_metrics.py:384"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-11",
+      "source": "scripts/run_metrics.py:390"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-10",
+      "source": "scripts/run_metrics.py:400"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-11-01",
+      "source": "scripts/run_metrics.py:405"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/run_metrics.py:473"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-10-28",
+      "source": "scripts/run_metrics.py:498"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-11-09",
+      "source": "scripts/run_metrics.py:534"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-11-15",
+      "source": "scripts/run_metrics.py:534"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "date",
+      "value": "2026-11-16",
+      "source": "scripts/run_metrics.py:535"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/run_metrics.py:17"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.2",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.5",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.01",
+      "source": "scripts/run_metrics.py:34"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/run_metrics.py:39"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "50",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "55",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/run_metrics.py:75"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.0",
+      "source": "scripts/run_metrics.py:126"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "1.25",
+      "source": "scripts/run_metrics.py:136"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "120",
+      "source": "scripts/run_metrics.py:292"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/run_metrics.py:384"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/run_metrics.py:384"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/run_metrics.py:390"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/run_metrics.py:390"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/run_metrics.py:399"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/run_metrics.py:404"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "400",
+      "source": "scripts/run_metrics.py:411"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/run_metrics.py:413"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "600",
+      "source": "scripts/run_metrics.py:415"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/run_metrics.py:415"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "3660",
+      "source": "scripts/run_metrics.py:461"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "16",
+      "source": "scripts/run_metrics.py:470"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "28",
+      "source": "scripts/run_metrics.py:498"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "06",
+      "source": "scripts/run_metrics.py:523"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "45",
+      "source": "scripts/run_metrics.py:527"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "56",
+      "source": "scripts/run_metrics.py:528"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/run_metrics.py:534"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/run_metrics.py:534"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/run_metrics.py:539"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.25",
+      "source": "scripts/run_metrics.py:543"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "1.4",
+      "source": "scripts/run_metrics.py:564"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "121.0",
+      "source": "scripts/run_metrics.py:564"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "13",
+      "source": "scripts/run_metrics.py:564"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "0.00",
+      "source": "scripts/run_metrics.py:569"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "1.50",
+      "source": "scripts/run_metrics.py:571"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "10.0",
+      "source": "scripts/run_metrics.py:588"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "46",
+      "source": "scripts/run_metrics.py:593"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "161.0",
+      "source": "scripts/run_metrics.py:594"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "159",
+      "source": "scripts/run_metrics.py:596"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/run_metrics.py:596"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "CLAUDE_CODE_SESSION_ID",
+      "source": "scripts/run_metrics.py:8"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "AskUserQuestion",
+      "source": "scripts/run_metrics.py:14"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "Run",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "Tokens",
+      "source": "scripts/run_metrics.py:40"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "OVER",
+      "source": "scripts/run_metrics.py:311"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "WARNING",
+      "source": "scripts/run_metrics.py:311"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "W46",
+      "source": "scripts/run_metrics.py:594"
+    },
+    {
+      "file": "scripts/test_run_metrics.py",
+      "kind": "name",
+      "value": "W47",
+      "source": "scripts/run_metrics.py:595"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "1.08",
+      "source": "cvstyle.sty:52"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "28",
+      "source": "cvstyle.sty:71"
+    },
+    {
+      "file": "latex/cvstyle_v2.sty",
+      "kind": "number",
+      "value": "13",
+      "source": "cvstyle_v2.sty:38"
+    },
+    {
+      "file": "latex/cvstyle_v2.sty",
+      "kind": "number",
+      "value": "0.38",
+      "source": "cvstyle_v2.sty:68"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "0.48",
+      "source": "cvstyle.sty:55"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "30",
+      "source": "cvstyle.sty:71"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "12.5",
+      "source": "cvstyle.sty:72"
+    },
+    {
+      "file": "latex/cvstyle.sty",
+      "kind": "number",
+      "value": "14",
+      "source": "cvstyle.sty:72"
+    },
+    {
+      "file": "latex/cvstyle_v2.sty",
+      "kind": "number",
+      "value": "0.6",
+      "source": "cvstyle_v2.sty:55"
+    },
+    {
+      "file": "latex/cvstyle_v2.sty",
+      "kind": "number",
+      "value": "26",
+      "source": "cvstyle_v2.sty:57"
+    },
+    {
+      "file": "latex/cvstyle_v2.sty",
+      "kind": "number",
+      "value": "28",
+      "source": "cvstyle_v2.sty:57"
+    },
+    {
+      "file": "AGENTS.md",
+      "kind": "number",
+      "value": "10",
+      "source": "AGENTS.md:120"
+    },
+    {
+      "file": "AGENTS.md",
+      "kind": "name",
+      "value": "English",
+      "source": "AGENTS.md:6"
+    },
+    {
+      "file": "AGENTS.md",
+      "kind": "name",
+      "value": "German",
+      "source": "AGENTS.md:7"
+    },
+    {
+      "file": "AGENTS.md",
+      "kind": "name",
+      "value": "LaTeX",
+      "source": "AGENTS.md:13"
+    },
+    {
+      "file": "CLAUDE.md",
+      "kind": "name",
+      "value": "Claude",
+      "source": "CLAUDE.md:3"
+    },
+    {
+      "file": "CLAUDE.md",
+      "kind": "name",
+      "value": "Code",
+      "source": "CLAUDE.md:3"
+    },
+    {
+      "file": "GEMINI.md",
+      "kind": "name",
+      "value": "Gemini",
+      "source": "GEMINI.md:1"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Hard",
+      "source": "GLOSSARY.md:7"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Scoring",
+      "source": "GLOSSARY.md:11"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Weekly",
+      "source": "GLOSSARY.md:15"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Daily",
+      "source": "GLOSSARY.md:19"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Horizon",
+      "source": "GLOSSARY.md:23"
+    },
+    {
+      "file": "GLOSSARY.md",
+      "kind": "name",
+      "value": "Company",
+      "source": "GLOSSARY.md:28"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "4",
+      "source": "AGENTS.md:167"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "200",
+      "source": "AGENTS.md:168"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "280",
+      "source": "AGENTS.md:168"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "6",
+      "source": "AGENTS.md:161"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "150",
+      "source": ".claude/skills/executive-positioning/SKILL.md:223"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "120",
+      "source": ".claude/skills/executive-positioning/SKILL.md:229"
+    },
+    {
+      "file": "regions/de/region.json",
+      "kind": "number",
+      "value": "80",
+      "source": ".claude/skills/executive-positioning/SKILL.md:235"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "number",
+      "value": "127.0.0.1",
+      "source": "scripts/browser.sh:23"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/browser.sh:54"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/browser.sh:75"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "number",
+      "value": "1,2",
+      "source": "scripts/browser.sh:87"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "PROFILES",
+      "source": "scripts/browser.sh:11"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "WSL",
+      "source": "scripts/browser.sh:11"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Default",
+      "source": "scripts/browser.sh:16"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Preferences",
+      "source": "scripts/browser.sh:16"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "NoProfile",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Get-CimInstance",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Win32_Process",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Where-Object",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "CommandLine",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "ForEach-Object",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "ProcessId",
+      "source": "scripts/browser.sh:26"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "PID",
+      "source": "scripts/browser.sh:33"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "Windows",
+      "source": "scripts/browser.sh:57"
+    },
+    {
+      "file": "scripts/browser.sh",
+      "kind": "name",
+      "value": "ERR_BLOCKED_BY_ADMINISTRATOR",
+      "source": "scripts/browser.sh:57"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/job_agent_sources.py:60"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/job_agent_sources.py:60"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_agent_sources.py:61"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_agent_sources.py:132"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/job_agent_sources.py:175"
+    },
+    {
+      "file": "scripts/job_agent_sources.py",
+      "kind": "number",
+      "value": "80",
+      "source": "scripts/job_agent_sources.py:293"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2026",
+      "source": "scripts/test_job_agent_sources.py:19"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2026-11-05",
+      "source": "scripts/test_job_agent_sources.py:32"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2026-09-01",
+      "source": "scripts/test_job_agent_sources.py:76"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2026-12-01",
+      "source": "scripts/test_job_agent_sources.py:77"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2026-10-26",
+      "source": "scripts/test_job_agent_sources.py:82"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "date",
+      "value": "2000",
+      "source": "scripts/test_job_agent_sources.py:170"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "11",
+      "source": "scripts/test_job_agent_sources.py:19"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/test_job_agent_sources.py:32"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "09",
+      "source": "scripts/test_job_agent_sources.py:76"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_agent_sources.py:76"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "12",
+      "source": "scripts/test_job_agent_sources.py:77"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_agent_sources.py:82"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "26",
+      "source": "scripts/test_job_agent_sources.py:82"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "4242",
+      "source": "scripts/test_job_agent_sources.py:118"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/test_job_agent_sources.py:166"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "0.01",
+      "source": "scripts/test_job_agent_sources.py:171"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/test_job_agent_sources.py:172"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "3000",
+      "source": "scripts/test_job_agent_sources.py:172"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "84",
+      "source": "scripts/test_job_agent_sources.py:176"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "3100",
+      "source": "scripts/test_job_agent_sources.py:177"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/test_job_agent_sources.py:221"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "0.2",
+      "source": "scripts/test_job_agent_sources.py:238"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "0.02",
+      "source": "scripts/test_job_agent_sources.py:238"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_job_agent_sources.py:251"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "0.1",
+      "source": "scripts/test_job_agent_sources.py:264"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_job_agent_sources.py:281"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "number",
+      "value": "40",
+      "source": "scripts/test_job_agent_sources.py:288"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "name",
+      "value": "Office",
+      "source": "scripts/test_job_agent_sources.py:75"
+    },
+    {
+      "file": "scripts/test_job_agent_sources.py",
+      "kind": "name",
+      "value": "Manager",
+      "source": "scripts/test_job_agent_sources.py:75"
+    },
+    {
+      "file": ".claude/commands/apply.md",
+      "kind": "name",
+      "value": "ARGUMENTS",
+      "source": ".claude/commands/make-application.md:5"
+    },
+    {
+      "file": ".claude/commands/apply.md",
+      "kind": "name",
+      "value": "AGENTS",
+      "source": ".claude/commands/make-application.md:13"
+    },
+    {
+      "file": ".claude/commands/apply.md",
+      "kind": "name",
+      "value": "JSON",
+      "source": ".claude/commands/make-application.md:34"
+    },
+    {
+      "file": "scripts/form_browser.sh",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/job-brave.sh:2"
+    },
+    {
+      "file": "scripts/form_browser.sh",
+      "kind": "number",
+      "value": "127.0.0.1",
+      "source": "scripts/job-brave.sh:6"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "187",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:29"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "193",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:29"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "622",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:29"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "03",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:36"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "01",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:37"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "102",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:73"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "23",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:94"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "1,500",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:119"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "2,500",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:119"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "400",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:120"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:156"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/SKILL.md",
+      "kind": "number",
+      "value": "09",
+      "source": ".claude/skills/arbeitsrechtanwaltin/SKILL.md:156"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2022",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:5"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2025",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:5"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2000",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2006",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2003",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2019",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2004",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:111"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2023",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:157"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "2018",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:178"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "date",
+      "value": "1.1.2025",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:234"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.1",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:11"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.2",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:12"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:12"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.3",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:13"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.4",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:14"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.5",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:15"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.6",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:16"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.7",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:17"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.8",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:18"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.9",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:19"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.10",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:20"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "3.11",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:21"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "106",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:31"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "314",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:36"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "77",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:37"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "87",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:37"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "13",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:39"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:40"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "31",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:40"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "22",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:40"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "615",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:49"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "622",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:50"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "623",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:51"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "130",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:53"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "174",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:54"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "242",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:55"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "138",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:55"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "305",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:56"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "187",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "193",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "195",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "199",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "0,5",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:60"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "10",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:63"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "15",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:65"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "17",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:66"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "23",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:67"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "0,75",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:67"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "99",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:70"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "20",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:70"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "102",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:71"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "103",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:72"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "111",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:73"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "113",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:73"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "11",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:77"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "14",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:80"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "16",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:81"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "24",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:83"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "18",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:88"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "167",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:89"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "168",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:90"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "173",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:90"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "169",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:91"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "178",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:92"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "165",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:93"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "74",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:95"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "50",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:95"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "84",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:96"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "109",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:97"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "38",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:99"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "158",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:99"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "159",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:99"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "46",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:100"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "48",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:100"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "54",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:100"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "64",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:100"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "66",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:100"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "78",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "88",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "98",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "59",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "1152",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:102"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "140",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:132"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "36",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:150"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:154"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "188",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:155"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "03",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:155"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "119",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:161"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "123",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:161"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "34",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:173"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "423",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:189"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "157",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:204"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "684",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:232"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "55",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:233"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "number",
+      "value": "600",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:243"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "name",
+      "value": "Junk",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:155"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/framework.md",
+      "kind": "name",
+      "value": "Kratzer",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/rechtsrahmen.md:189"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "27.01.2005",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "06.11.2018",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "19.02.2019",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "14.05.2019",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "13.09.2022",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "28.07.2016",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:60"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "10.06.2010",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:61"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "07.02.2019",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:62"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "16.02.2023",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:63"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "date",
+      "value": "06.06.2018",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:64"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "188",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "03",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "684",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "16",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "541",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "15",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "55",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "18",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "22",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "21",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "423",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:60"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:61"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "09",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:61"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "75",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:62"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "450",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:63"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "14",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:64"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "159",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:68"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "number",
+      "value": "158",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:69"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "name",
+      "value": "Junk",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:57"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "name",
+      "value": "Max-Planck",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:58"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "name",
+      "value": "CCOO",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:59"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "name",
+      "value": "Kratzer",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:60"
+    },
+    {
+      "file": ".claude/skills/german-labour-law/references/sources.md",
+      "kind": "name",
+      "value": "Emmely",
+      "source": ".claude/skills/arbeitsrechtanwaltin/references/quellen.md:61"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2019",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:97"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2023",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:97"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2018",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:105"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2017",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:106"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2020",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:113"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "date",
+      "value": "2025",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:113"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "187",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:6"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "188",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:6"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "193",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:7"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "222",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:7"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:9"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "03",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:9"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "622",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:12"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "01",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:13"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "17",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:40"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:43"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "15",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:46"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "102",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:52"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "66",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:56"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "38",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:59"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "19",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:67"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "100",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:67"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "25",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:69"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:71"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "32",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:73"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "11",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:74"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "22",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:74"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "451",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:74"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "114",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:75"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "31",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:75"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "39",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:89"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "50",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:90"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "10",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:91"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "26",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:93"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "60",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:100"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "20",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:104"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "24",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:247"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "00",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:247"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "number",
+      "value": "169",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:265"
+    },
+    {
+      "file": "scripts/law_deadline.py",
+      "kind": "place",
+      "value": "Augsburger",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/frist.py:21"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:6"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "102",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:7"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:8"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "147",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:15"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "404",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:17"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "10",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:75"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "167",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:84"
+    },
+    {
+      "file": "scripts/law_norm.py",
+      "kind": "number",
+      "value": "8859",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/norm.py:174"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "28",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:17"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "11",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:23"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "10",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:24"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "31",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:24"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:30"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "188",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:39"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "29",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:45"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "15",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:47"
+    },
+    {
+      "file": "scripts/test_law_deadline.py",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_frist.py:51"
+    },
+    {
+      "file": "scripts/test_law_norm.py",
+      "kind": "number",
+      "value": "626",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_norm.py:14"
+    },
+    {
+      "file": "scripts/test_law_norm.py",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_norm.py:16"
+    },
+    {
+      "file": "scripts/test_law_norm.py",
+      "kind": "number",
+      "value": "168",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_norm.py:18"
+    },
+    {
+      "file": "scripts/test_law_norm.py",
+      "kind": "number",
+      "value": "17",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_norm.py:32"
+    },
+    {
+      "file": "scripts/test_law_norm.py",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/arbeitsrechtanwaltin/scripts/test_norm.py:32"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "65",
+      "source": "scripts/job_gmail.py:43"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "403",
+      "source": "scripts/job_gmail.py:43"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "429",
+      "source": "scripts/job_gmail.py:43"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "30000",
+      "source": "scripts/job_gmail.py:44"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "400",
+      "source": "scripts/job_gmail.py:64"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "401",
+      "source": "scripts/job_gmail.py:64"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/job_gmail.py:213"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "64",
+      "source": "scripts/job_gmail.py:241"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "16",
+      "source": "scripts/job_gmail.py:243"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/job_gmail.py:254"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "name",
+      "value": "Gmail",
+      "source": "scripts/job_gmail.py:2"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "name",
+      "value": "Google",
+      "source": "scripts/job_gmail.py:8"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "name",
+      "value": "Cloud",
+      "source": "scripts/job_gmail.py:8"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "name",
+      "value": "PKCE",
+      "source": "scripts/job_gmail.py:239"
+    },
+    {
+      "file": "scripts/job_alerts.py",
+      "kind": "name",
+      "value": "S256",
+      "source": "scripts/job_gmail.py:246"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "111",
+      "source": "scripts/test_job_gmail.py:20"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "222",
+      "source": "scripts/test_job_gmail.py:25"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "333",
+      "source": "scripts/test_job_gmail.py:34"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "444",
+      "source": "scripts/test_job_gmail.py:43"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "555",
+      "source": "scripts/test_job_gmail.py:51"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/test_job_gmail.py:64"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "43",
+      "source": "scripts/test_job_gmail.py:64"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "01",
+      "source": "scripts/test_job_gmail.py:64"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "00",
+      "source": "scripts/test_job_gmail.py:64"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/test_job_gmail.py:89"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_job_gmail.py:149"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "401",
+      "source": "scripts/test_job_gmail.py:208"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "403",
+      "source": "scripts/test_job_gmail.py:225"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "number",
+      "value": "400",
+      "source": "scripts/test_job_gmail.py:244"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "place",
+      "value": "Germany",
+      "source": "scripts/test_job_gmail.py:14"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "name",
+      "value": "GmbH",
+      "source": "scripts/test_job_gmail.py:17"
+    },
+    {
+      "file": "scripts/test_job_alerts.py",
+      "kind": "name",
+      "value": "Ghost",
+      "source": "scripts/test_job_gmail.py:149"
+    },
+    {
+      "file": ".claude/skills/label-job-emails/SKILL.md",
+      "kind": "name",
+      "value": "Gmail",
+      "source": ".claude/skills/label-job-emails/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/label-job-emails/SKILL.md",
+      "kind": "name",
+      "value": "Inbox",
+      "source": ".claude/skills/label-job-emails/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/label-job-emails/SKILL.md",
+      "kind": "name",
+      "value": "Spam",
+      "source": ".claude/skills/label-job-emails/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/label-job-emails/SKILL.md",
+      "kind": "name",
+      "value": "Open",
+      "source": ".claude/skills/label-job-emails/SKILL.md:21"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/tracker-update/SKILL.md:40"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Open",
+      "source": ".claude/skills/tracker-update/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Close",
+      "source": ".claude/skills/tracker-update/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Gmail",
+      "source": ".claude/skills/tracker-update/SKILL.md:3"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Direct",
+      "source": ".claude/skills/tracker-update/SKILL.md:23"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Offer",
+      "source": ".claude/skills/tracker-update/SKILL.md:23"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Contract",
+      "source": ".claude/skills/tracker-update/SKILL.md:23"
+    },
+    {
+      "file": ".claude/skills/tracker-update/SKILL.md",
+      "kind": "name",
+      "value": "Job",
+      "source": ".claude/skills/tracker-update/SKILL.md:23"
+    },
+    {
+      "file": "scripts/list_spam.py",
+      "kind": "number",
+      "value": "100",
+      "source": ".claude/skills/label-job-emails/list_spam.py:15"
+    },
+    {
+      "file": "scripts/list_spam.py",
+      "kind": "number",
+      "value": "200",
+      "source": ".claude/skills/label-job-emails/list_spam.py:21"
+    },
+    {
+      "file": "scripts/list_spam.py",
+      "kind": "name",
+      "value": "Spam",
+      "source": ".claude/skills/label-job-emails/list_spam.py:2"
+    },
+    {
+      "file": "scripts/list_spam.py",
+      "kind": "name",
+      "value": "SPAM",
+      "source": ".claude/skills/label-job-emails/list_spam.py:15"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "name",
+      "value": "Bewerbung",
+      "source": "scripts/test_tracker.py:11"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "name",
+      "value": "Open",
+      "source": "scripts/test_tracker.py:21"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "name",
+      "value": "Close",
+      "source": "scripts/test_tracker.py:21"
+    },
+    {
+      "file": "scripts/test_tracker.py",
+      "kind": "name",
+      "value": "Offer",
+      "source": "scripts/test_tracker.py:232"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "number",
+      "value": "1800",
+      "source": "scripts/tracker_daily.sh:11"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "The",
+      "source": "scripts/tracker_daily.sh:2"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "SKILL",
+      "source": "scripts/tracker_daily.sh:11"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "ToolSearch",
+      "source": "scripts/tracker_daily.sh:14"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "HEAD",
+      "source": "scripts/tracker_daily.sh:23"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Unit",
+      "source": "deploy/tracker-daily.service:1"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Description",
+      "source": "deploy/tracker-daily.service:2"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Service",
+      "source": "deploy/tracker-daily.service:4"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Type",
+      "source": "deploy/tracker-daily.service:5"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Environment",
+      "source": "deploy/tracker-daily.service:6"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "PATH",
+      "source": "deploy/tracker-daily.service:6"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "ExecStart",
+      "source": "deploy/tracker-daily.service:9"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "number",
+      "value": "00",
+      "source": "deploy/tracker-daily.timer:5"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Run",
+      "source": "deploy/tracker-daily.timer:2"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Timer",
+      "source": "deploy/tracker-daily.timer:4"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "OnCalendar",
+      "source": "deploy/tracker-daily.timer:5"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Persistent",
+      "source": "deploy/tracker-daily.timer:6"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "Install",
+      "source": "deploy/tracker-daily.timer:8"
+    },
+    {
+      "file": "scripts/tracker_timer.py",
+      "kind": "name",
+      "value": "WantedBy",
+      "source": "deploy/tracker-daily.timer:9"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "12",
+      "source": ".claude/skills/interview-simulator/SKILL.md:57"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "30",
+      "source": ".claude/skills/interview-simulator/SKILL.md:81"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "60",
+      "source": ".claude/skills/interview-simulator/SKILL.md:99"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "90",
+      "source": ".claude/skills/interview-simulator/SKILL.md:99"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "15",
+      "source": ".claude/skills/interview-simulator/SKILL.md:100"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "16",
+      "source": ".claude/skills/interview-simulator/SKILL.md:100"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "10",
+      "source": ".claude/skills/interview-simulator/SKILL.md:107"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "number",
+      "value": "25",
+      "source": ".claude/skills/interview-simulator/SKILL.md:150"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "name",
+      "value": "PDF",
+      "source": ".claude/skills/interview-simulator/SKILL.md:8"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "name",
+      "value": "AGENTS",
+      "source": ".claude/skills/interview-simulator/SKILL.md:141"
+    },
+    {
+      "file": ".claude/skills/interview-simulator/SKILL.md",
+      "kind": "name",
+      "value": "LaTeX",
+      "source": ".claude/skills/interview-simulator/SKILL.md:141"
+    },
+    {
+      "file": "scripts/interview_guide.py",
+      "kind": "number",
+      "value": "1.15",
+      "source": ".claude/skills/interview-simulator/SKILL.md:162"
+    },
+    {
+      "file": "scripts/interview_guide.py",
+      "kind": "name",
+      "value": "PDF",
+      "source": ".claude/skills/interview-simulator/SKILL.md:8"
+    },
+    {
+      "file": "scripts/interview_guide.py",
+      "kind": "name",
+      "value": "LaTeX",
+      "source": ".claude/skills/interview-simulator/SKILL.md:141"
+    },
+    {
+      "file": "scripts/interview_guide.py",
+      "kind": "name",
+      "value": "Inter",
+      "source": ".claude/skills/interview-simulator/SKILL.md:158"
+    },
+    {
+      "file": "scripts/job_leakage.py",
+      "kind": "name",
+      "value": "Monday",
+      "source": "scripts/job_leakage.py:130"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "2000",
+      "source": "scripts/fill_login.js:56"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "30000",
+      "source": "scripts/fill_login.js:44"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/fill_login.js:68"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/fill_login.js:81"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "5000",
+      "source": "scripts/fill_login.js:148"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/fill_login.js:174"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "3000",
+      "source": "scripts/fill_login.js:197"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "127.0.0.1",
+      "source": "scripts/fill_login.js:239"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "10000",
+      "source": "scripts/fill_login.js:239"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "16",
+      "source": "scripts/fill_login.js:285"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "1500",
+      "source": "scripts/fill_login.js:316"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "number",
+      "value": "150",
+      "source": "scripts/fill_login.js:316"
+    },
+    {
+      "file": "scripts/fill_login.js",
+      "kind": "name",
+      "value": "Proton",
+      "source": "scripts/fill_login.js:14"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "2000",
+      "source": "scripts/test_fill_login.js:228"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "6877",
+      "source": "scripts/test_fill_login.js:22"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "300",
+      "source": "scripts/test_fill_login.js:45"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "600",
+      "source": "scripts/test_fill_login.js:51"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "150",
+      "source": "scripts/test_fill_login.js:83"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "304",
+      "source": "scripts/test_fill_login.js:103"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "78",
+      "source": "scripts/test_fill_login.js:103"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "1500",
+      "source": "scripts/test_fill_login.js:127"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "20",
+      "source": "scripts/test_fill_login.js:141"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/test_fill_login.js:141"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "500",
+      "source": "scripts/test_fill_login.js:145"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "256",
+      "source": "scripts/test_fill_login.js:152"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_fill_login.js:152"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "302",
+      "source": "scripts/test_fill_login.js:166"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "127.0.0.1",
+      "source": "scripts/test_fill_login.js:175"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "200",
+      "source": "scripts/test_fill_login.js:180"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/test_fill_login.js:199"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "8000",
+      "source": "scripts/test_fill_login.js:228"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "120000",
+      "source": "scripts/test_fill_login.js:232"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/test_fill_login.js:253"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "number",
+      "value": "4000",
+      "source": "scripts/test_fill_login.js:307"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "name",
+      "value": "CANARY-pw-6877",
+      "source": "scripts/test_fill_login.js:22"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "name",
+      "value": "Konto",
+      "source": "scripts/test_fill_login.js:94"
+    },
+    {
+      "file": "scripts/test_fill_login.js",
+      "kind": "name",
+      "value": "ACME",
+      "source": "scripts/test_fill_login.js:387"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "number",
+      "value": "60",
+      "source": "submitted:120"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "name",
+      "value": "POLL",
+      "source": "submitted:11"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "name",
+      "value": "C-u",
+      "source": "submitted:20"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "name",
+      "value": "Enter",
+      "source": "submitted:22"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "name",
+      "value": "LOG",
+      "source": "submitted:26"
+    },
+    {
+      "file": "scripts/batch.py",
+      "kind": "name",
+      "value": "Exit",
+      "source": "submitted:46"
+    },
+    {
+      "file": "optional/restricted-sources/arbeitsagentur.py",
+      "kind": "number",
+      "value": "100",
+      "source": "scripts/job_sources.py:117"
+    },
+    {
+      "file": "optional/restricted-sources/arbeitsagentur.py",
+      "kind": "name",
+      "value": "Bundesagentur",
+      "source": "scripts/job_sources.py:8"
+    },
+    {
+      "file": "optional/restricted-sources/arbeitsagentur.py",
+      "kind": "name",
+      "value": "X-API-Key",
+      "source": "scripts/job_sources.py:49"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "number",
+      "value": "5000",
+      "source": "scripts/submitted-herdr:21"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "number",
+      "value": "1000",
+      "source": "scripts/submitted-herdr:64"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "number",
+      "value": "15",
+      "source": "scripts/submitted-herdr:125"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/submitted-herdr:128"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "number",
+      "value": "30",
+      "source": "scripts/apply-loop-h.sh:31"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "name",
+      "value": "Herdr",
+      "source": "scripts/apply-herdr:3"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "name",
+      "value": "POLL",
+      "source": "scripts/submitted-herdr:10"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "name",
+      "value": "Background",
+      "source": "scripts/submitted-herdr:55"
+    },
+    {
+      "file": "scripts/batch_herdr.py",
+      "kind": "name",
+      "value": "Exit",
+      "source": "scripts/submitted-herdr:55"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "number",
+      "value": "60",
+      "source": "scripts/test_herdr_scripts.py:63"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "number",
+      "value": "0.333333",
+      "source": "scripts/test_herdr_scripts.py:85"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "number",
+      "value": "0.5",
+      "source": "scripts/test_herdr_scripts.py:86"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "number",
+      "value": "600",
+      "source": "scripts/test_herdr_scripts.py:148"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "name",
+      "value": "STUB",
+      "source": "scripts/test_herdr_scripts.py:14"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "name",
+      "value": "HERDR",
+      "source": "scripts/test_herdr_scripts.py:15"
+    },
+    {
+      "file": "scripts/test_batch_herdr.py",
+      "kind": "name",
+      "value": "Herdr",
+      "source": "scripts/test_herdr_scripts.py:161"
+    },
+    {
+      "file": "optional/restricted-sources/arbeitsagentur.py",
+      "kind": "number",
+      "value": "10",
+      "source": "scripts/job_sources.py:43"
+    },
+    {
+      "file": "scripts/job_sources.py",
+      "kind": "number",
+      "value": "3600",
+      "source": "scripts/job_sources.py:51"
+    },
+    {
+      "file": "scripts/test_job_sources.py",
+      "kind": "number",
+      "value": "05",
+      "source": "scripts/test_job_sources.py:59"
+    }
+  ]
+}

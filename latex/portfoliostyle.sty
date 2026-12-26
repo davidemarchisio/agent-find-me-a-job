@@ -1,0 +1,17 @@
+% The style of the portfolio: the first CV style, and the commands of a project.
+% The name and the contact data come from identity.tex of the personal folder, through the CV style.
+% The compile script (scripts/latex_build.py) gives the values of the region.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{portfoliostyle}
+\RequirePackage{cvstyle}
+
+% The header of the first page: the same as the header of the CV.
+\newcommand{\portfolioheader}{\cvheader}
+
+% One project: the file projects/NAME.tex beside the main file. The next project starts on a new page.
+\newcommand{\portfolioproject}[1]{\input{projects/#1}\clearpage}
+
+% The fields of a project. The project template names each field.
+\newcommand{\projecttitle}[1]{\section{#1}}
+\newcommand{\projectfacts}[3]{\textbf{#1}{\color{TextGray}\,|\,#2\,|\,#3}\par\vspace{0.6em}}
+\newcommand{\projectfield}[2]{\textbf{\color{AccentTeal}#1}\par #2\par\vspace{0.5em}}

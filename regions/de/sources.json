@@ -1,0 +1,374 @@
+{
+  "format": 1,
+  "about": "The source pack for Germany. Setup copies it to the personal folder and tests it again there. The state, and the test of each source, are those of the last test of the pack: the titles of the example person of this repo, read from the country and on the date named. They are not the state of a user. The state counts also the readers of the five large job sites, which setup writes into the sources file of the user and which are no entries of this file: in the last test the four working sources were these readers (Bundesagentur für Arbeit, Glassdoor, Indeed, LinkedIn), and no source of this file gave 5 ads for the titles.",
+  "state": {
+    "country": "DE",
+    "date": "2026-12-26",
+    "working": "4",
+    "state": "ready"
+  },
+  "sources": [
+    {
+      "reader": "pages",
+      "name": "stellenanzeigen.de",
+      "address": "https://www.stellenanzeigen.de/jobs/?page={n}",
+      "country": "DE",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.stellenanzeigen\\.de/job/",
+        "first": 1
+      },
+      "status": {
+        "pages": {
+          "state": "allowed",
+          "quote": "Stellenanzeigen.de stehen sämtliche Urheber- und sonstige Schutzrechte bzw. die Nutzungsrechte an den Seiten des Portals, inklusive Layout, Software und bestimmten Inhalten zu. (The terms of the site name no automated reading. Its robots.txt permits the list pages and the ad pages.)",
+          "link": "https://www.stellenanzeigen.de/ueber-uns/agb/",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 1,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [
+          ""
+        ],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "stellenmarkt.de",
+      "address": "https://www.stellenmarkt.de/",
+      "country": "DE",
+      "local": true,
+      "note": "The site has no list of all ads: its lists are searches by word in the path of the address. The page reader has no search by word.",
+      "status": {
+        "pages": {
+          "state": "allowed",
+          "quote": "Der Nutzer verpflichtet sich, die Dienste von Stellenmarkt-Online nicht missbräuchlich zu nutzen und rechtswidrige Handlungen zu unterlassen. (The terms of the site name no automated reading. Its robots.txt is empty.)",
+          "link": "https://www.stellenmarkt.de/agb.php",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "needs a reader",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "name": "service.bund.de",
+      "address": "https://service.bund.de/stellenangebote",
+      "country": "DE",
+      "local": true,
+      "note": "On the date read, the pages of the portal named no feed, and the feed address of an earlier test gave no answer.",
+      "status": {
+        "api": {
+          "state": "unclear",
+          "quote": "Behörden und Behördendienstleister aus Bund, Land und Kommune können ihre Stellenangebote und Ausschreibungen auf service.bund.de als Lokalredakteure oder über Schnittstellen einstellen. (The portal documents no feed and no interface for a reader.)",
+          "link": "https://service.bund.de/ueber-servicebund",
+          "read": "2026-12-24"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "Disallow: /stellenangebote",
+          "link": "https://service.bund.de/robots.txt",
+          "read": "2026-12-24"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Interamt",
+      "address": "https://interamt.de/koop/app/stellensuche",
+      "country": "DE",
+      "local": true,
+      "note": "The search by word needs a form.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Disallow: /cms/ (The terms of the site are below this path, so they were not read.)",
+          "link": "https://interamt.de/robots.txt",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "needs a reader",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Adzuna",
+      "address": "https://api.adzuna.com/v1/api/jobs/de/search",
+      "country": "DE",
+      "feed": {
+        "kind": "adzuna"
+      },
+      "note": "Leads only. The reader is off until its one live test with a key of the user.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Showing our job listings on a publicly accessible job website or app, with Adzuna attribution and our links, without charging users, does not need a commercial licence. Neither does personal job search.",
+          "link": "https://developer.adzuna.com/docs/terms_of_service",
+          "read": "2026-12-24"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "name": "arbeitnow",
+      "address": "https://www.arbeitnow.com/api/job-board-api?page={n}",
+      "country": "DE",
+      "feed": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{url}",
+        "company": "company_name",
+        "location": "location",
+        "posted": "created_at",
+        "text": "description",
+        "first": 1,
+        "max_pages": 4,
+        "newest_first": true
+      },
+      "note": "Office and IT work only. The output must link back to arbeitnow.com.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "This is a free public API for jobs, please do not abuse. I would appreciate linking back to the site.",
+          "link": "https://www.arbeitnow.com/api/job-board-api",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "StepStone",
+      "address": "https://www.stepstone.de/",
+      "country": "DE",
+      "local": true,
+      "note": "The page of the terms for users showed no text of the terms on the date read.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "Any other use of robots or failure to obey the robots exclusion standards set forth at <http://www.robotstxt.org/wc/exclusion.html> is strictly prohibited.",
+          "link": "https://www.stepstone.de/robots.txt",
+          "read": "2026-12-24"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "personio",
+      "name": "Hermann Müller Elektrogrosshandel",
+      "address": "https://eghm.jobs.personio.de/xml",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Current open job postings can be retrieved in XML format under myaccount.jobs.personio.de/xml.",
+          "link": "https://developer.personio.de/docs/retrieving-open-job-positions",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "personio",
+      "name": "Herweck",
+      "address": "https://herweckag.jobs.personio.de/xml",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Current open job postings can be retrieved in XML format under myaccount.jobs.personio.de/xml.",
+          "link": "https://developer.personio.de/docs/retrieving-open-job-positions",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "personio",
+      "name": "Gustavo Gusto",
+      "address": "https://gustavogusto.jobs.personio.de/xml",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Current open job postings can be retrieved in XML format under myaccount.jobs.personio.de/xml.",
+          "link": "https://developer.personio.de/docs/retrieving-open-job-positions",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "personio",
+      "name": "EurimPharm",
+      "address": "https://eurimgroup.jobs.personio.de/xml",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Current open job postings can be retrieved in XML format under myaccount.jobs.personio.de/xml.",
+          "link": "https://developer.personio.de/docs/retrieving-open-job-positions",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 1,
+      "samples": [
+        "https://eurimgroup.jobs.personio.de/job/2481387"
+      ],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [
+          "2026-01-09"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "personio",
+      "name": "PlanET Biogastechnik",
+      "address": "https://planet-biogastechnik-gmbh.jobs.personio.de/xml",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Current open job postings can be retrieved in XML format under myaccount.jobs.personio.de/xml.",
+          "link": "https://developer.personio.de/docs/retrieving-open-job-positions",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "teamtailor",
+      "name": "AniCura Deutschland",
+      "address": "https://anicurade.teamtailor.com/jobs.rss",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "With Teamtailor, we provide an RSS feed for your jobs page on your Teamtailor-built careers site.",
+          "link": "https://support.teamtailor.com/articles/11171756-rss-feed-how-to-guide",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "ats": "teamtailor",
+      "name": "Tunstall Germany",
+      "address": "https://tunstallgermany.teamtailor.com/jobs.rss",
+      "country": "DE",
+      "local": true,
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "With Teamtailor, we provide an RSS feed for your jobs page on your Teamtailor-built careers site.",
+          "link": "https://support.teamtailor.com/articles/11171756-rss-feed-how-to-guide",
+          "read": "2026-12-24"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "hand",
+      "name": "Bundesagentur für Arbeit",
+      "address": "https://www.arbeitsagentur.de/jobsuche/",
+      "country": "DE",
+      "local": true,
+      "note": "The search of the agency, for the user to read by hand. This version makes no request to this site, so no status was read for it.",
+      "status": {}
+    }
+  ]
+}

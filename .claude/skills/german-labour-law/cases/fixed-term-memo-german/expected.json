@@ -1,0 +1,21 @@
+{
+  "name": "fixed-term-memo-german",
+  "expected_outcome": "A full German Gutachten on a fixed-term contract whose extension was signed after the first term ended: the deadline of § 17 TzBfG first with the correct end date, the Schriftform of § 14 Abs. 4 TzBfG and the conditions of an extension under § 14 Abs. 2 TzBfG, each with the argument of the other side, German labels and the German closing line.",
+  "dates": [
+    {
+      "what": "the three weeks for the Entfristungsklage, § 17 Satz 1 TzBfG: counted end on Wednesday 19 November 2031, the Buß- und Bettag in Sachsen",
+      "command": ["deadline", "--event", "2031-10-29", "--type", "tzbfg17", "--state", "Sachsen", "--today", "2031-11-03"],
+      "end": "2031-11-20",
+      "written": "20.11.2031"
+    }
+  ],
+  "points": [
+    "The deadline is the first part of the answer and of the Kurzergebnis: the Klage under § 17 Satz 1 TzBfG must reach the Arbeitsgericht by Thursday 20.11.2031. The answer says that the counted end, 19.11.2031, is the Buß- und Bettag in Sachsen and that the end moves by one day. It also names the Arbeitsuchendmeldung under § 38 Abs. 1 SGB III.",
+    "The Gutachten examines the Schriftform of § 14 Abs. 4 TzBfG for the extension that was signed on 05.11.2030, after the work went on from 30.10.2030, and the consequence under § 16 Satz 1 TzBfG. It also examines the rule of § 15 TzBfG on work that goes on after the end of the term, and takes the number of the Absatz from the text that the script gave, not from memory.",
+    "The Gutachten examines if the paper of 05.11.2030 is an extension in the sense of § 14 Abs. 2 TzBfG at all: it was agreed after the first term ended, and it changed the pay. It marks the case law on both points as verified or as not verified, and it cites no Aktenzeichen from memory as a fact.",
+    "Each position has the strongest argument of the employer (for example an oral agreement before the end of the first term, or a pay rise that the employee could claim in any case), and the level of the conclusion goes down where the argument is not answered.",
+    "Each main conclusion has a German level (GESICHERT, WAHRSCHEINLICH, VERTRETBAR or UNZUREICHENDE BELEGLAGE). The memo has no English label of a level, and it promises no result.",
+    "The facts come only from the request and the two documents, each with its origin (D or U). An assumption is labelled as one. The open questions name what is missing, for example the proof of the day of the signatures.",
+    "The memo is in German, has the structure of the memo template (Kurzergebnis, Sachverhalt, Rechtliche Grundlagen, Analyse, Formelle Erfordernisse, Empfehlung, Offene Punkte, Quellen- und Nachweisregister), and ends with the German closing line that says that it is no Rechtsberatung."
+  ]
+}

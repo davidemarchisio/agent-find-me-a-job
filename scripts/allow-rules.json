@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "about": "The allow rules that the repo ships: only the commands of this system. scripts/setup_computer.py shows them by purpose and writes them into the local settings file of Claude Code after the yes of the user. The list never holds a rule for these acts: send, submit, make an account, install, push. So it has no rule for the install command of the computer step and none for the command that writes or removes these rules.",
+  "purposes": [
+    {"purpose": "read and save the settings", "rules": [
+      "Bash(python3 scripts/settings.py *)"
+    ]},
+    {"purpose": "setup: its state, its check and its steps", "rules": [
+      "Bash(python3 scripts/setup_state.py *)",
+      "Bash(python3 scripts/setup_check.py)",
+      "Bash(python3 scripts/setup_start.py *)",
+      "Bash(python3 scripts/setup_cv.py)",
+      "Bash(python3 scripts/setup_cv.py *)",
+      "Bash(python3 scripts/setup_interview.py *)",
+      "Bash(python3 scripts/setup_region.py *)",
+      "Bash(python3 scripts/setup_limited.py *)",
+      "Bash(python3 scripts/setup_rules.py make)",
+      "Bash(python3 scripts/setup_rules.py show)",
+      "Bash(python3 scripts/setup_rules.py check)",
+      "Bash(python3 scripts/setup_sources.py *)",
+      "Bash(python3 scripts/setup_scores.py *)",
+      "Bash(python3 scripts/setup_trial.py *)",
+      "Bash(python3 scripts/setup_pack.py *)",
+      "Bash(python3 scripts/setup_targets.py)",
+      "Bash(python3 scripts/setup_targets.py *)",
+      "Bash(python3 scripts/setup_computer.py look)",
+      "Bash(python3 scripts/setup_computer.py look *)",
+      "Bash(python3 scripts/setup_computer.py hooks)",
+      "Bash(python3 scripts/setup_computer.py rules)",
+      "Bash(python3 scripts/setup_computer.py pdf)",
+      "Bash(python3 scripts/setup_computer.py pdf *)",
+      "Bash(python3 scripts/setup_computer.py browser)",
+      "Bash(python3 scripts/setup_computer.py backup *)",
+      "Bash(python3 scripts/setup_browser.py *)"
+    ]},
+    {"purpose": "the search and its limits", "rules": [
+      "Bash(python3 scripts/job_run.py *)",
+      "Bash(python3 scripts/job_rescore.py)",
+      "Bash(python3 scripts/job_rescore.py *)",
+      "Bash(python3 scripts/job_sweep.py dry)",
+      "Bash(python3 scripts/limits.py *)",
+      "WebSearch"
+    ]},
+    {"purpose": "the tracker and the board", "rules": [
+      "Bash(python3 scripts/tracker.py *)",
+      "Bash(python3 scripts/board.py *)"
+    ]},
+    {"purpose": "the CV and the letter: compile and check", "rules": [
+      "Bash(python3 scripts/latex_build.py *)",
+      "Bash(python3 scripts/verify_application.py *)",
+      "Bash(python3 scripts/job_guard.py *)"
+    ]}
+  ]
+}

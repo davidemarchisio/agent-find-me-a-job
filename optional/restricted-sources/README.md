@@ -1,0 +1,130 @@
+# The readers of five sources whose terms forbid automated reading
+
+State of this part: **tested live on 2026-12-26**. On that day each of the five readers made one search at its site. The automatic tests run on invented data in the form of the answers of the sites, and they make no request.
+
+## The live test
+
+| Site | Reader | Result on 2026-12-26 |
+|---|---|---|
+| LinkedIn | `linkedin.py` | It reads: 22 ads. Then the site refused a request, and the reader stopped for the day: 4 of the 22 ads have an ad text. The rule for "too many requests" of condition 2 was added after this search. A second live search on the same day, after the reader got the library as its first part, got the answer "too many requests" (status 429) for its first request: 0 ads, and the reader stopped for the day. This computer had made five searches at the site on that day before. So the first part of the reader, the library, is not proven live. |
+| Indeed | `indeed.py` (script reader) | It reads: 70 ads, each with its ad text. |
+| Glassdoor | `glassdoor.py` (script reader) | It reads: 96 ads, each with its ad text. |
+| XING | the browser reader | It reads: 50 leads from the 3 list pages of the search, 33 with a link on the site and 17 with the link of another job board. No login wall and no puzzle came. The page reader of the system read one job page of the site. A second run on the same day was the test of setup for this reader (`setup_sources.py task`, then `read --lines`, then `test`): 60 lines from the 3 list pages, 47 ads that passed, no login wall and no puzzle. The test "a source works" passed: 26 ads for the titles, and 3 opened ads were live. |
+| Bundesagentur für Arbeit | `arbeitsagentur.py` | It reads: 75 ads, and the ad text of one job. |
+
+Each line is one search with the three job titles of the invented person of `examples/person-de/`, for the Germany pack, over the last 14 days (XING: the newest ads of each list), from one computer. The counts are the ads that passed the title filter. The browser readers of Indeed and of Glassdoor, and the entries for another pack, were not tested live. A site can change its answer at any time: a count of one day is no promise for the next day.
+
+## What this folder is
+
+The terms of five job sources forbid automated reading: LinkedIn, Indeed, Glassdoor, XING and the Bundesagentur für Arbeit. Most job ads are on these sites, so the search reads them: this folder holds the readers for them, and one reader for each site is on by default. Setup writes these readers into your sources file with the switch on, and it shows you the text for each source. You can switch each reader off. The status of each source stays "forbidden", with the quoted sentence of its terms. The use is your own choice. The texts report what the terms say and what happens in practice. They are not legal advice.
+
+On by default: the reader for LinkedIn, the script reader for Indeed, the script reader for Glassdoor (Germany pack), the browser reader for XING (Germany pack) and the reader for the Bundesagentur für Arbeit (Germany pack). Off until you switch them on: the browser readers for Indeed and for Glassdoor.
+
+Nothing in the base install imports this folder. You can delete the folder: setup then writes no such reader and shows no switch, these five sites get no request, and all else works as before.
+
+France Travail is not one of the five. It has a text here and no reader.
+
+## The files
+
+| File | What it holds |
+|---|---|
+| `texts.json` | The fixed text for each source. Setup shows the text with the reader. |
+| `conditions.py` | The conditions as code. Each reader of this folder uses them. |
+| `entries/` | One JSON file for each reader: the source entry that setup writes into your sources file. A file with `"default": true` is a reader that is on by default. A source with no file here has no reader yet, and setup shows no switch for it. |
+| `linkedin.py` | The reader for LinkedIn. A search asks the library JobSpy first, with the ad texts. Then the guest search of this file reads the job titles that the library did not reach: the library is not installed, or it reported an error that is no refusal. After a refusal of the site no part goes on. The file also reads the page of one job. |
+| `arbeitsagentur.py` | The reader for the Bundesagentur für Arbeit: the search interface of its job board, and the ad text of one job. Its entry is for the Germany pack only, and it is not in `regions/de/`. |
+| `script_reader.py` | The script reader for Indeed, Glassdoor and LinkedIn: one search through the library JobSpy. The search runs it by the files `indeed.py`, `glassdoor.py` and `linkedin.py`. |
+| `script-reader-requirements.txt` | The dependency list of the script reader: JobSpy, with one fixed version. The base install does not need it. |
+| `install_script_reader.py` | The install step for JobSpy. It installs only when the script reader of Indeed or of Glassdoor, or the reader for LinkedIn, is on, and setup runs it only after your yes. |
+| `THIRD-PARTY.md` | The notice for JobSpy, with its licence text. JobSpy is installed, not copied. |
+| `browser_agent.py` | The browser reader for Indeed, Glassdoor and XING: the task and the rules for one agent in a real browser that is logged in to nothing. For XING it is the reader of the lists: the weekly agents search of the system reads XING by the same rules. |
+| `test_conditions.py` | Tests of the conditions, of the texts and of the entries. |
+| `test_linkedin.py` | Tests of the reader for LinkedIn, on invented answers in the form of the answers of the site. |
+| `test_arbeitsagentur.py` | Tests of the reader for the Bundesagentur für Arbeit, on invented answers in the form of the answers of the site. |
+| `test_script_reader.py` | Tests of the script reader and of its install step. A stand-in takes the place of the library. |
+| `test_browser_agent.py` | Tests of the browser reader, on invented lines of an agent. |
+| `test_base_install.py` | The proof that the base install passes its whole test suite with no file of this folder. |
+
+## The conditions
+
+They are part of each reader. They are not a setting, and no option turns one off.
+
+1. **No login.** No reader uses an account of yours on a site. No cookie and no session reaches a reader.
+2. **A block is a "no".** After a refusal, a captcha, a login wall or a bot check the reader stops that source for that day. No new try, no second reader, no other endpoint. One answer is a signal of the rate and not a refusal: status 429, "too many requests". The reader then waits 10 seconds, asks the same address one more time with the same client name, and waits at least 3 seconds between two requests from then on. A second 429 for the same address is a block. This holds for a reader that opens its addresses through a door of `conditions.py`. The script readers for Indeed and Glassdoor send their requests through the library: for them a 429 that the library reports is a block at once.
+3. **No proxy, no VPN rotation, no stealth mode, no captcha solving.** The setting does not exist.
+4. **Low volume.** At most one search a day for each source, with a wait of at least 1 second between two requests. An agent in a browser reads one time a week.
+5. **Own use only.** The ads stay on your computer. No reader publishes ads or passes them on.
+6. **The status stays true.** The source list still says "forbidden", with the quote from the terms. "On by default" and "switched on by the user" never become "allowed".
+7. **An honest client name** in each request that the code of this project makes.
+8. **No contact data** that a site keeps behind a captcha. **No key** is in this folder, with one exception: the public client name of the web app of the Bundesagentur für Arbeit, in the reader for that site. It is no secret and it belongs to no user.
+
+One exception is named in condition 7. The script reader for Indeed and Glassdoor sends its requests through the library JobSpy, and JobSpy sends its own client forms: for Indeed it presents itself as the phone app of the site, and for Glassdoor it copies the network signature of a browser. This project cannot change these forms. The text of each source says so. The browser reader does not have this point.
+
+## How to switch a reader on or off
+
+Setup does it with you, in the sources step. By hand, from the root of the repo:
+
+```
+python3 scripts/setup_sources.py optional PACK
+python3 scripts/setup_sources.py optional PACK SOURCE READER on
+python3 scripts/setup_sources.py optional PACK SOURCE READER off
+```
+
+The first command shows each reader with its text and its state. The second and the third record your switch in the sources file of your pack. A reader that you switched off stays off: setup does not write it again. The switch of one reader opens the host of that reader for that reader type only.
+
+## How the search uses a reader
+
+The search runs the file of a reader as a command. It does so only for a source that is on. Nothing in the base install imports a file of this folder.
+
+- The search of the day: one request for each of your job titles. This holds for the script readers for Indeed and Glassdoor. The reader for LinkedIn asks the library for pages of 10 jobs, 50 jobs at most for one title: one request for a page and one for the ad text of each job of that page. Without the library its guest search makes one request for each title, and then one for the ad text of each job that passed your title filter. The script reader for Glassdoor makes one more request for the ad texts of each 25 jobs of a list. A second search on the same day makes no request.
+- The read of the page of one job: for the weekly check that an ad is still open, and for a lead that has no ad text. The reader for the Bundesagentur für Arbeit gets each ad text this way: one request for a job that the search took in.
+- After a block the reader stops that source for that day, for the search and for the read of one page.
+
+## The two readers for Indeed and for Glassdoor
+
+Each of these two sites has a script reader (reader type `api`) and a browser reader (reader type `browser`). Each has its own switch. The script reader is on by default, and the browser reader is off. Have one reader of a site on, not both: the two readers of a site share its one search, so the second one finds the search taken.
+
+Beside the script reader for Indeed, Indeed gives jobs inside its rules: its own connector, which is a channel by hand in this version, and your Indeed alert emails. Setup says this with the text of the reader.
+
+**The script reader.** It needs the library JobSpy. Setup shows the install step for a script reader that is on, and it runs the step only after your yes. Without the library the reader reports that it is not installed, and the search gets no ad from that site:
+
+```
+python3 optional/restricted-sources/install_script_reader.py
+python3 optional/restricted-sources/install_script_reader.py run
+```
+
+The first command says if the install is needed. Neither command asks for admin rights. The second installs the version that `script-reader-requirements.txt` names, and only when a script reader of one of the two sites is on. One search is one call of the library for each of your job titles. The reader never passes the proxy option of the library. It reads no page of one job: the weekly check that an ad is still open does not work for these two sites. Indeed gives the ad text with the search. Glassdoor gives the ad texts of a list in one more request for each 25 jobs.
+
+**The browser reader.** An agent with a browser does the reading: this folder holds no browser. The agent gets its task from the first command, asks the second before each address, and gives its lines to the last:
+
+```
+python3 optional/restricted-sources/browser_agent.py task SOURCE PACK DAYS
+python3 optional/restricted-sources/browser_agent.py may SOURCE PACK URL
+python3 optional/restricted-sources/browser_agent.py blocked SOURCE
+python3 optional/restricted-sources/browser_agent.py leads SOURCE PACK
+```
+
+The agent reads list pages only, one time a week, with no login. Its leads have no ad text. They go to your file of the leads by hand, and the next search takes them in. These four commands are the way by hand: you start the agent, or you ask your assistant to run the task. The weekly agents search of the system (`scripts/job_run.py agents`) starts an agent by itself for each browser source that is on, also for a browser reader of this folder. That agent gets the task text of `scripts/job_agent_sources.py`, with the same rules for a page: list pages only, no login, a stop at a block. It does not run the four commands. The rule "ask before each address" is a rule of the task text. No part of the browser stops an agent that does not ask.
+
+The entries of the browser readers and of the Glassdoor script reader are for the Germany pack: their address is the site of that country. Another pack needs its own entry file with the site of its country.
+
+## The reader for XING
+
+XING has one reader of its lists: the browser reader, with the source name `xing` in the four commands above. It is on by default. Its entry is the file `entries/xing.json`. It is for the Germany pack only, and it is not in `regions/de/`: setup writes it into your sources file with the switch on.
+
+Setup tests this reader in its sources step, with the same test as for each other source: the agent of setup does the task of the reader one time, and the reader counts as a working source when the test passes. That test takes the search of the week, and the next search of the system takes in its ads.
+
+The agent reads the job lists one time a week and opens no job page. The command `may` says yes for the list pages of the site only: the start of the job lists, the job search, and the page that the site sends a search to. A job page, a profile, a login page and each other host get a no. If the site shows a captcha or a login wall, the agent runs `blocked` and stops: the source is then closed for that day. A lead keeps the link of its job page and has no ad text. When the site only passes on the ad of another job board, the lead keeps the link of the ad there, and the page reader reads it under the rules of that host. The entry holds a second status, for the reader type `pages`: with it the page reader of the system opens the job page of a job that the search took in, one request for one job, to read its ad text. The switch sets both. Do not log the browser of the agent in to XING.
+
+## Tests
+
+```
+python3 optional/restricted-sources/test_conditions.py
+python3 optional/restricted-sources/test_linkedin.py
+python3 optional/restricted-sources/test_arbeitsagentur.py
+python3 optional/restricted-sources/test_script_reader.py
+python3 optional/restricted-sources/test_browser_agent.py
+python3 optional/restricted-sources/test_base_install.py
+```
+
+The last test copies the base install and runs its whole test suite, so it takes some minutes.

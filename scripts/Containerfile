@@ -1,0 +1,31 @@
+# The Linux container for the parts that need no desktop browser.
+# Run it with one command: python3 scripts/container_tests.py
+#
+# The versions are fixed in two places: the digest of the base image, and the
+# day of the package archive. Each package comes from the archive of that day,
+# which is the day of the base image. To take newer versions, change both and
+# run the command again.
+#
+# Not in this file, because each one drives a browser: Playwright,
+# agent-browser and crawl4ai. Their parts are tested on a computer with a desktop.
+FROM debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+ARG SNAPSHOT=20261218T000000Z
+ENV DEBIAN_FRONTEND=noninteractive
+# The package sources of the image change to the archive of the day. Such an
+# archive is older than its "valid until" date allows, so that check is off.
+# The build stops when the change did not take place.
+RUN sed -i "s|deb.debian.org/\(debian[a-z-]*\)|snapshot.debian.org/archive/\1/$SNAPSHOT|" \
+    etc/apt/sources.list.d/debian.sources \
+ && grep -q "archive/debian/$SNAPSHOT" etc/apt/sources.list.d/debian.sources
+RUN apt-get update -o Acquire::Check-Valid-Until=false \
+ && apt-get install --yes --no-install-recommends \
+    ca-certificates git python3 nodejs \
+    jq pandoc poppler-utils tmux chktex latexmk \
+    texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+    texlive-fonts-recommended texlive-luatex tex-gyre texlive-lang-german
+# The tests run as a plain user: a test of a refused write means nothing for an admin.
+RUN useradd --create-home tester && mkdir repo && chown tester repo
+USER tester
+WORKDIR repo
+COPY --chown=tester . .
+CMD ["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py", "-v"]

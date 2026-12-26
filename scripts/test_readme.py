@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Tests of the README: the table of states, the sentences that it must hold, and the one section
+that the scan excuses.
+
+A row of the table of states has four cells: the part, the system, the state, the proof. The state is
+one of STATES. A row with the state "tested" names a test file that exists. Each file that a row
+names exists. A row with another state needs no test: its state says that no test proves it.
+
+Run: python3 scripts/test_readme.py
+"""
+import json
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STATES = ("tested", "built, not tested", "built, not tested live", "not in this version")
+TABLE = "## What works in this version"
+SOURCES = "The five sources whose terms forbid automated reading"
+MUST = (
+    "Claude Code is required",
+    "goes to the model provider",
+    "The session logs of Claude Code hold the text of your CV",
+    "Share the link, never the folder.",
+    "Never send the folder or a run log.",
+    "No region of this version is called \"ready\"",
+    "Latin letters only",
+    "macOS",
+    "Windows with no WSL",
+    "project is not connected with these sites",
+    "removal request",
+    "Indeed's own connector",
+    "https://www.arbeitnow.com/",
+    "Remotive",
+    "Himalayas",
+    "Adzuna",
+    "freehire.me is for your own search only",
+    "EURES / ELA",
+    "not legal advice",
+)
+
+
+def read(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return f.read()
+
+
+def section(text, heading):
+    """The lines below a heading, up to the next heading of the same level or a higher one."""
+    level, kept = heading.count("#"), None
+    for line in text.splitlines():
+        marks = re.match(r"(#+)\s", line)
+        if kept is not None and marks and len(marks.group(1)) <= level:
+            break
+        if kept is not None:
+            kept.append(line)
+        if line.strip() == heading:
+            kept = []
+    return kept or []
+
+
+def rows(text):
+    """The rows of the table of states, with no head row."""
+    lines = [line for line in section(text, TABLE) if line.startswith("|")]
+    cells = [[cell.strip() for cell in line.strip("|").split("|")] for line in lines]
+    return [row for row in cells[2:]]
+
+
+class Readme(unittest.TestCase):
+    def setUp(self):
+        self.text = read("README.md")
+
+    def test_each_row_has_one_of_the_four_states(self):
+        table = rows(self.text)
+        self.assertGreater(len(table), 20)
+        for row in table:
+            self.assertEqual(len(row), 4, row)
+            self.assertIn(row[2], STATES, row)
+        for state in STATES:
+            self.assertIn(state, [row[2] for row in table])
+
+    def test_each_tested_row_names_a_test_that_exists(self):
+        for row in rows(self.text):
+            files = re.findall(r"`([^`]+)`", row[3])
+            for path in files:
+                if not path.startswith("optional/"):  # the base install passes with that folder deleted
+                    self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
+            tests = [path for path in files if os.path.basename(path).startswith("test_") or path.startswith("optional/")]  # the folder holds its tests
+            if row[2] == "tested":
+                self.assertTrue(tests, row)
+
+    def test_the_readers_of_the_five_sources_name_the_day_of_their_live_test(self):
+        part = [row for row in rows(self.text) if "optional" in row[0].lower()]
+        self.assertTrue(part)
+        for row in part:
+            self.assertEqual(row[2], "tested")
+            self.assertRegex(row[3], r"One live search for each reader on \d{4}-\d\d-\d\d")
+        body = "\n".join(section(self.text, f"## {SOURCES}"))
+        self.assertIn("on by default", body)
+        self.assertIn("You can switch each reader off", body)
+        for name in ("LinkedIn", "Indeed", "Glassdoor", "XING", "Bundesagentur für Arbeit"):
+            part = "\n".join(section(body, f"### {name}"))
+            self.assertRegex(part, r"Reader: .*on by default", name)
+            self.assertRegex(part, r"Tested live on \d{4}-\d\d-\d\d: \d+ (?:ads|leads)", name)  # or "Blocked on" with the day
+
+    def test_readme_holds_each_sentence_that_it_must(self):
+        for words in MUST:
+            self.assertIn(words, self.text)
+
+    def test_no_region_is_called_ready(self):
+        for line in self.text.splitlines():
+            if re.search(r"\b(?:is|are) ready\b", line) or '"ready"' in line:
+                self.assertRegex(line, r"\b[Nn]o\b|\bnot\b|\bnever\b", line)
+
+    def test_cost_section_holds_no_figure_before_the_three_runs(self):
+        cost = "\n".join(section(self.text, "## What it costs"))
+        self.assertIn("three runs", cost)
+        # A token figure is a number before M, K or "tokens". This version has none: no run was made.
+        self.assertIsNone(re.search(r"\d[\d.,]*\s?(?:[MK]\b|tokens|USD|EUR)", cost), cost)
+
+    def test_the_scan_excuses_the_one_section_on_the_five_sources(self):
+        rules = json.loads(read("scripts/scan-exceptions.json"))
+        entries = [entry for entry in rules["exceptions"] if entry["path"] == "README.md"]
+        self.assertEqual([entry["section"] for entry in entries], [SOURCES])
+        self.assertEqual(len(re.findall(rf"^#+ {re.escape(SOURCES)}$", self.text, re.M)), 1)
+        body = "\n".join(section(self.text, f"## {SOURCES}"))
+        for name in ("LinkedIn", "Indeed", "Glassdoor", "XING", "Bundesagentur für Arbeit"):
+            self.assertIn(f"### {name}", body)
+            part = "\n".join(section(body, f"### {name}"))
+            for words in ("Status:", "By hand:"):
+                self.assertIn(words, part, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

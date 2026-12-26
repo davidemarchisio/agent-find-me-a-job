@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "system": "linux",
+  "device_id": "example-device-0001",
+  "browsers": {
+    "form_browser": "chromium"
+  },
+  "ports": {
+    "form_browser": 9222
+  },
+  "tools": {
+    "pdflatex": "/usr/bin/pdflatex",
+    "pdftotext": "/usr/bin/pdftotext",
+    "node": "/usr/bin/node",
+    "git": "/usr/bin/git"
+  },
+  "loops": {
+    "batch_wait_seconds": 600,
+    "source_candidates": 20
+  },
+  "models": {
+    "default": "sonnet"
+  }
+}

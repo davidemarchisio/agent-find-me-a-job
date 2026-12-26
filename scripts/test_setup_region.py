@@ -1,0 +1,598 @@
+#!/usr/bin/env python3
+"""Tests of scripts/setup_region.py: the region builder for the conventions of a country.
+
+No test opens an address. Each host name is invented and has no ending of a real domain.
+Each test points the personal folder at a temporary folder with a profile written by hand.
+
+Run: python3 scripts/test_setup_region.py
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.dont_write_bytecode = True
+import job_fetch  # noqa: E402
+import robots  # noqa: E402
+import settings  # noqa: E402
+import setup_region as builder  # noqa: E402
+
+SCRIPT = os.path.join(ROOT, "scripts", "setup_region.py")
+TODAY = datetime.date(2030, 6, 30)
+PACK = "north"
+SERVICE = "http://service-one/apply/cv"
+SCHOOL = "http://school-one/career/cv"
+SCHOOL_TWO = "http://school-one/career/letter"
+EMPLOYER = "http://employer-one/jobs/how-to-apply"
+PROFILE = {"format": 1, "person": {"country": "NO"}, "targets": {"titles": ["Nurse"]}, "regions": [PACK]}
+TEXT = "A CV has one page."
+
+
+def pages(text="The advice of the page.", error=None, status=200):
+    """A page reader with a fixed answer. It keeps the addresses that it was asked for."""
+    asked = []
+
+    def check(url, *more):
+        asked.append(url)
+        if error:
+            raise error
+        return status, text
+
+    check.read = lambda url, *more: check(url)[1]
+    check.asked = asked
+    return check
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.my = folder.name
+        with open(os.path.join(self.my, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump(PROFILE, f)
+        patch = mock.patch.dict(os.environ, {settings.VARIABLE: self.my})
+        patch.start()
+        self.addCleanup(patch.stop)
+        robots.SEEN.clear()
+
+    def run_tool(self, *args):
+        return subprocess.run([sys.executable, "-B", SCRIPT, *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, env={**os.environ, settings.VARIABLE: self.my})
+
+    def read(self, *addresses):
+        for address in addresses:
+            builder.fetch(PACK, address, check=pages())
+
+    def rules(self):
+        return settings.get(f"region.{PACK}.rules")
+
+    def problems(self):
+        return [line for line in settings.check() if PACK in line]
+
+
+class Start(Case):
+    def test_the_command_runs_from_a_profile_written_by_hand(self):
+        done = self.run_tool("start")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        answer = json.loads(done.stdout)
+        self.assertEqual((answer["pack"], answer["country"], answer["run"]), (PACK, "NO", "new"))
+        self.assertEqual(answer["done"], [])
+        self.assertEqual(answer["left"], list(builder.TOPICS))
+        self.assertEqual(settings.get(f"region.{PACK}.countries"), ["NO"])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_command_before_start_is_refused(self):
+        for args in (("rule", PACK, "paper", "{}"), ("tokens", PACK, "5"), ("end", PACK), ("documents", PACK, "{}")):
+            done = self.run_tool(*args)
+            self.assertEqual(done.returncode, 1, args)
+            self.assertIn("no run is open", done.stderr)
+        with self.assertRaises(builder.SetupError):
+            builder.fetch(PACK, SCHOOL, check=pages())
+
+    def test_wrong_arguments_give_the_help(self):
+        for args in ((), ("start", "a", "b", "c"), ("rule", PACK), ("no-such-command",)):
+            self.assertEqual(self.run_tool(*args).returncode, 2, args)
+
+    def test_a_name_that_is_no_pack_is_refused(self):
+        self.assertEqual(self.run_tool("start", "../north").returncode, 1)
+
+
+class Fetch(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+
+    def test_a_page_is_read_through_the_page_reader_and_kept_as_read(self):
+        check = pages("The text.")
+        self.assertEqual(builder.fetch(PACK, SCHOOL, check=check), (200, "The text."))
+        self.assertEqual(check.asked, [SCHOOL])
+        self.assertEqual(builder.read_links(PACK), {SCHOOL})
+
+    def test_a_page_that_is_not_there_is_not_kept_as_read(self):
+        self.assertEqual(builder.fetch(PACK, SCHOOL, plain=True, check=pages("", status=404))[0], 404)
+        self.assertEqual(builder.read_links(PACK), set())
+
+    def test_a_block_stops_the_host_for_the_run(self):
+        with self.assertRaises(job_fetch.Blocked):
+            builder.fetch(PACK, SCHOOL, check=pages(error=job_fetch.Blocked("refused")))
+        check = pages()
+        with self.assertRaises(job_fetch.Blocked):  # also from the next command, and for another page of the host
+            builder.fetch(PACK, SCHOOL_TWO, check=check)
+        self.assertEqual(check.asked, [])
+        self.assertEqual(builder.fetch(PACK, SERVICE, check=check)[0], 200)
+
+    def test_a_host_that_is_not_read_gets_no_request(self):
+        asked = []
+
+        def get(url):
+            asked.append(url)
+            return 200, b""
+
+        check = job_fetch.make_check([], get=get, resolve=lambda *a: [(0, 0, 0, "", ("93.184.216.34", 0))], readers={})
+        with self.assertRaises(PermissionError):
+            builder.fetch(PACK, "https://www.linkedin.example/advice", plain=True, check=check)
+        self.assertEqual(asked, [])
+
+    def test_a_job_site_is_no_source_of_advice(self):
+        """The command names the kind of the site, and a job site has no kind: no request is made."""
+        for kind in ("job-site", "board", "recruiter", ""):
+            done = self.run_tool("fetch", PACK, SCHOOL, kind)
+            self.assertEqual(done.returncode, 1, kind)
+            self.assertIn("a job site is no source of advice", done.stderr)
+        self.assertEqual(self.run_tool("fetch", PACK, SCHOOL).returncode, 2)  # the kind is no option
+        self.assertFalse(os.path.exists(os.path.join(self.my, "logs", f"setup-region-{PACK}.jsonl")))
+        self.assertEqual(builder.read_links(PACK), set())
+
+    def test_a_job_source_of_the_pack_is_read_only_with_the_status_allowed(self):
+        """The sources step read the terms of the site: forbidden, unclear and blocked give no request."""
+        status = lambda state, **more: {"pages": {"state": state, "quote": "q", "link": SERVICE, "read": "2030-06-01", **more}}  # noqa: E731
+        check = pages()
+        for state in (status("forbidden"), status("unclear"), status("blocked"), status("forbidden", switched_on=True), {}):
+            settings.set(f"sources.{PACK}.sources", [{"reader": "pages", "address": "http://www.school-one/jobs", "status": state}])
+            with self.assertRaises(builder.SetupError) as refused:
+                builder.fetch(PACK, SCHOOL, check=check)
+            self.assertIn("no source of advice", str(refused.exception))
+        self.assertEqual(check.asked, [])
+        self.assertEqual(builder.fetch(PACK, SERVICE, check=check)[0], 200)  # a host of no source is read
+        settings.set(f"sources.{PACK}.sources", [{"reader": "pages", "address": "http://school-one/jobs", "status": status("allowed")}])
+        self.assertEqual(builder.fetch(PACK, SCHOOL, check=check)[0], 200)
+
+    def test_each_address_gets_a_line_in_the_log_of_the_run(self):
+        get = lambda url: (200, b"")  # noqa: E731
+        check = job_fetch.make_check([], get=get, resolve=lambda *a: [(0, 0, 0, "", ("93.184.216.34", 0))], readers={})
+        builder.fetch(PACK, SCHOOL, plain=True, check=check)
+        with open(os.path.join(self.my, "logs", f"setup-region-{PACK}.jsonl"), encoding="utf-8") as f:
+            lines = [json.loads(line)["address"] for line in f]
+        self.assertIn(SCHOOL, lines)
+
+
+class Rule(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+
+    def test_a_rule_with_links_of_two_hosts_is_confirmed(self):
+        self.read(SERVICE, SCHOOL)
+        entry = {"rule": "Ask after 14 days.", "links": [SERVICE, SCHOOL], "values": {"days": "14"}}
+        self.assertEqual(builder.rule(PACK, "follow_up", entry), "confirmed")
+        self.assertEqual(self.rules()["follow_up"], {**entry, "state": "confirmed"})
+        self.assertEqual(self.problems(), [])
+
+    def test_two_links_of_one_host_give_the_careful_default_with_the_mark(self):
+        self.read(SCHOOL, SCHOOL_TWO)
+        state = builder.rule(PACK, "follow_up", {"rule": "Ask after 3 days.", "links": [SCHOOL, SCHOOL_TWO],
+                                                  "values": {"days": "3"}})
+        self.assertEqual(state, "not confirmed")
+        default = builder.defaults()["rules"]["follow_up"]
+        self.assertEqual(self.rules()["follow_up"],
+                         {**default, "links": [SCHOOL, SCHOOL_TWO], "state": "not confirmed"})
+        self.assertEqual(self.problems(), [])
+
+    def test_a_link_that_the_run_did_not_read_is_refused(self):
+        self.read(SERVICE)
+        with self.assertRaisesRegex(builder.SetupError, "1 link"):
+            builder.rule(PACK, "cv_length", {"rule": TEXT, "links": [SERVICE, SCHOOL]})
+        with self.assertRaises(settings.SettingsError):
+            self.rules()
+
+    def test_the_state_is_set_by_the_tool_only(self):
+        self.read(SERVICE, SCHOOL)
+        for entry in ({"rule": TEXT, "links": [SERVICE], "state": "confirmed"}, {"rule": TEXT}, {"links": []},
+                      [TEXT], {"rule": TEXT, "links": SERVICE}, {"rule": "", "links": [SERVICE, SCHOOL]},
+                      {"rule": TEXT, "links": [SERVICE, SCHOOL], "values": {}}):
+            with self.assertRaises((builder.SetupError, settings.SettingsError), msg=entry):
+                builder.rule(PACK, "cv_length", entry)
+
+    def test_a_value_with_a_name_that_no_script_reads_is_refused(self):
+        self.read(SERVICE, SCHOOL)
+        for topic, values in (("follow_up", {"day": "14"}), ("cv_length", {"pages": "1"}), ("follow_up", ["14"])):
+            with self.assertRaisesRegex(builder.SetupError, "values"):
+                builder.rule(PACK, topic, {"rule": TEXT, "links": [SERVICE, SCHOOL], "values": values})
+
+    def test_an_address_that_is_no_web_address_is_not_read(self):
+        check = pages()
+        for address in ("file:///etc/hosts", "school-one/career", ""):
+            with self.assertRaises(builder.SetupError):
+                builder.fetch(PACK, address, check=check)
+        self.assertEqual(check.asked, [])
+
+    def test_a_topic_that_is_not_on_the_list_is_refused(self):
+        with self.assertRaisesRegex(builder.SetupError, "topic"):
+            builder.rule(PACK, "hobbies", {"rule": TEXT, "links": []})
+
+    def test_the_command_saves_one_rule(self):
+        self.read(SERVICE, EMPLOYER)
+        done = self.run_tool("rule", PACK, "paper", json.dumps({"rule": "Use A4.", "links": [SERVICE, EMPLOYER]}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("saved: paper, confirmed", done.stdout)
+        self.assertEqual(self.rules()["paper"]["links"], [SERVICE, EMPLOYER])
+
+
+class Limit(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+        settings.set("profile.limits.agents_week_tokens", 1000)
+        self.read(SERVICE, SCHOOL)
+
+    def test_the_tokens_count_against_the_agents_value_and_stop_the_run(self):
+        self.assertEqual(self.run_tool("tokens", PACK, "400").returncode, 0)
+        self.assertEqual(builder.rule(PACK, "paper", {"rule": "Use A4.", "links": [SERVICE, SCHOOL]}), "confirmed")
+        done = self.run_tool("tokens", PACK, "600")
+        self.assertEqual(done.returncode, builder.STOP)
+        self.assertIn("save and stop", done.stderr)
+        done = self.run_tool("rule", PACK, "cv_length", json.dumps({"rule": TEXT, "links": [SERVICE, SCHOOL]}))
+        self.assertEqual(done.returncode, builder.STOP)
+        self.assertEqual(list(self.rules()), ["paper"])
+        with self.assertRaises(builder.Stop):
+            builder.fetch(PACK, EMPLOYER, check=pages())
+
+    def test_after_the_stop_the_end_gives_a_whole_file(self):
+        builder.rule(PACK, "paper", {"rule": "Use A4.", "links": [SERVICE, SCHOOL]})
+        builder.tokens(PACK, 1000)
+        result = builder.end(PACK, TODAY)
+        self.assertEqual(result["confirmed"], 1)
+        self.assertEqual(sorted(self.rules()), sorted(builder.TOPICS))
+        self.assertEqual(self.problems(), [])
+
+
+class ValuesOfTheScripts(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+
+    def test_the_end_saves_the_latex_language_of_the_cv_language(self):
+        settings.set("profile.document_language", "Português")
+        builder.end(PACK, TODAY)
+        self.assertEqual(settings.get(f"region.{PACK}.latex_language"), "portuguese")
+
+    def test_the_end_keeps_a_saved_latex_language_and_saves_none_for_a_language_with_no_entry(self):
+        settings.set("profile.document_language", "Português")
+        settings.set(f"region.{PACK}.latex_language", "brazilian")
+        builder.end(PACK, TODAY)
+        self.assertEqual(settings.get(f"region.{PACK}.latex_language"), "brazilian")
+        settings.clear(f"region.{PACK}.latex_language")
+        settings.set("profile.document_language", "a language with no entry")
+        builder.start(today=TODAY)
+        builder.end(PACK, TODAY)
+        with self.assertRaises(settings.SettingsError):
+            settings.get(f"region.{PACK}.latex_language")
+
+    def test_the_end_names_a_value_that_stops_each_compile(self):
+        self.assertEqual(builder.end(PACK, TODAY)["problems"], [])
+        settings.set(f"region.{PACK}.section_order", ["personal data", "experience"])
+        builder.start(today=TODAY)
+        problems = builder.end(PACK, TODAY)["problems"]
+        self.assertEqual(len(problems), 1)
+        self.assertIn("one word in small letters", problems[0])
+
+
+class Accept(Case):
+    def test_the_accept_of_the_user_ends_the_region_step_of_a_new_pack(self):
+        import setup_state
+        builder.start(today=TODAY)
+        self.assertEqual(self.run_tool("accept", PACK).returncode, 1)  # the run has not ended: no rule to accept
+        builder.end(PACK, TODAY)
+        settings.set("setup-state.agents_approved", TODAY.isoformat())
+        state = lambda: {step: state for step, state, _, _ in setup_state.steps()}["region"]  # noqa: E731
+        self.assertEqual(state(), "started")
+        done = self.run_tool("accept", PACK)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(state(), "done")
+
+
+class Documents(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+
+    def test_the_documents_of_the_region_are_saved(self):
+        by_user = builder.documents(PACK, {"cv": "system", "cover-letter": "system", "work-record": "user"})
+        self.assertEqual(by_user, ["work-record"])
+        self.assertEqual(settings.get(f"region.{PACK}.documents"),
+                         {"cv": "system", "cover-letter": "system", "work-record": "user"})
+        self.assertEqual(self.problems(), [])
+
+    def test_a_document_that_the_system_cannot_make_is_refused_as_its_own(self):
+        for entry in ({"work-record": "system"}, {"cv": "agent"}, {}, {"a.b": "user"}, ["cv"]):
+            with self.assertRaises(builder.SetupError, msg=entry):
+                builder.documents(PACK, entry)
+
+    def test_the_command_names_what_the_system_cannot_make(self):
+        done = self.run_tool("documents", PACK, json.dumps({"cv": "system", "work-record": "user"}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("work-record", done.stdout)
+
+
+class WholeRun(Case):
+    """The two acceptance tests of the builder."""
+
+    def test_one_run_writes_a_valid_file_and_each_rule_has_two_hosts_or_the_mark(self):
+        self.assertEqual(self.run_tool("start", PACK, "NO").returncode, 0)
+        self.read(SERVICE, SCHOOL, SCHOOL_TWO, EMPLOYER)
+        builder.rule(PACK, "cv_length", {"rule": TEXT, "links": [SERVICE, SCHOOL]})
+        builder.rule(PACK, "paper", {"rule": "Use A4.", "links": [SCHOOL, EMPLOYER, SERVICE]})
+        builder.rule(PACK, "salary", {"rule": "Name a pay.", "links": [SCHOOL, SCHOOL_TWO]})
+        builder.rule(PACK, "formality", {"rule": "Be formal.", "links": []})
+        builder.documents(PACK, {"cv": "system", "cover-letter": "system", "certificates": "user"})
+        done = self.run_tool("end", PACK)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        answer = json.loads(done.stdout)
+        self.assertEqual((answer["confirmed"], answer["problems"]), (2, []))
+        self.assertEqual(answer["documents that the system cannot make"], ["certificates"])
+        self.assertEqual(self.problems(), [])
+        with open(settings.path("region", PACK), encoding="utf-8") as f:
+            saved = json.load(f)
+        self.assertEqual(sorted(saved["rules"]), sorted(builder.TOPICS))
+        for topic, rule in saved["rules"].items():
+            hosts = {settings.LINK.fullmatch(link).group(1) for link in rule["links"]}
+            self.assertTrue(len(hosts) >= 2 if rule["state"] == "confirmed" else rule["state"] == "not confirmed", topic)
+            self.assertTrue(rule["rule"], topic)
+        self.assertEqual(answer["not confirmed"], [t for t in builder.TOPICS if t not in ("cv_length", "paper")])
+        self.assertEqual(saved["page_limits"], {"cv": "2", "cover-letter": "1"})
+        self.assertEqual(saved["pack_date"], datetime.date.today().isoformat())
+        self.assertEqual(self.run_tool("rule", PACK, "paper", "{}").returncode, 1)  # the run is ended
+
+    def test_a_value_of_the_pack_is_not_replaced_by_a_default(self):
+        builder.start(today=TODAY)
+        settings.set(f"region.{PACK}.paper", "letter")
+        settings.set(f"region.{PACK}.page_limits.cv", "1")
+        builder.end(PACK, TODAY)
+        self.assertEqual(settings.get(f"region.{PACK}.paper"), "letter")
+        self.assertEqual(settings.get(f"region.{PACK}.page_limits"), {"cv": "1", "cover-letter": "1"})
+
+    def test_a_forced_stop_and_a_new_start_continue_with_no_lost_rule(self):
+        builder.start(today=TODAY)
+        self.read(SERVICE, SCHOOL, EMPLOYER)
+        builder.tokens(PACK, 700)
+        first = {"rule": TEXT, "links": [SERVICE, SCHOOL]}
+        builder.rule(PACK, "cv_length", first)
+        builder.rule(PACK, "salary", {"rule": "Name a pay.", "links": [SCHOOL]})
+        # The forced stop: no end, and a file that a cut write left beside the region file.
+        with open(os.path.join(os.path.dirname(settings.path("region", PACK)), "cut.tmp"), "w") as f:
+            f.write('{"format": 1, "rules": {"cv_le')
+        done = self.run_tool("start")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        answer = json.loads(done.stdout)
+        self.assertEqual((answer["run"], answer["tokens"]), ("continued", 700))
+        self.assertEqual(answer["done"], ["cv_length", "salary"])
+        self.assertEqual(answer["left"], [t for t in builder.TOPICS if t not in ("cv_length", "salary")])
+        self.assertEqual(self.rules()["cv_length"], {**first, "state": "confirmed"})
+        # A page that was read before the stop still counts as read.
+        self.assertEqual(builder.rule(PACK, "paper", {"rule": "Use A4.", "links": [SCHOOL, EMPLOYER]}), "confirmed")
+        builder.end(PACK, TODAY)
+        self.assertEqual(self.rules()["cv_length"], {**first, "state": "confirmed"})
+        self.assertEqual(self.problems(), [])
+
+    def test_a_new_run_begins_with_no_read_page(self):
+        builder.start(today=TODAY)
+        self.read(SERVICE, SCHOOL)
+        builder.end(PACK, TODAY)
+        self.assertEqual(builder.start(today=TODAY)["run"], "new")
+        self.assertEqual(builder.read_links(PACK), set())
+
+
+class Defaults(unittest.TestCase):
+    def test_each_topic_has_a_careful_default(self):
+        rules = builder.defaults()["rules"]
+        self.assertEqual(sorted(rules), sorted(builder.TOPICS))
+        for topic, rule in rules.items():
+            saved = settings._rule({**rule, "links": [], "state": "not confirmed"})
+            self.assertEqual(saved["rule"], rule["rule"], topic)
+
+    def test_the_topics_are_those_of_the_pack_written_by_hand(self):
+        with open(os.path.join(ROOT, "regions", "de", "region.json"), encoding="utf-8") as f:
+            by_hand = json.load(f)["rules"]
+        self.assertEqual(list(by_hand), list(builder.TOPICS))
+        rules = builder.defaults()["rules"]
+        for topic in builder.TOPICS:  # a script reads a value by its name: the names are the same
+            self.assertEqual(sorted(rules[topic].get("values", {})), sorted(by_hand[topic].get("values", {})), topic)
+
+    def test_the_command_file_names_each_command_of_the_tool(self):
+        with open(os.path.join(ROOT, ".claude", "commands", "setup-region.md"), encoding="utf-8") as f:
+            text = f.read()
+        for command in ("start", "fetch", "rule", "words", "documents", "tokens", "end"):
+            self.assertIn(f"scripts/setup_region.py {command}", text)
+        for topic in builder.TOPICS:
+            self.assertIn(f"`{topic}`", text)
+        for name in builder.WORDS:
+            self.assertIn(f'"{name}"', text)
+
+    def test_the_setup_text_sends_a_country_with_no_pack_to_the_builder(self):
+        with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
+            text = f.read()
+        region = text[text.index("## /setup region"):text.index("## /setup targets")]
+        for command in ("pack", "rules PACK"):
+            self.assertIn(f"scripts/setup_region.py {command}", region)
+        self.assertIn(".claude/commands/setup-region.md", region)
+        self.assertIn(builder.ONE_SOURCE, region)
+        self.assertIn("/setup sources", region)
+
+
+WORD_LISTS = {"language_words": {"Portuguese": "e o a de que para com uma um os", "English": "and the is we with for you"},
+              "login_submit_words": ["entrar", "continuar"], "login_create_words": ["criar", "cadastr"],
+              "login_failure_words": ["inválid", "incorret"], "mail_words": ["candidatura", "entrevista", "vaga"]}
+
+
+class Pack(Case):
+    def country(self, code):
+        settings.set("profile.person.country", code)
+
+    def test_a_country_with_a_shipped_pack_gets_that_pack_and_no_new_folder(self):
+        self.country("SE")
+        self.assertEqual(builder.pack(), {"pack": "nordics", "kind": "shipped"})
+        self.assertEqual(settings.get("profile.regions"), [PACK])
+        self.assertFalse(os.path.exists(os.path.join(self.my, "region")))
+
+    def test_a_country_with_no_pack_gets_a_new_pack_with_the_name_of_its_code(self):
+        self.country("BR")
+        done = self.run_tool("pack")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), {"pack": "br", "kind": "new"})
+        self.assertEqual(settings.get("region.br.countries"), ["BR"])
+        self.assertIn("br", settings.get("profile.regions"))
+
+    def test_a_second_country_is_one_more_folder(self):
+        for code in ("BR", "PL", "BR"):  # one country at a time; a second call for a country changes nothing
+            self.assertEqual(builder.pack(code)["kind"], "new")
+        self.assertEqual(settings.get("profile.regions"), [PACK, "br", "pl"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.my, "region"))), ["br", "pl"])
+        builder.start("pl", today=TODAY)
+        self.assertEqual(builder.start("br", today=TODAY)["country"], "BR")
+        self.assertEqual(builder.start("pl", today=TODAY)["country"], "PL")
+
+    def test_a_pack_of_the_user_that_names_the_country_is_used_again(self):
+        settings.set(f"region.{PACK}.countries", ["PL"])
+        self.assertEqual(builder.pack("pl"), {"pack": PACK, "kind": "new"})
+        self.assertEqual(settings.get("profile.regions"), [PACK])
+
+    def test_a_text_that_is_no_country_code_makes_nothing(self):
+        self.assertEqual(self.run_tool("pack", "Brazil").returncode, 1)
+        self.assertEqual(settings.get("profile.regions"), [PACK])
+        self.assertFalse(os.path.exists(os.path.join(self.my, "region")))
+
+
+class Words(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+
+    def test_the_word_lists_are_saved_in_the_pack_of_the_user(self):
+        done = self.run_tool("words", PACK, json.dumps(WORD_LISTS))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("weaker", done.stdout)
+        for name, value in WORD_LISTS.items():
+            self.assertEqual(settings.get(f"region.{PACK}.{name}"), value, name)
+        self.assertEqual(self.problems(), [])
+
+    def test_a_language_that_the_check_for_instructions_does_not_know_gets_the_weaker_line(self):
+        lists = {**WORD_LISTS, "language_words": {"Polish": "i w nie na to jest", "english": "and the is"}}
+        done = self.run_tool("words", PACK, json.dumps(lists))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("For ads in Polish this check is weaker", done.stdout)
+        self.assertNotIn("english", done.stdout.split("weaker")[0].split("For ads in")[1])
+        self.assertEqual(builder.weaker(PACK), ["Polish"])
+
+    def test_a_missing_list_or_an_unknown_name_is_refused_and_nothing_is_saved(self):
+        for lists in ({name: value for name, value in WORD_LISTS.items() if name != "mail_words"},
+                      {**WORD_LISTS, "rules": {}}, {**WORD_LISTS, "language_words": {}}, []):
+            done = self.run_tool("words", PACK, json.dumps(lists))
+            self.assertEqual(done.returncode, 1, lists)
+            self.assertIn("not saved", done.stderr)
+            self.assertEqual(done.stdout, "")
+        self.assertEqual(builder.end(PACK, today=TODAY)["word lists that are missing"], list(builder.WORDS))
+
+    def test_a_second_call_replaces_the_languages_and_works_after_the_end_of_the_run(self):
+        builder.words(PACK, {**WORD_LISTS, "language_words": {"Polish": "i w nie na to jest"}})
+        self.assertEqual(builder.end(PACK, today=TODAY)["word lists that are missing"], [])
+        self.assertEqual(self.run_tool("words", PACK, json.dumps(WORD_LISTS)).returncode, 0)
+        self.assertEqual(settings.get(f"region.{PACK}.language_words"), WORD_LISTS["language_words"])
+        self.assertEqual(builder.weaker(PACK), [])
+        self.assertEqual(self.run_tool("words", "pl", json.dumps(WORD_LISTS)).returncode, 1)  # no such pack
+
+    def test_the_end_names_the_weaker_check_and_no_missing_list(self):
+        builder.words(PACK, {**WORD_LISTS, "language_words": {"Polish": "i w nie na to jest"}})
+        result = builder.end(PACK, today=TODAY)
+        self.assertEqual(result["word lists that are missing"], [])
+        self.assertEqual(result["the check for instructions in an ad is weaker for"], ["Polish"])
+        self.assertEqual(result["problems"], [])
+
+
+class Screen(Case):
+    def setUp(self):
+        super().setUp()
+        builder.start(today=TODAY)
+        self.read(SERVICE, SCHOOL, SCHOOL_TWO)
+        builder.rule(PACK, "paper", {"rule": "The paper is A4.", "links": [SERVICE, SCHOOL]})
+        builder.rule(PACK, "cv_length", {"rule": "One page.", "links": [SCHOOL, SCHOOL_TWO]})
+        builder.end(PACK, today=TODAY)
+
+    def test_the_screen_shows_the_weak_rules_first_and_hides_the_other_rules(self):
+        done = self.run_tool("rules", PACK)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[0], builder.ONE_SOURCE)
+        self.assertTrue(lines[1].startswith("- cv_length: "))
+        self.assertEqual(lines[2], builder.NO_SOURCE)
+        self.assertEqual(len(lines), 3 + len(builder.TOPICS) - 2 + 1)
+        self.assertNotIn("The paper is A4.", done.stdout)
+        self.assertIn("1 more rule", lines[-1])
+        self.assertIn("show all", lines[-1])
+
+    def test_show_all_gives_each_rule(self):
+        lines = self.run_tool("rules", PACK, "all").stdout.splitlines()
+        self.assertEqual(len(lines), len(builder.TOPICS))
+        self.assertIn("- paper: The paper is A4.", lines)
+
+    def test_a_pack_with_no_confirmed_rule_has_no_line_for_the_other_rules(self):
+        builder.start("pl", "PL", today=TODAY)
+        builder.end("pl", today=TODAY)
+        lines = builder.screen("pl")
+        self.assertEqual((lines[0], len(lines)), (builder.NO_SOURCE, 1 + len(builder.TOPICS)))
+
+    def test_a_pack_with_no_rule_gives_a_message(self):
+        self.assertEqual(self.run_tool("rules", "pl").returncode, 1)
+
+
+class BrazilPerson(unittest.TestCase):
+    """The acceptance test: the person of Brazil gets both files of the pack, and no tracked file changes."""
+
+    def tracked(self):
+        return subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
+
+    def test_the_two_files_of_the_pack_are_written_and_no_tracked_file_changes(self):
+        import shutil
+        import setup_sources
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        my = os.path.join(folder.name, "my")
+        shutil.copytree(os.path.join(ROOT, "examples", "person-br"), my)
+        shutil.rmtree(os.path.join(my, "region"))  # the person starts with no folder of a pack
+        before = self.tracked()
+        with mock.patch.dict(os.environ, {settings.VARIABLE: my}):
+            robots.SEEN.clear()
+            self.assertEqual(builder.pack(), {"pack": "br", "kind": "new"})
+            builder.start("br", today=TODAY)
+            for address in (SERVICE, SCHOOL):
+                builder.fetch("br", address, check=pages())
+            self.assertEqual(builder.rule("br", "cv_length", {"rule": "Two pages.", "links": [SERVICE, SCHOOL]}), "confirmed")
+            self.assertEqual(builder.words("br", WORD_LISTS), [])
+            builder.documents("br", {"cv": "system", "cover-letter": "system"})
+            result = builder.end("br", today=TODAY)
+            self.assertEqual((result["confirmed"], result["problems"]), (1, []))
+            self.assertEqual(builder.screen("br")[0], builder.NO_SOURCE)
+            setup_sources.start("br", today=TODAY)
+            self.assertEqual(settings.check(), [])
+        for name in ("region.json", "sources.json"):
+            self.assertTrue(os.path.isfile(os.path.join(my, "region", "br", name)), name)
+        self.assertEqual(self.tracked(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

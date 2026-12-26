@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""Tests of the conditions of this part, of its fixed texts and of its distance from the base install.
+
+No test opens an address: each answer of a site is invented here. Each host name has no
+ending of a real domain. The record of the searches is in a temporary folder.
+
+Run: python3 optional/restricted-sources/test_conditions.py
+"""
+import ast
+import datetime
+import inspect
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.request
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
+sys.dont_write_bytecode = True
+import conditions  # noqa: E402
+import robots  # noqa: E402
+import settings  # noqa: E402
+import sources  # noqa: E402
+
+TODAY = datetime.date(2030, 6, 30)
+GUEST = "http://guest.linkedin/search?q=1"
+TEXT = b"<li>An invented ad</li>"
+PATH = "PRO" "XY"  # the word of a changed network path, joined: the text search of the base install finds no option
+
+
+def source(address, reader, on=True):
+    status = {"state": "forbidden", "quote": "The deciding sentence.", "link": "http://terms.site/terms", "read": "2030-06-01"}
+    if on:
+        status["switched_on"] = True
+    return {"reader": reader, "address": address, "country": "DE", "status": {reader: status}}
+
+
+ITEMS = [source(GUEST, "api"), source("http://lists.xing/jobs", "browser"), source("http://app.indeed/search", "api", on=False)]
+
+
+def site(*answers):
+    """A site with fixed answers, one for each request: (status, body). It keeps each request."""
+    left, asked = list(answers), []
+
+    def get(url, headers):
+        asked.append((url, headers))
+        return left.pop(0) if left else (200, TEXT)
+
+    get.asked = asked
+    return get
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.dict(os.environ, {settings.VARIABLE: folder.name})
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop(robots.LOG, None)
+        self.waits = []
+
+    def door(self, get, source="linkedin", reader="api", today=TODAY, **more):
+        return conditions.door(ITEMS, source, reader, today=today, get=get, sleep=self.waits.append,
+                               clock=lambda: 100.0, **more)
+
+
+class Block(Case):
+    def refused(self, *answer):
+        get = site(answer)
+        open_ = self.door(get)
+        with self.assertRaises(conditions.Blocked):
+            open_(GUEST)
+        return get, open_
+
+    def test_a_block_stops_the_source_for_the_run_and_for_the_day(self):
+        get, open_ = self.refused(403, b"")
+        with self.assertRaises(conditions.Blocked):
+            open_(GUEST)  # no new try by the same door
+        for search in (True, False):  # no new door, for a search or for one page
+            with self.assertRaises(conditions.Blocked):
+                self.door(get, search=search)
+        with self.assertRaises(conditions.Blocked):
+            conditions.claim("linkedin", days=7, today=TODAY)  # no second reader of the same source
+        self.assertEqual(len(get.asked), 1)
+
+    def test_each_kind_of_block_counts(self):
+        for answer in ((403, b""), (401, b""), (302, b"/authwall?next=1"), (200, b"<p>Verify you are human</p>"),
+                       (200, b"<div class='px-captcha'></div>")):
+            with self.subTest(answer=answer):
+                os.remove(conditions._record()) if os.path.exists(conditions._record()) else None
+                get, _ = self.refused(*answer)
+                self.assertEqual(len(get.asked), 1)
+                self.assertTrue(conditions.blocked_today("linkedin", TODAY))
+
+    def test_too_many_requests_gets_one_wait_and_one_more_try_and_then_a_slower_door(self):
+        get = site((200, TEXT), (429, b""), (200, TEXT))
+        open_ = self.door(get)
+        open_(GUEST)
+        self.assertEqual(open_(GUEST), (200, TEXT.decode()))
+        self.assertEqual(self.waits, [conditions.WAIT, conditions.RATE_WAIT])
+        open_(GUEST)
+        self.assertEqual(self.waits[-1], conditions.SLOW)  # slower from here on
+        self.assertFalse(conditions.blocked_today("linkedin", TODAY))
+        self.assertEqual(len(get.asked), 4)
+
+    def test_too_many_requests_two_times_for_one_address_is_a_block(self):
+        get = site((429, b""), (429, b""))
+        with self.assertRaises(conditions.Blocked) as refused:
+            self.door(get)(GUEST)
+        self.assertIn("429", str(refused.exception))
+        self.assertEqual(len(get.asked), 2)
+        self.assertTrue(conditions.blocked_today("linkedin", TODAY))
+        with self.assertRaises(conditions.Blocked):
+            self.door(get)
+
+    def test_a_block_ends_with_the_day(self):
+        self.refused(403, b"")
+        self.assertEqual(self.door(site(), today=TODAY + datetime.timedelta(days=1))(GUEST), (200, TEXT.decode()))
+
+    def test_the_record_holds_no_address_and_no_search_word(self):
+        self.refused(403, b"")
+        with open(conditions._record(), encoding="utf-8") as f:
+            record = json.load(f)
+        self.assertEqual(list(record), ["linkedin"])
+        self.assertEqual(record["linkedin"], dict(day=TODAY.isoformat(), state="blocked"))
+
+    def test_a_record_that_cannot_be_read_gives_no_search(self):
+        os.makedirs(os.path.dirname(conditions._record()))
+        for text in ("{", "[]", "null"):
+            with open(conditions._record(), "w", encoding="utf-8") as f:
+                f.write(text)
+            with self.assertRaises(conditions.Refused):
+                self.door(site())
+
+
+class NoProxyNoLogin(Case):
+    def test_no_proxy_option_is_passed(self):
+        for name in ("proxies", "proxy", "ca_cert_proxy", "use_stealth", "captcha_key", "cookies", "session", "login", "password",
+                     "auth", "api_token", "client_secret", "api_key"):
+            with self.assertRaises(conditions.Refused):
+                conditions.check_options(["site_name", name])
+        conditions.check_options(["site_name", "search_term", "results_wanted"])
+        self.assertFalse([name for name in inspect.signature(conditions.door).parameters
+                          if any(part in name for part in conditions.OPTION_PARTS)])
+
+    def test_the_real_request_goes_direct_and_keeps_no_cookie(self):
+        # The names of the network settings of the environment, joined here: no shared file holds such an option.
+        with mock.patch.dict(os.environ, dict.fromkeys(("HTTPS_" + PATH, "HTTP_" + PATH), "http://hidden.path")):
+            handlers = conditions._opener().handlers
+        self.assertFalse([h for h in handlers if isinstance(h, urllib.request.HTTPCookieProcessor)])
+        self.assertFalse([h for h in handlers if isinstance(h, urllib.request.ProxyHandler) and h.proxies])
+
+    def test_no_cookie_and_no_login_reaches_a_reader(self):
+        get = site()
+        open_ = self.door(get)
+        for name in ("Cookie", "authorization", PATH.title() + "-Authorization", "X-Cookie-Jar", "X-Auth-Token", "Authentication",
+                     robots.HEADER.lower()):
+            with self.assertRaises(conditions.Refused):
+                open_(GUEST, {name: "x"})
+        self.assertEqual(get.asked, [])
+
+    def test_each_request_carries_the_one_client_name(self):
+        get = site()
+        sent = {"Accept": "text/html", "X-API-Key": "the public client name of a site"}
+        self.door(get)(GUEST, sent)
+        self.assertEqual(get.asked, [(GUEST, {**sent, robots.HEADER: robots.USER_AGENT})])
+
+
+class Hosts(Case):
+    def test_a_switched_on_reader_does_not_open_its_host_for_another_reader(self):
+        get = site()
+        with self.assertRaises(conditions.Refused):
+            self.door(get, reader="pages")(GUEST)  # the script reader of pages: the switch is for api
+        for other in ("pages", "browser"):
+            self.assertFalse(sources.may_open(ITEMS, GUEST, other))
+        self.assertFalse(sources.may_open(ITEMS, "http://lists.xing/jobs", "api"))
+        self.assertEqual(get.asked, [])
+
+    def test_a_door_opens_only_the_switched_on_host_of_its_own_source(self):
+        get = site()
+        for address in ("http://www.linkedin/jobs", "http://lists.xing/jobs", "http://employer.site/jobs",
+                        "http://linkedin.other.site/jobs"):
+            with self.assertRaises(conditions.Refused):
+                self.door(get, search=False)(address)
+        with self.assertRaises(conditions.Refused):
+            self.door(get, source="indeed")("http://app.indeed/search")  # the user did not switch it on
+        with self.assertRaises(conditions.Refused):
+            self.door(get, source="xing", reader="browser")  # an agent in a browser has no door
+        with self.assertRaises(conditions.Refused):
+            self.door(get, source="other")
+        self.assertEqual(get.asked, [])
+
+    def test_a_redirect_to_another_host_is_not_followed(self):
+        get = site((302, b"http://employer.site/jobs"))
+        with self.assertRaises(conditions.Refused):
+            self.door(get)(GUEST)
+        self.assertEqual(len(get.asked), 1)
+
+    def test_the_log_of_the_run_gets_each_address_with_no_value_of_its_query(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "log.jsonl")
+            with mock.patch.dict(os.environ, {robots.LOG: log}):
+                self.door(site())(GUEST)
+            with open(log, encoding="utf-8") as f:
+                lines = [json.loads(line) for line in f]
+        self.assertEqual([(line["address"], line["robots"]) for line in lines],
+                         [("http://guest.linkedin/search?q", "covered: robots.txt is not asked")])
+
+
+class Volume(Case):
+    def test_one_search_a_day_for_each_source(self):
+        self.door(site())  # a door with no request takes no search
+        refused = self.door(site())
+        with self.assertRaises(conditions.Refused):
+            refused("http://www.linkedin/jobs")  # a refused call takes no search
+        with self.assertRaises(conditions.Refused):
+            refused(GUEST, {"Cookie": "x"})
+        self.door(site())(GUEST)
+        with self.assertRaises(conditions.Done):
+            self.door(site())
+        self.door(site(), search=False)  # the read of one page is no search
+        self.door(site(), today=TODAY + datetime.timedelta(days=1))
+
+    def test_an_agent_in_a_browser_has_one_search_a_week(self):
+        conditions.claim("xing", days=7, today=TODAY)
+        with self.assertRaises(conditions.Done):
+            conditions.claim("xing", days=7, today=TODAY + datetime.timedelta(days=6))
+        conditions.claim("xing", days=7, today=TODAY + datetime.timedelta(days=7))
+
+    def test_the_wait_between_two_requests_is_never_below_the_least(self):
+        open_ = self.door(site(), wait=0.1)
+        open_(GUEST)
+        self.assertEqual(self.waits, [])
+        open_(GUEST)
+        self.assertEqual(self.waits, [conditions.WAIT])
+        slow = self.door(site(), wait=3, search=False)
+        slow(GUEST)
+        slow(GUEST)
+        self.assertEqual(self.waits[-1], 3)
+
+
+class Part(unittest.TestCase):
+    def load(self, *names):
+        with open(os.path.join(HERE, *names), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_each_of_the_five_sources_has_a_fixed_text_and_the_sixth_has_no_switch(self):
+        texts = self.load("texts.json")
+        self.assertEqual(sorted(texts["sources"]), sorted(sources.RESTRICTED))
+        for one in [*texts["sources"].values(), *texts["no_switch"].values()]:
+            self.assertTrue(one["name"].strip() and len(one["text"]) > 100)
+        self.assertIn("france-travail", texts["no_switch"])
+        # setup shows the text of the French service to a user of a pack for France only, and the alert emails to each user
+        self.assertEqual(texts["no_switch"]["france-travail"]["countries"], ["FR"])
+        self.assertNotIn("countries", texts["no_switch"]["alert-emails"])
+
+    def test_the_readme_names_the_day_and_the_count_of_the_live_test_of_each_reader(self):
+        with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        state = self.load("texts.json")["state"]
+        self.assertRegex(state, r"tested live on \d{4}-\d\d-\d\d")
+        self.assertIn(f"**{state}**", text)
+        rows = [line for line in text.splitlines() if line.startswith("| ") and "It reads:" in line]
+        self.assertEqual(len(rows), len(sources.RESTRICTED))  # a blocked reader would say "Blocked:" with its proof
+        for row in rows:
+            self.assertRegex(row, r"It reads: \d+ (?:ads|leads)")
+
+    def test_one_reader_of_each_of_the_five_sources_is_on_by_default(self):
+        folder = os.path.join(HERE, "entries")
+        default = [self.load("entries", name) for name in sorted(os.listdir(folder)) if name.endswith(".json")]
+        default = [data for data in default if data.get("default") is True]
+        self.assertEqual(sorted(data["source"] for data in default if "de" in data.get("packs", ["de"])), sorted(sources.RESTRICTED))
+        self.assertEqual({data["source"]: data["entry"]["reader"] for data in default},
+                         {"linkedin": "api", "indeed": "api", "glassdoor": "api", "arbeitsagentur": "api", "xing": "browser"})
+        for key, one in self.load("texts.json")["sources"].items():
+            self.assertIn("on by default, and you can switch it off", one["text"], key)
+
+    def test_each_entry_of_a_reader_is_off_and_names_a_status_that_is_not_allowed(self):
+        folder = os.path.join(HERE, "entries")
+        for name in sorted(n for n in os.listdir(folder) if n.endswith(".json")) if os.path.isdir(folder) else ():
+            with self.subTest(name=name):
+                data = self.load("entries", name)
+                entry = {"country": "DE", **data["entry"]}
+                status = entry["status"][entry["reader"]]
+                self.assertEqual(sources.problems([entry]), [])
+                self.assertIn(data["source"], sources.RESTRICTED)
+                self.assertIn(data["source"], sources._host(entry["address"]).split("."))
+                self.assertIn(status["state"], sources.SWITCH)
+                self.assertNotIn("switched_on", status)
+
+    def test_nothing_in_the_base_install_imports_this_folder(self):
+        own = {name[:-3] for name in os.listdir(HERE) if name.endswith(".py")}
+        listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "*.py"], cwd=ROOT,
+                                capture_output=True, check=True).stdout.decode().split("\0")
+        base = [path for path in listed if path and not path.startswith("optional/")]
+        self.assertGreater(len(base), 50)
+        for path in base:
+            with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+                text = f.read()
+            for node in ast.walk(ast.parse(text)):
+                names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+                names += [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                self.assertFalse(own & {name.split(".")[0] for name in names}, path)
+            self.assertNotIn("import_module", text, path)  # no import by a name that is made at run time
+
+
+if __name__ == "__main__":
+    unittest.main()

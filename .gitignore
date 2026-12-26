@@ -1,0 +1,25 @@
+/*
+# An allow-list: the line above ignores all of the root. Only the paths below are shared.
+# Add a shared path here. Never add a rule for a personal folder: it is ignored because it is not named.
+!/.gitignore
+!/AGENTS.md
+!/CLAUDE.md
+!/GEMINI.md
+!/GLOSSARY.md
+!/README.md
+!/LICENSE
+!/THIRD-PARTY.md
+!/CHANGELOG.md
+!/.githooks/
+!/.claude/
+# Setup writes this file on the computer of the user. It is never shared.
+.claude/settings.local.json
+!/.vscode/
+!/docs/
+!/latex/
+!/regions/
+!/scripts/
+!/examples/
+!/optional/
+/optional/*
+!/optional/restricted-sources/

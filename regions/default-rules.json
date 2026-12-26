@@ -1,0 +1,71 @@
+{
+  "about": "The careful defaults of the region builder (scripts/setup_region.py). A rule that has no links of two hosts gets the text and the values of its topic here, and the state \"not confirmed\". No text here is a fact about a country: each one is the choice with the smallest risk. The block \"values\" holds the values that the scripts use: the builder saves one only when the pack does not have it.",
+  "values": {
+    "paper": "a4",
+    "date_format": "%Y-%m-%d",
+    "section_order": ["experience", "education", "skills"],
+    "page_limits": {"cv": "2", "cover-letter": "1"},
+    "documents": {"cv": "system", "cover-letter": "system"}
+  },
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. The user can set another limit."
+    },
+    "photo_personal_data": {
+      "rule": "Use no photo, unless the user gives one and asks for it. The contact data are the full name, the phone number, the email address and the town. Do not write the date of birth, the place of birth, the nationality, the family status or the religion, unless the ad asks for it.",
+      "values": {"photo": "not usual"}
+    },
+    "dates": {
+      "rule": "In each part the newest entry is first. Each entry has its start and its end, as month and year. Leave no time without an entry when the facts permit it."
+    },
+    "date_form": {
+      "rule": "Write a full date as year-month-day in numbers (the value date_format): this form cannot be read in two ways."
+    },
+    "paper": {
+      "rule": "Each document is on A4 paper (the value paper)."
+    },
+    "section_order": {
+      "rule": "The contact data are first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order."
+    },
+    "letter_length": {
+      "rule": "A letter has 1 page or less (the value page_limits.cover-letter). It names the points of the career that fit the ad, each with an example. It does not tell the CV again."
+    },
+    "letter_counts": {
+      "rule": "The default is 4 paragraphs and 200 to 280 words.",
+      "values": {"paragraphs": "4", "words_min": "200", "words_max": "280"}
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person when the ad or the site of the employer names one. With no name, greet the team that hires. Close with a plain and polite closing, and then the full name."
+    },
+    "formality": {
+      "rule": "Write in a formal and polite tone. Write full sentences that are short and active. Use no slang."
+    },
+    "self_promotion": {
+      "rule": "Give a fact or an example for each quality. Do not list qualities with no example, and do not praise the person with words only."
+    },
+    "words_to_avoid": {
+      "rule": "Do not use the sentences of sample letters, do not use forms that show doubt, and do not use praise that fits each employer."
+    },
+    "certificates": {
+      "rule": "Send a certificate or a reference only when the ad asks for it. The system does not make these documents: the user gives them."
+    },
+    "salary": {
+      "rule": "State a pay only when the ad asks for it."
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "values": {"days": "21"}
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title."
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {"first_words": "150", "introduction_words": "120", "no_answer_words": "80"}
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {"lines": "4", "skills_in_a_line": "6"}
+    }
+  }
+}

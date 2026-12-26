@@ -1,0 +1,14 @@
+% The main template of a CV. Copy it to the folder of an application.
+% Compile with scripts/latex_build.py: it gives LaTeX this folder and the personal folder.
+\documentclass[11pt]{article}
+\usepackage{cvstyle_v2} % or cvstyle
+
+\begin{document}
+
+\cvheader
+
+% Each section of the region, in the order of the region. The summary is one of them.
+% For another order, replace this line with one \input{sections/NAME} for each section.
+\cvsections
+
+\end{document}

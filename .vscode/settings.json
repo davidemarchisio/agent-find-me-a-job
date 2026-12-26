@@ -1,0 +1,10 @@
+{
+    "editor.wordWrap": "on",
+    "latex-workshop.formatting.latex": "latexindent",
+    "latex-workshop.latex.external.build.command": "python3",
+    "latex-workshop.latex.external.build.args": [
+        "scripts/latex_build.py",
+        "compile",
+        "%DOC_EXT%"
+    ]
+}

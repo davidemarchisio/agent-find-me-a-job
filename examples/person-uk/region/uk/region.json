@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "about": "The start of the pack for the UK: conventions only, with no job source. The region builder of the system researches the conventions and writes them here. This file holds only the country of the pack. It holds no convention, so each value of a document is the default of the system.",
+  "countries": ["GB"]
+}

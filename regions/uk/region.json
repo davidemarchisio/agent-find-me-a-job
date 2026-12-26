@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for the United Kingdom. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about the country. The source list of the pack is the file sources.json of this folder: setup tests it again on the computer of the user and looks for more sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-26",
+  "paper": "a4",
+  "date_format": "%Y-%m-%d",
+  "section_order": [
+    "experience",
+    "education",
+    "skills"
+  ],
+  "page_limits": {
+    "cv": "2",
+    "cover-letter": "1"
+  },
+  "documents": {
+    "references": "user",
+    "cv": "system",
+    "cover-letter": "system"
+  },
+  "countries": [
+    "GB"
+  ],
+  "country_names": ["United Kingdom", "UK", "England", "Scotland", "Wales", "Northern Ireland"],
+  "closed_words": [
+    "this job has now closed", "this vacancy has closed", "no longer accepting applications",
+    "this job is no longer available", "applications have closed"
+  ],
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. One page is enough for part-time work. A CV for an academic role can be longer: then the user sets a higher limit.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/cv-sections",
+        "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx",
+        "https://bradford.ac.uk/careers/applications/cv"
+      ],
+      "state": "confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "Use no photo in a CV for the UK. The contact data are the full name, the phone number and the email address. A link to a work network profile, such as LinkedIn, can follow. Do not write the age, the date of birth, the nationality or the marital status. One read page names more data that a UK CV does not hold: the gender, the ethnicity, the religion and the National Insurance number. One read page names the address as contact data, and the others do not: write it only when the user asks for it.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/cv-sections",
+        "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx",
+        "https://bradford.ac.uk/careers/applications/cv"
+      ],
+      "state": "confirmed"
+    },
+    "dates": {
+      "rule": "In each part the newest entry is first: the pages say \"most recent experience first\" and \"reverse date order\". Each job has the name of the employer, the job title and the dates of the work. Each entry of the education has its dates. Write each date of the CV in the same form. A gap between jobs is normal: do not hide it. No read page gives the form of a time.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/cv-sections",
+        "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx",
+        "https://bradford.ac.uk/careers/applications/cv"
+      ],
+      "state": "confirmed"
+    },
+    "date_form": {
+      "rule": "Write a full date as year-month-day in numbers (the value date_format): this form cannot be read in two ways.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "paper": {
+      "rule": "A letter is on A4 paper (the value paper): the pages say \"one side of A4\". No read page names the paper of a CV: the CV uses the same paper as the letter.",
+      "links": [
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/",
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/",
+        "https://bradford.ac.uk/careers/applications/covering-letters"
+      ],
+      "state": "confirmed"
+    },
+    "section_order": {
+      "rule": "The contact data are first. A short introduction of a few lines (a \"personal profile\") can follow: it is not a duty. The other parts have no fixed order: the parts that fit the job best come early, on the first page when possible. A person with much work experience puts the work history first. A person early in the career can put the education first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/cv-sections",
+        "https://bradford.ac.uk/careers/applications/cv"
+      ],
+      "state": "confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter has 1 page or less (the value page_limits.cover-letter): the pages say \"one side of A4\". The paragraphs are short. The parts are: the start, with the job title, the reference number if there is one, and where the ad was seen; why this employer; why this person, with the skills that the ad asks for, each with an example; and a short and polite end. The middle parts can change their order. The letter does not tell the CV again.",
+      "links": [
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/",
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/",
+        "https://bradford.ac.uk/careers/applications/covering-letters",
+        "https://nationalcareers.service.gov.uk/careers-advice/covering-letter"
+      ],
+      "state": "confirmed"
+    },
+    "letter_counts": {
+      "rule": "The default is 4 paragraphs and 200 to 280 words.",
+      "values": {
+        "paragraphs": "4",
+        "words_min": "200",
+        "words_max": "280"
+      },
+      "links": [
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/"
+      ],
+      "state": "not confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person when the ad or the site of the employer names one: \"Dear\", then the title and the family name, such as \"Dear Ms\" and the family name. Use \"Dear Sir or Madam\" only when no name is found. Close with \"Yours sincerely\" after a greeting with a name, and with \"Yours faithfully\" after \"Dear Sir or Madam\". Then write the full name, not the initials. A printed letter has a space for the signature above the name.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/covering-letter",
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/",
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/",
+        "https://bradford.ac.uk/careers/applications/covering-letters"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "A letter is a formal business letter: the address of the sender, the name and the address of the employer, the date, the greeting, the text, the closing and the full name. Write in a professional tone and in business language, not in academic language. Write short paragraphs. Use the same font and the same size as in the CV. One read page says: use British spelling in an application for the UK.",
+      "links": [
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://bradford.ac.uk/careers/applications/covering-letters",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/",
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/",
+        "https://nationalcareers.service.gov.uk/careers-advice/covering-letter"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "An application promotes the person: the pages say \"sell yourself\". Write in a confident and positive tone, and stay honest. Give a fact or an example for each skill, with a number where the facts hold one. Do not list qualities with no example.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/covering-letter",
+        "https://bradford.ac.uk/careers/applications/covering-letters",
+        "https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/",
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not use general words that fit each person or each employer. These are named: \"buzzwords\" such as \"hardworking\" and \"responsible\", and praise of the employer such as \"challenging opportunities\" or \"team-based culture\". One read page names more: weak verbs such as \"I tried to\", \"I hoped to\" and \"I attempted to\", and stock phrases such as \"as a result\" and \"in order to\". Do not copy the text of the site of the employer. Do not start each sentence with \"I\".",
+      "links": [
+        "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx",
+        "https://bradford.ac.uk/careers/applications/cv",
+        "https://www.imperial.ac.uk/admin-services/careers/applications-and-interviews/cover-letters/",
+        "https://www.reading.ac.uk/essentials/Careers/Applications-and-interviews/Applications/Cover-Letters",
+        "https://bradford.ac.uk/careers/applications/covering-letters"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "An application with a CV has a cover letter with it. No read page asks for a certificate with an application: send one only when the ad asks for it. A reference is not part of the CV: write no contact data of a referee, unless the employer asks for them. The CV can hold the line \"references available on request\", or no such part. The employer asks for the references later, and the user gives them with the yes of each referee. The system does not make these documents.",
+      "links": [
+        "https://nationalcareers.service.gov.uk/careers-advice/cv-sections",
+        "https://www.nottingham.ac.uk/careers/students/applications/cvs/index.aspx",
+        "https://bradford.ac.uk/careers/applications/cv"
+      ],
+      "state": "confirmed"
+    },
+    "salary": {
+      "rule": "State a pay only when the ad asks for it.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "values": {
+        "days": "21"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [],
+      "state": "not confirmed"
+    }
+  }
+}

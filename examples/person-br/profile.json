@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "person": {
+    "name": "Fulano de Tal",
+    "email": "fulano.de.tal@fulano.example",
+    "street": "Rua Exemplo, 100",
+    "postcode": "00000-000",
+    "city": "Cidade Exemplo",
+    "country": "BR"
+  },
+  "targets": {
+    "titles": [
+      "Contador",
+      "Analista Contábil",
+      "Analista Fiscal"
+    ],
+    "title_words": [
+      "Contador",
+      "Contábil",
+      "Contabilidade",
+      "Fiscal"
+    ],
+    "skip_words": [
+      "Estágio",
+      "Estagiário",
+      "Aprendiz",
+      "Trainee"
+    ],
+    "levels": [
+      {
+        "level": 0,
+        "words": [
+          "Auxiliar",
+          "Assistente"
+        ]
+      },
+      {
+        "level": 1,
+        "words": [
+          "Analista",
+          "Contador"
+        ]
+      },
+      {
+        "level": 2,
+        "words": [
+          "Coordenador",
+          "Supervisor"
+        ]
+      },
+      {
+        "level": 3,
+        "words": [
+          "Gerente",
+          "Controller"
+        ]
+      }
+    ],
+    "tracks": {
+      "Contabilidade": "Fechamento contábil, conciliações e demonstrações de uma empresa ou de clientes de um escritório",
+      "Fiscal": "Apuração de impostos e entrega das obrigações acessórias"
+    },
+    "pay_floor": {
+      "amount": 6000,
+      "currency": "BRL",
+      "period": "month"
+    }
+  },
+  "licences": [
+    "CRC"
+  ],
+  "languages": {
+    "Português": "língua materna",
+    "Inglês": "intermediário"
+  },
+  "regions": [
+    "br"
+  ],
+  "limits": {
+    "daily_search_tokens": 4000000,
+    "agents_week_tokens": 15000000,
+    "week_tokens": 45000000,
+    "applications_week": 5
+  },
+  "form_answers": {
+    "notice_period": "30 dias",
+    "earliest_start": "a combinar",
+    "work_permit": "sim, não preciso de visto",
+    "relocation": "não"
+  },
+  "chat_language": "Português",
+  "document_language": "Português",
+  "document_script": "LATIN",
+  "alerts": {
+    "reader": "off"
+  },
+  "places": [
+    "Cidade Exemplo",
+    "remote"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "source": "glassdoor",
+ "packs": [
+  "de"
+ ],
+ "about": "The entry of the browser reader for Glassdoor (browser_agent.py), for the Germany pack only: the address is the site of that country. Another pack needs its own entry file with the site of its country. The quote is from the terms of use of the site.",
+ "entry": {
+  "reader": "browser",
+  "name": "Glassdoor (browser reader)",
+  "address": "https://www.glassdoor.de/",
+  "local": true,
+  "status": {
+   "browser": {
+    "state": "forbidden",
+    "quote": "Introduce software or automated agents to the services, or access the services so as to produce multiple accounts, generate automated messages, or to scrape, strip, or mine data from the services without our express written permission",
+    "link": "https://www.glassdoor.com/about/terms/",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

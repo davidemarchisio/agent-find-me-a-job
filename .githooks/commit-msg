@@ -1,0 +1,8 @@
+#!/bin/sh
+# Refuses a commit message that holds a session link or a co-author trailer of an agent.
+# Then the scan of the message, the author, the committer and the branch name.
+if grep -qiE 'co-authored-by:[[:space:]]*claude|claude-session:|claude\.ai/code/session_' "$1"; then
+    echo "commit message refused: remove the co-author trailer or the session link, then commit again." >&2
+    exit 1
+fi
+exec python3 scripts/scan.py --message "$1"

@@ -1,0 +1,241 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for Germany, written by hand and compared with one run of the region builder on 2026-12-25: where the two differed, the rule with the better evidence stayed. Setup copies the file to the personal folder. Each rule has the links of the pages that were read for it: career services of German universities, a chamber of commerce, a page of the state for people from other countries, employers and career magazines. A rule with the state \"not confirmed\" is a careful default. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-26",
+  "date_format": "%d.%m.%Y",
+  "week_start": "monday",
+  "paper": "a4",
+  "latex_language": "ngerman",
+  "section_order": ["experience", "education", "skills"],
+  "page_limits": {"cv": "2", "cover-letter": "1"},
+  "documents": {"certificates": "user", "cv": "system", "cover-letter": "system"},
+  "countries": ["DE"],
+  "country_names": ["Germany", "Deutschland"],
+  "posted_words": {
+    "today": "Posted Today",
+    "yesterday": "Posted Yesterday",
+    "days_ago": "Posted (\\d+)(\\+?) Days? Ago"
+  },
+  "closed_words": [
+    "no longer available", "no longer accepting", "position has been filled", "job is closed",
+    "nicht mehr verfügbar", "nicht mehr besetzt", "ist bereits besetzt", "wurde bereits besetzt",
+    "leider bereits besetzt", "stelle ist besetzt", "wurde besetzt"
+  ],
+  "unpaid_words": ["unbezahlt", "unvergütet", "ohne vergütung", "keine vergütung", "ehrenamt"],
+  "pay_hour_words": ["stunde", "std", "stündlich"],
+  "pay_month_words": ["monat", "monatlich"],
+  "pay_year_words": ["jahr", "jährlich", "jahresgehalt"],
+  "login_submit_words": ["anmelden", "einloggen", "weiter"],
+  "login_create_words": ["konto", "erstellen"],
+  "login_failure_words": ["gesperrt", "sperr", "ungültig", "falsch", "konnte nicht", "nicht korrekt", "erneut", "-fehler", "-fehlgeschlagen"],
+  "city_names": {"München": "Munich", "Köln": "Cologne", "Nürnberg": "Nuremberg"},
+  "big_cities": [
+    "Berlin", "Hamburg", "Munich", "Cologne", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig", "Dortmund",
+    "Essen", "Bremen", "Dresden", "Hannover", "Nuremberg", "Bonn", "Mannheim", "Karlsruhe"
+  ],
+  "no_city_words": ["dach", "mobile arbeit", "bundesweit"],
+  "low_competition_languages": ["German"],
+  "shared_first_words": ["deutsche", "stadt", "bezirksamt", "universität", "landkreis", "hochschule"],
+  "site_words": ["karriere", "de"],
+  "foreign_places": [
+    "United Kingdom", "UK", "GBR", "England", "London", "Manchester", "Leeds", "Edinburgh", "Bristol", "Ireland",
+    "Dublin", "France", "Paris", "Arrondissement", "Lyon", "Switzerland", "Schweiz", "Suisse", "Zürich", "Geneva",
+    "Genève", "Lausanne", "Bern", "Basel", "Lugano", "Luzern", "Netherlands", "Nederland", "Amsterdam",
+    "Rotterdam", "Utrecht", "Eindhoven", "Den Haag", "Austria", "Österreich", "Vienna", "Wien", "Spain", "Madrid",
+    "Barcelona", "Portugal", "Lisbon", "Poland", "Warsaw", "Belgium", "Brussels", "Italy", "Milan", "Sweden",
+    "Stockholm", "Denmark", "Copenhagen", "Australia", "Sydney", "USA", "United States", "New York", "Canada",
+    "Toronto", "India", "Singapore", "Großbritannien", "Irland", "Nordirland", "Frankreich", "Niederlande",
+    "Belgien", "Brüssel", "Italien", "Mailand", "Spanien", "Polen", "Tschechien", "Prag", "Dänemark",
+    "Kopenhagen", "Schweden", "Norwegen", "Oslo"
+  ],
+  "avoid_phrases": [
+    "hiermit bewerbe ich mich", "mit großem Interesse habe ich", "wie Sie meinem Lebenslauf entnehmen können",
+    "ich würde", "es wäre", "I am excited", "I am thrilled", "I am passionate"
+  ],
+  "gap_phrases": [
+    "keine Erfahrung", "noch keine Erfahrung", "leider habe ich", "bisher nicht", "fehlt mir", "zwar nicht",
+    "no experience in", "I lack", "although I have not"
+  ],
+  "offer_phrases": [
+    "umzugsbereit", "bereit umzuziehen","Gehaltsvorstellung", "Kündigungsfrist", "frühestmöglicher Eintritt",
+    "willing to relocate", "open to relocation", "salary expectation", "notice period"
+  ],
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. A person with many years of work can need more: then the user sets a higher limit.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
+        "https://www.uni-saarland.de/fileadmin/upload/einrichtung/career-center/Material/Dokumente/Doks_DEU/3_Lebenslauf.pdf"
+      ],
+      "state": "confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "A photo is usual and is not a duty: the user decides. Use a photo only when the user gives one. The contact data are the full name, the address, the phone number and the email address. The date of birth, the place of birth and the nationality are usual and not a duty: write them only when the profile holds them. Do not write the religion, or the data of parents or of a partner.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/deckblatt-und-foto.html",
+        "https://www.uni-saarland.de/fileadmin/upload/einrichtung/career-center/Material/Dokumente/Doks_DEU/3_Lebenslauf.pdf",
+        "https://www.tu-chemnitz.de/career-service/pdf/bewerberbroschuere_2026_onlineversion.pdf"
+      ],
+      "values": {
+        "photo": "usual"
+      },
+      "state": "confirmed"
+    },
+    "dates": {
+      "rule": "A CV is a table with a column for the time and a column for the content. In each part the newest entry is first. Each entry has its start and its end. Leave no time without an entry when the facts permit it: a gap brings a question in the interview. The CV ends with the place, the date and the signature.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
+        "https://www.uni-saarland.de/fileadmin/upload/einrichtung/career-center/Material/Dokumente/Doks_DEU/3_Lebenslauf.pdf"
+      ],
+      "state": "confirmed"
+    },
+    "date_form": {
+      "rule": "Write a full date as day.month.year in numbers, with four digits for the year (the value date_format): \"TT.MM.JJJJ\". The form with the name of the month, such as \"3. August 2021\", is correct too. In a letter the date is on the right side, and the place can stand before it with a comma. Write a time in the CV as month/year: one read page gives this form.",
+      "links": [
+        "https://www.ingenieur.de/karriere/bewerbung/din-5008-bewerbung-schreiben-muster-anleitung/",
+        "https://www.randstad.de/karriere/bewerbungsratgeber/anschreiben-bewerbung/"
+      ],
+      "state": "confirmed"
+    },
+    "paper": {
+      "rule": "Each document is on A4 paper (the value paper).",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-saarland.de/fileadmin/upload/einrichtung/career-center/Material/Dokumente/Doks_DEU/3_Lebenslauf.pdf"
+      ],
+      "state": "confirmed"
+    },
+    "section_order": {
+      "rule": "A CV is a table. The contact data are first. Then come the work and the education, then more training and the skills. The parts have no fixed headings: the parts are blocks by topic. The order of the work and the education depends on the person: one read page puts the work first, and the pages for students put the education first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "links": [
+        "https://www.deutschland.de/de/topic/wirtschaft/tipps-fuer-die-bewerbung-um-einen-job-in-deutschland",
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
+        "https://www.lmu.de/de/workspace-fuer-studierende/career-service/tipps-fuer-bewerbungen/",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html"
+      ],
+      "state": "confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter has 1 page or less (the value page_limits.cover-letter). It has three parts: the start, the main part and the end. It names 2 to 4 points of the career that fit the ad, each with an example. It does not tell the CV again.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html"
+      ],
+      "state": "confirmed"
+    },
+    "letter_counts": {
+      "rule": "The default is 4 paragraphs and 200 to 280 words. Two read pages give a main part of 2 to 3 paragraphs between the start and the end, and one gives 10 sentences at most. No two read pages give one number of words.",
+      "values": {
+        "paragraphs": "4",
+        "words_min": "200",
+        "words_max": "280"
+      },
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html",
+        "https://www.hays.de/blog/karriere-und-entwicklung/anschreiben-fuer-bewerbung-leitfaden-beispiele-vorlagen"
+      ],
+      "state": "not confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person when the ad or the site of the employer names one: \"Sehr geehrte Frau\" or \"Sehr geehrter Herr\", then the academic title if there is one, then the family name. Use \"Sehr geehrte Damen und Herren\" only when no name is found. After the comma of the greeting, the first word starts with a small letter. Close with a friendly closing, by default \"Mit freundlichen Grüßen\", and then the signature. The subject line names the role and has no word such as \"Betreff\" before it.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html",
+        "https://www.tu-chemnitz.de/career-service/pdf/bewerberbroschuere_2026_onlineversion.pdf"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "A letter is a formal business letter in the form of the standard DIN 5008: the sender, the address of the employer, the date, the subject line, the greeting, the text, the closing and the signature. Address the reader with \"Sie\". One read page says: use \"Sie\" also when the ad says \"Du\" and this is the first contact, and use \"Du\" only when the ad or the contact person offers it. Write short, active sentences that are easy to read.",
+      "links": [
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html",
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.randstad.de/karriere/bewerbungsratgeber/anschreiben-bewerbung/",
+        "https://www.e-fellows.net/bewerbung/bewerbungsschreiben/anrede-in-der-bewerbung"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "An application is an advertisement for the person, so write with confidence. Give a fact or an example for each quality. Do not list qualities with no example, such as \"teamfähig, motiviert und zuverlässig\".",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html",
+        "https://www.uni-muenster.de/CareerService/infos/bewerbung/schriftliche-bewerbung.html"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not use the sentences of sample letters and do not use forms that show doubt. These are named: \"hiermit bewerbe ich mich\", \"mit großem Interesse habe ich\", \"wie Sie meinem Lebenslauf entnehmen können\", \"ich würde\", \"es wäre\", and praise that fits each employer, such as \"innovativ\", \"international\" or \"Marktführer\".",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "An application has attachments after the CV: the certificate of the highest degree or training, the references of earlier employers when they exist, and the proof of each more qualification that the ad needs. Send only what fits the role. The system does not make these documents: the user gives them. The letter names no single attachment: it has the one word \"Anlagen\" at its end.",
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/die-anlagen.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html"
+      ],
+      "state": "confirmed"
+    },
+    "salary": {
+      "rule": "State a pay only when the ad asks for it. State it as gross pay for one year, as one number or as a small range. Put it in the last part of the letter.",
+      "links": [
+        "https://www.uni-muenster.de/CareerService/infos/bewerbung/schriftliche-bewerbung.html",
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/gehalt.html",
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/das-anschreiben.html"
+      ],
+      "state": "confirmed"
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 28 days or more after it was sent or, when the ad names a last day, 28 days or more after that day. The read pages do not agree: two give four weeks, and two give three weeks. The longer time is the rule, because no read page calls it too early. When the employer did not confirm that the application came, one read page gives 7 days.",
+      "values": {
+        "days": "28"
+      },
+      "links": [
+        "https://www.randstad.de/karriere/bewerbung/keine-antwort-bewerbung/",
+        "https://www.ihk.de/rheinhessen/aus-und-weiterbildung/berufsorientierungbo/jugendliche/infosbojugendliche/was-tun-wenn-keine-antwort-kommt-3823530",
+        "https://www.ingenieur.de/karriere/bewerbung/bewerbung-in-der-warteschleife-was-tun/",
+        "https://www.tu-chemnitz.de/career-service/pdf/bewerberbroschuere_2026_onlineversion.pdf"
+      ],
+      "state": "confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title has no fixed meaning: a \"Manager\" can lead a team at one employer and have no staff at another, and the same title can stand for different levels. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [
+        "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/stellenausschreibungen-interpretieren.html",
+        "https://karrierebibel.de/jobtitel/",
+        "https://www.ingenieur.de/karriere/berufsprofile/die-bedeutung-von-berufsbezeichnungen-in-der-arbeitswelt/"
+      ],
+      "state": "confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name. Two read pages say: give the level of a language and of an IT skill, such as \"Grundkenntnisse\" or \"gute Kenntnisse\". Write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [
+        "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
+        "https://www.lmu.de/de/workspace-fuer-studierende/career-service/tipps-fuer-bewerbungen/"
+      ],
+      "state": "not confirmed"
+    }
+  }
+}

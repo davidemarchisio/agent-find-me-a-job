@@ -1,0 +1,235 @@
+{
+  "format": 1,
+  "about": "The source pack for the UK. Setup copies it to the personal folder and tests it again there. The state, and the test of each source, are those of the last test of the pack: the titles of the example person of this repo (a nurse), read from the country and on the date named. They are not the state of a user. The two working sources of this file are sources for health work: for other work, setup looks for more sources. The state counts also the readers of the five large job sites, which setup writes into the sources file of the user and which are no entries of this file: in the last test 4 sources worked, two of this file (NHS Jobs, Priory) and the readers of Indeed and LinkedIn. The entry of Priory holds no sample link: each ad address of that site holds a long ID, and the check of fixed values of this repo reads such an ID as a value of one computer.",
+  "state": {
+    "country": "GB",
+    "date": "2026-12-26",
+    "working": "4",
+    "state": "ready"
+  },
+  "sources": [
+    {
+      "reader": "api",
+      "name": "NHS Jobs",
+      "address": "https://www.jobs.nhs.uk/api/v1/search_rss?keyword=Nurse",
+      "country": "GB",
+      "local": true,
+      "feed": {
+        "kind": "rss"
+      },
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the terms name no automated reading; the service documents this feed as its Self-Serve API)",
+          "link": "https://www.jobs.nhs.uk/candidate/acceptable-use",
+          "read": "2026-12-26"
+        },
+        "pages": {
+          "state": "allowed",
+          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the terms of the whole site name no automated reading; the site has no robots.txt file: its address gives a page of the site)",
+          "link": "https://www.jobs.nhs.uk/candidate/acceptable-use",
+          "read": "2026-12-26"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 5,
+      "samples": [
+        "https://beta.jobs.nhs.uk/candidate/jobadvert/M0035-26-00039",
+        "https://beta.jobs.nhs.uk/candidate/jobadvert/M0035-26-00072",
+        "https://beta.jobs.nhs.uk/candidate/jobadvert/E0132-26-00094"
+      ],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-04",
+          "2026-12-16",
+          "2026-12-01",
+          "2026-12-17",
+          "2026-12-17"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Find a job",
+      "address": "https://findajob.dwp.gov.uk/search",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "forbidden",
+          "quote": "not read: robots.txt does not permit this address (the answer of the reader of setup for each address of the site, also for the terms page)",
+          "link": "https://findajob.dwp.gov.uk/robots.txt",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Nurses.co.uk",
+      "address": "https://www.nurses.co.uk/jobs/united-kingdom",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "You must not use any part of the content on our website for any purposes without obtaining a licence to do so from us. (the terms name no automated reading; robots.txt permits the path, with a delay of 10 seconds)",
+          "link": "https://www.nurses.co.uk/gtc",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "HealthJobsUK",
+      "address": "https://www.healthjobsuk.com/job_list",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "forbidden",
+          "quote": "not read: robots.txt does not permit this address (the answer of the reader of setup for the robots.txt address of the site)",
+          "link": "https://www.healthjobsuk.com/robots.txt",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Civil Service Jobs",
+      "address": "https://www.civilservicejobs.service.gov.uk/csr/index.cgi",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "forbidden",
+          "quote": "not read: robots.txt does not permit this address (the answer of the reader of setup for the robots.txt address of the site)",
+          "link": "https://www.civilservicejobs.service.gov.uk/robots.txt",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "NHS Scotland Jobs",
+      "address": "https://apply.jobs.scot.nhs.uk/Home/Job",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "By clicking \"Allow Cookies\", you agree to the storing of cookies on your device to analyse site usage, and assist in our marketing efforts. (the page Terms & Conditions holds a cookie policy and a privacy statement only: no terms of use for the whole site were found; robots.txt answers 404)",
+          "link": "https://apply.jobs.scot.nhs.uk/TermAndCondition",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "HSC Northern Ireland Jobs",
+      "address": "https://jobs.hscni.net/Search?SearchCatID=66",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Jobs.hscni.net uses cookies to collect information about site usage. For more information see our Cookies Policy and Privacy Policy. (the site has no terms page: its footer links to Accessibility, About, Help, Privacy Policy and Cookies only; robots.txt answers 404)",
+          "link": "https://jobs.hscni.net/",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "GOV.UK jobs service (experimental)",
+      "address": "https://www.jobs.service.gov.uk/jobs",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "not read: robots.txt of this host cannot be read, so this address is not opened (the answer of the reader of setup for the robots.txt address of the site; no terms were read)",
+          "link": "https://www.jobs.service.gov.uk/robots.txt",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Barchester Healthcare",
+      "address": "https://jobs.barchester.com/",
+      "country": "GB",
+      "local": true,
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Learn more about who we are, how you can contact us and how we process personal data in our Privacy Policy. (the page Privacy and terms of use gave the reader no terms text, only the cookie window and the menu: the terms cannot be read; robots.txt permits each path)",
+          "link": "https://jobs.barchester.com/privacy-and-terms-of-use",
+          "read": "2026-12-26"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Priory",
+      "address": "https://jobs.priorygroup.com/postings.json",
+      "country": "GB",
+      "local": true,
+      "page": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{url}",
+        "location": "location.city",
+        "company": "Priory",
+        "max_ads": 100
+      },
+      "status": {
+        "pages": {
+          "state": "allowed",
+          "quote": "This website or any material part may be reproduced providing the material is not amended or modified in anyway, and providing Priory is acknowledged as the source. (the terms of the whole site name no automated reading; robots.txt permits the list and the ad pages that are read)",
+          "link": "https://jobs.priorygroup.com/legal",
+          "read": "2026-12-26"
+        }
+      },
+      "tested": "2026-12-26",
+      "ads": 26,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2025-11-18",
+          "2025-11-18",
+          "2025-12-12",
+          "2026-05-08",
+          "2026-07-01",
+          "2026-07-07",
+          "2026-07-20",
+          "2026-08-11",
+          "2026-08-17",
+          "2026-08-17",
+          "2026-08-17",
+          "2026-08-27",
+          "2026-09-01",
+          "2026-09-18",
+          "2026-09-25",
+          "2026-09-28",
+          "2026-09-28",
+          "2026-10-08",
+          "2026-10-22",
+          "2026-10-23",
+          "2026-10-26",
+          "2026-10-28",
+          "2026-11-02",
+          "2026-11-02",
+          "2026-11-02",
+          "2026-11-11"
+        ],
+        "own_titles": true
+      }
+    }
+  ]
+}

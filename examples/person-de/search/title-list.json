@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "tracks": {
+    "Lagerleitung": [
+      "Lagerleiter",
+      "Leiter Lagerlogistik",
+      "Leiter Lager",
+      "Lagerleitung",
+      "Leiter Logistik"
+    ],
+    "Teamleitung": [
+      "Teamleiter Lager",
+      "Schichtleiter Lager",
+      "Schichtführer Lager",
+      "Gruppenleiter Logistik"
+    ]
+  }
+}
