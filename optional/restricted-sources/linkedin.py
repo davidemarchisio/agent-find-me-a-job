@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """The reader for LinkedIn: the library first, then the guest search, and the read of one job page. No login.
 
-A search has three parts. The first part is the library of the script reader
-(script_reader.py), for the lists only: the ad texts are off, because the library would ask
-for the ad text of each job of a list with no pause, and the site then refuses after few
-jobs. The second part is the guest search of this file. It runs only for the titles that the
-library did not reach: the library is not installed, it knows no country of the pack, or it
-reported an error that is no refusal. The third part reads the ad text of each job that
-passed the title filter, one request for each job, through the door of this reader and at
-least conditions.SLOW seconds apart, with the same wait after the last request of the library. After a refusal of the site there is no next part: a
-block is a "no" for each part of this reader.
+A search has three parts. The
+first part is the library of the script reader (script_reader.py), with the ad texts on: the
+same call as for Indeed and Glassdoor. The second part is the guest search of this file. It
+runs only for the titles that the library did not reach: the library is not installed, it
+knows no country of the pack, the site refused that search, or the library reported an
+error. The third part reads the ad text of each job that has none, one request for each job,
+through the door of this reader and at least conditions.SLOW seconds apart.
 
 Commands: linkedin.py search PACK DAYS    one status line as JSON {"status", "error"}, then one
                                           line for each job: company, title, location, url,
@@ -24,23 +22,24 @@ Python:   search(items, titles, days, words, skip, place, codes)   (status, erro
           cards(page)                                       the jobs of one answer of the guest search
 
 The status of a search:
-    ok        it was read. When the guest search read a title, the error text says so
-    done      the one search of today was made before: no request
+    ok        jobs were read, or each search was read and found none. The error text names
+              each part that the site refused, and a title that the guest search read
     off       this reader is off: the user switched it off, or setup did not write it. No request
-    blocked   the site refused a request, today or in this run: no new request
+    blocked   the site refused each part, and no job was read
     failed    each other problem
 
 The rules:
-- One search a day, for all parts together. The library takes it, and the guest search and
-  the ad texts after it are parts of the same search.
+- A search has no limit of the day, and a refusal in the library ends no search: that title
+  goes to the guest search, and the next title is asked.
 - The requests of the library do not go through a door: script_reader.py says how the eight
   conditions hold for them. Each request of the guest search, of an ad text and of the read
-  of one page goes through one door of conditions.py.
+  of one page goes through one door of conditions.py. A refusal at a door ends the parts of
+  the door for this run and for the day (conditions.py): the jobs that were found stay
+  leads, and the next search asks the library again.
 - The guest search asks one time for each title: the first page of the answers, with no next
   page.
-- An ad text is one request for each job that passed the title filter, from the library or
-  from the guest search. A job that did not pass gets no request. After a block the jobs
-  that were found stay leads, with the ad texts that were read before it.
+- An ad text through the door is one request for each job with no ad text. Each such job
+  passed the title filter.
 - The place of the guest search is a country name of the pack. The site knows a country by one name
   only, and for a name that it does not know it answers with jobs of another country and
   gives no error. So the search asks with the names in their order, until an answer holds a
@@ -48,7 +47,7 @@ The rules:
   titles. With a pack of two names this is one more request, or one more for each title when
   no answer holds such a job. With no such answer the jobs of the first name are taken.
 - The read of one job page is for the expiry check and for a lead with no ad text, such as
-  a lead from an alert email. It takes no search of the day. A block of today closes it too.
+  a lead from an alert email. A block of a door of today closes it.
   An address that is not the page of one job on a host of this site is refused.
 - All parts use the pages that the site shows to a visitor. The switch of this reader opens
   them for this script only (reader type api): the page reader and an agent in a browser
@@ -138,47 +137,37 @@ def _texts(ask, leads):
 
 
 def search(items, titles, days, words=(), skip=(), place="", codes=(), library=None, environ=None, **door):
-    """(status, error, leads) of the one search of today: the library first, for the lists,
-    then the guest search for the titles that the library did not reach, then the ad texts.
-    After a block the leads that were found before it are given, and no new request is made.
-    A search where the guest search read a title says so in the error text, also with the
-    status ok."""
+    """(status, error, leads) of one search: the library first, then the guest search for the
+    titles that the library did not reach, then the ad text of each job that has none. A
+    refusal at the door ends the parts of the door: the leads that were found are given."""
     names = [name for name in ([place] if isinstance(place, str) else place) if isinstance(name, str) and name.strip()]
     today, sleep = door.get("today"), door.get("sleep", time.sleep)
     more = {name: value for name, value in (("library", library), ("environ", environ)) if value is not None}
     status, error, found, left = script_reader.reach(SOURCE, items, titles, days, words, skip, names, today=today,
-                                                     sleep=sleep, codes=codes, texts=False, **more)
-    if status not in ("ok", "failed") or (status == "failed" and not left):
+                                                     sleep=sleep, codes=codes, **more)
+    if status == "off":
         return status, error, found
     leads = {lead["url"]: lead for lead in found}
-    door = {**door, "wait": max(door.get("wait", 0), conditions.SLOW)}  # this site refuses fast requests
-    note = ""
+    door = {**door, "wait": max(door.get("wait", 0), conditions.SLOW), "search": False}  # this site refuses fast requests
+    notes, read = [error] if error else [], status == "ok"
     try:
         if left or any(lead["jd"] is None for lead in found):
             sleep(conditions.SLOW)  # the library made the last request, with no door: the first request of the door waits too
-        if left:
-            try:
-                conditions.free(SOURCE, 1, today)
-                taken = False
-            except conditions.Done:
-                taken = True  # the library took the search of today: the guest search is a part of the same search
-            ask = conditions.door(items, SOURCE, READER, **{**door, "search": not taken})
-            problem = _guest(ask, left, days, words or titles, skip, names, leads)
-            if problem:
-                return "failed", problem, list(leads.values())
-            note = f"the guest search read {len(left)} of {len(titles)} titles ({error})"
-        else:
-            ask = conditions.door(items, SOURCE, READER, **{**door, "search": False})
-        _texts(ask, list(leads.values()))
-    except conditions.Done as stop:
-        return "done", str(stop), list(leads.values())
-    except conditions.Blocked as stop:
-        return "blocked", str(stop), list(leads.values())
-    except conditions.Refused as stop:
-        return "off", str(stop), list(leads.values())
+            ask = conditions.door(items, SOURCE, READER, **door)
+            if left:
+                problem = _guest(ask, left, days, words or titles, skip, names, leads)
+                read = read or not problem
+                notes = [problem, *notes] if problem else [f"the guest search read {len(left)} of {len(titles)} titles", *notes]
+            _texts(ask, list(leads.values()))
+    except (conditions.Done, conditions.Blocked, conditions.Refused) as stop:
+        notes.insert(0, str(stop))
+        if not leads and not read:
+            return ("off" if isinstance(stop, conditions.Refused) else "blocked"), "; ".join(notes), []
     except (OSError, ValueError) as stop:
-        return "failed", type(stop).__name__, list(leads.values())
-    return "ok", note, list(leads.values())
+        notes.insert(0, type(stop).__name__)
+    if leads or read:
+        return "ok", "; ".join(notes), list(leads.values())
+    return (status if status in ("blocked", "failed") else "failed"), "; ".join(notes), []
 
 
 def page(items, url, **door):

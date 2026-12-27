@@ -8,56 +8,46 @@ THIRD-PARTY.md of this folder.
 
 Commands: the search of the system runs the file with the name of a source, indeed.py or
           glassdoor.py. Each of them calls main() of this file. The reader linkedin.py calls
-          reach() for the lists of its search, and reads the ad texts and the open titles itself:
+          reach() for the first part of its search, and reads the open titles itself:
               search PACK DAYS   one status line as JSON {"status", "error"}, then one line
                                  for each job: company, title, location, url, posted, jd
               page URL           always exit 3: this reader reads no page of one job
 Python:   search(source, items, titles, days, words, skip, names, codes)   (status, error, leads)
           reach(...)                                                 the same, and the titles that
-                                                                    the library did not reach.
-                                                                    texts=False: the lists only
+                                                                    the library did not reach
           switched_on(items, source)                                True when the reader is on
           rows(source, records)                                     the jobs of one answer of the library
           main(source, args)
 
 The status of a search:
-    ok        it was read
-    done      the one search of today was made before: no request
+    ok        it was read. When the site refused a part of the searches, the error text says so
     off       this reader is off: the user switched it off, or setup did not write it. No request
-    blocked   the site refused a request, today or in this run: no new request
+    blocked   the site refused each search of this run, and no job was read
     failed    each other problem, also a library that is not installed
 
-The library sends the requests itself, so they do not go through a door of conditions.py. The
-eight conditions hold here in this way:
+The search of each of the three sites works in one way: one call of the
+library for each title, with the place and the country of the pack, ROWS jobs, the age in
+hours, and the ad texts on. The library sends the requests itself, so they do not go through
+a door of conditions.py. The eight conditions hold here in this way:
 1. No login. The library gets the options of OPTIONS and no other. None of them carries a
    login, a cookie or a session, and conditions.check_options() reads each name.
-2. A block is a "no". When the library reports a refusal (status 401, 403 or 429), for a
-   list or for one ad text, the source is stopped for that day, for each reader of it. Each
-   other error of the library ends the search too. No new try: the one search of the day is
-   taken. The library reports a refusal only at the end of a call. For LinkedIn it would ask
-   for each ad text in a request of its own, with no pause and with no stop after a refusal.
-   So linkedin.py asks it for the lists only (texts=False), in pages of PAGE jobs, and reads
-   each ad text itself through a door of conditions.py. One exception, for LinkedIn only: the first answer
-   "too many requests" (429) for a list is a signal of the rate, as for a door. The search
-   waits conditions.RATE_WAIT seconds and makes that one call one more time. A second 429,
-   or a 429 for an ad text, is a block.
+2. A refusal is not passed around, and it does not end the search. When the library reports
+   a refusal for a list (status 401, 403 or 429), that title is left out and the next title
+   is asked. The same call is not made a second time. A refusal for one ad text leaves that
+   job with no ad text. A refusal stops no source for the day, and a search has no limit of
+   the day: the next search asks again.
 3. No proxy. The proxy option of the library is never passed, and check_options() refuses it.
    The library would also read a proxy from the environment: search() removes these variables
    first, so each request goes direct. No certificate file and no client name is passed.
-4. Low volume. One search a day for each source. One search is one call of the library for
-   each title of the user. The library asks for ROWS jobs, which is one page of its answer.
-   For Indeed one call is one request, with no place. For Glassdoor one call is one request
-   for the place of the pack (the library makes it also when no place is given), one request
-   for the list, and then one request for the ad texts of each 25 jobs of that list: 6
-   requests at most. For LinkedIn one call is one page of the list with the place of the
-   pack: one request with the ad texts off, and PAGED_ROWS jobs at most for one title. Two
-   calls are at least conditions.WAIT seconds apart, for LinkedIn conditions.SLOW seconds,
-   and the command waits conditions.WAIT seconds before it ends. This count is true for the version of the library that
-   script-reader-requirements.txt names. Another version is refused.
+4. Volume. One search is one call of the library for each title of the user, and two calls
+   are at least conditions.WAIT seconds apart. In one call the library asks for the list,
+   and for the ad texts in requests of its own: for LinkedIn one request for each job. The
+   command waits conditions.WAIT seconds before it ends. This is true for the version of the
+   library that script-reader-requirements.txt names. Another version is refused.
 5. Own use only. The leads go to the caller and to no other place.
 6. The status stays true. The search runs only when the reader type api is on for a source
    of that name in the pack: on by default, or switched on by the user. The state stays forbidden.
-7. The client name. This is the one named exception of the plan: the library sends its own
+7. The client name. This is the one named exception: the library sends its own
    client forms. For Indeed it presents itself as the phone app of the site. For Glassdoor it
    copies the network signature of a browser. For LinkedIn it sends the client name of a
    browser. The fixed text of each source says so. This file passes no client name and cannot change these forms.
@@ -65,11 +55,8 @@ eight conditions hold here in this way:
    also the list of email addresses that the library makes from an ad text. The ad text
    itself stays as the site gave it: it is the public text of the ad.
 
-The ad text: Indeed gives it in the answer of the search, so "jd" holds it as HTML. Glassdoor
-gives the ad texts in the requests that item 4 names. For LinkedIn with the ad texts off,
-"jd" is null here, and linkedin.py reads the ad texts. A job whose ad text did not
-come has "jd" null. Without the ad texts a job from Glassdoor cannot be scored, because this
-reader reads no page of one job.
+The ad text: "jd" holds it as HTML. A job whose ad text did not come has "jd" null. For
+LinkedIn, linkedin.py then asks for the ad text of such a job itself.
 
 Test: python3 optional/restricted-sources/test_script_reader.py
 """
@@ -89,15 +76,11 @@ import sources  # noqa: E402
 
 READER = "api"
 SOURCES = ("indeed", "glassdoor", "linkedin")  # the sources of this reader
-PAGED = ("linkedin",)  # a source where the library makes one request for each ad text: it is asked in small pages
-PLACED = ("glassdoor",)  # a source whose search carries the place of the pack, in one call for each title
-PAGE, PAGED_ROWS = 10, 50  # the jobs of one page of the list of such a source, and the most jobs for one title
 PLACES = {"uk": "United Kingdom", "usa": "United States"}  # the place of a search, where it is not the country name of the library
 PACKAGE = "python-jobspy"  # the name of the library in the package index
 REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "script-reader-requirements.txt")
-ROWS = 100  # the jobs of one call: one page of the answer of the library, so one request
+ROWS = 50  # the jobs of one call for one title
 REFUSAL = re.compile(r"status code (401|403|429)\b")  # in the error text of the library
-RATE = re.compile(r"status code %d\b" % conditions.RATE)  # "too many requests"
 NETWORK = ("http_proxy", "https_proxy", "all_proxy")  # the proxy variables of the environment, in lower case
 # The name of the library for a country code of a pack, for a pack with no country name that the library knows.
 CODES = {"DE": "germany", "GB": "uk", "US": "usa", "DK": "denmark", "FI": "finland", "NO": "norway", "SE": "sweden"}
@@ -158,18 +141,17 @@ def _call(scrape, source, options):
 
 def reach(source, items, titles, days, words=(), skip=(), names=(), library=_library, today=None, sleep=time.sleep,
           environ=os.environ, codes=(), texts=True):
-    """(status, error, leads, open) of the one search of today. open: the titles that the library
-    did not reach, when the search failed. names: the country names of the pack. codes: its
-    country codes, for a pack with no name that the library knows. The search is for one
-    country: the first one that the library knows. After a block or an error the leads that
-    were found before it are given. texts=False: the library reads the lists only, and the
-    caller asks for the ad texts itself."""
-    leads, left = {}, list(titles)
-    done = lambda status, error: (status, error, list(leads.values()), left if status == "failed" else [])  # noqa: E731
+    """(status, error, leads, open) of one search. open: the titles that the library did not
+    reach. names: the country names of the pack. codes: its country codes, for a pack with no
+    name that the library knows. The search is for one country: the first one that the library
+    knows. A search that the site refuses, or that fails, is left out, and the next title is
+    asked: the leads of each other title are given. today is not used: a search has no limit
+    of the day. texts=False: the library reads the lists only."""
+    leads, left, refused, failed = {}, list(titles), [], 0
+    done = lambda status, error: (status, error, list(leads.values()), list(left))  # noqa: E731
     try:
         if source not in SOURCES or not switched_on(items, source):
             raise conditions.Refused("this reader is off")
-        conditions.free(source, 1, today)  # before the import: a second search of the day loads no library
         for name in [name for name in environ if name.lower() in NETWORK]:
             del environ[name]  # condition 3: the library reads no network setting of the environment, also not when it loads
         scrape, countries = library()
@@ -177,53 +159,43 @@ def reach(source, items, titles, days, words=(), skip=(), names=(), library=_lib
                         if name in countries), None)
         if not country or not titles:
             return done("failed", "the library knows no country of this pack" if titles else "no title")
-        conditions.claim(source, 1, today)
-        paged = source in PAGED
-        calls, again = 0, paged
-        for title in titles:
-            for start in range(0, PAGED_ROWS, PAGE) if paged else (None,):
-                if calls:
-                    sleep(conditions.SLOW if paged else conditions.WAIT)
-                calls += 1
-                options = {"site_name": source, "search_term": title, "country_indeed": country, "results_wanted": ROWS,
-                           "hours_old": days * 24, "description_format": "html", "fetch_description": bool(texts), "verbose": 0}
-                if paged:  # one call is one page of the list, and the place is a part of the same request
-                    options.update(location=PLACES.get(country, country.title()), results_wanted=PAGE, offset=start)
-                elif source in PLACED:  # the library asks the site for the place also when none is given: the place costs no request
-                    options.update(location=PLACES.get(country, country.title()))
-                conditions.check_options(options)
-                records, error, warned = _call(scrape, source, options)
-                if again and RATE.search(error):  # "too many requests" for a list: one wait and one more try, as a door does
-                    again = False
-                    sleep(conditions.RATE_WAIT)
-                    records, error, warned = _call(scrape, source, options)
-                for lead in rows(source, records):
-                    if fetch_ats.on_track(lead["title"], words or titles, skip):
-                        leads.setdefault(lead["url"], lead)
-                refusal = REFUSAL.search(error + " " + warned)
-                if refusal:  # also for one ad text: the library made the request, and the site said no
-                    conditions.block(source, today)
-                    return done("blocked", f"the site refused a request (status {refusal[1]}): the source is stopped for today")
-                if error:
-                    return done("failed", "the library reported an error")  # its text can hold a part of a page
-                if len(records) < PAGE:
-                    break  # the last page of the list for this title
-            left.remove(title)
-    except conditions.Done as error:
-        return done("done", str(error))
-    except conditions.Blocked as error:
-        return done("blocked", str(error))
+        for number, title in enumerate(titles):
+            if number:
+                sleep(conditions.WAIT)
+            options = {"site_name": source, "search_term": title, "location": PLACES.get(country, country.title()),
+                       "country_indeed": country, "results_wanted": ROWS, "hours_old": days * 24,
+                       "description_format": "html", "fetch_description": bool(texts), "verbose": 0}
+            conditions.check_options(options)
+            try:
+                records, error, _ = _call(scrape, source, options)
+            except Exception:  # noqa: BLE001 - the code of another project: this title is left out, the next is asked
+                failed += 1
+                continue
+            for lead in rows(source, records):
+                if fetch_ats.on_track(lead["title"], words or titles, skip):
+                    leads.setdefault(lead["url"], lead)
+            refusal = REFUSAL.search(error)
+            if refusal:  # the site refused this list: the title stays open, and the next title is asked
+                refused.append(refusal[1])
+            elif error:
+                failed += 1  # its text can hold a part of a page: it is not passed on
+            else:
+                left.remove(title)
     except conditions.Refused as error:
         return done("off", str(error))
     except ImportError as error:
         return done("failed", str(error) if str(error).startswith(INSTALL) else "ImportError")
     except Exception as error:  # noqa: BLE001 - the code of another project: each error ends the search
         return done("failed", type(error).__name__)
-    return done("ok", "")
+    notes = [f"the site refused {len(refused)} of {len(titles)} searches (status {', '.join(sorted(set(refused)))})"] if refused else []
+    notes += [f"the library reported an error for {failed} of {len(titles)} searches"] if failed else []
+    if len(left) < len(titles) or leads:
+        return done("ok", "; ".join(notes))
+    return done("blocked" if refused else "failed", "; ".join(notes))
 
 
 def search(source, items, titles, days, *more, **named):
-    """(status, error, leads) of the one search of today: reach() with no list of the open titles."""
+    """(status, error, leads) of one search: reach() with no list of the open titles."""
     return reach(source, items, titles, days, *more, **named)[:3]
 
 

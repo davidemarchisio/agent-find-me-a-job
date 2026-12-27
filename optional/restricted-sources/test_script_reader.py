@@ -121,17 +121,15 @@ class Search(Case):
         self.assertEqual(self.search(load, titles=TITLES[:1], names=[], codes=["XX", "us", "DE"])[0], "ok")
         self.assertEqual([call["country_indeed"] for call in load.calls], ["usa"])  # one country: the first that the library knows
 
-    def test_one_call_for_each_title_and_one_call_is_one_page_of_the_library(self):
+    def test_one_call_for_each_title_with_the_place_and_the_ad_texts_of_the_site(self):
         load = library(FIRST, SECOND)
         self.search(load)
         self.assertEqual([call["search_term"] for call in load.calls], TITLES)
         for call in load.calls:
-            self.assertEqual((call["site_name"], call["country_indeed"], call["results_wanted"], call["hours_old"]),
-                             ("indeed", "germany", script_reader.ROWS, 72))
-            self.assertIs(call["fetch_description"], True)  # the ad texts of a list: Glassdoor gives them in no other way
-            self.assertNotIn("location", call)  # this site is asked with the country only
+            self.assertEqual((call["site_name"], call["location"], call["country_indeed"], call["results_wanted"], call["hours_old"]),
+                             ("indeed", "Germany", "germany", 50, 72))
+            self.assertIs(call["fetch_description"], True)
         self.assertEqual(self.waits, [conditions.WAIT])  # between the two calls
-
     def test_the_search_of_the_second_site_carries_the_place_of_the_pack(self):
         load = library(FIRST)
         self.search(load, source="glassdoor", titles=TITLES[:1])  # the library asks the site for the place in each case
@@ -145,7 +143,7 @@ class Search(Case):
         load = library(FIRST, SECOND)
         self.search(load)
         passed = {name for call in load.calls for name in call}
-        self.assertEqual(passed, {"site_name", "search_term", "country_indeed", "results_wanted", "hours_old",
+        self.assertEqual(passed, {"site_name", "search_term", "location", "country_indeed", "results_wanted", "hours_old",
                                   "description_format", "fetch_description", "verbose"})
         for name in ("proxies", "ca_cert", "user_agent"):
             self.assertNotIn(name, passed)
@@ -171,43 +169,54 @@ class Search(Case):
         self.search(library(FIRST))
         self.assertEqual(list(self.environ), ["KEPT"])
 
-    def test_a_refusal_of_the_site_stops_the_source_for_the_day(self):
+    def test_a_search_that_the_site_refuses_is_left_out_and_the_next_title_is_asked(self):
         for code in (401, 403, 429):
             with self.subTest(code=code):
                 self.setUp()
-                load = library(Answer(job("inv0001", "Lagerleiter", "Kranwerk"),
-                                      error=f"response status code {code} (blocked: use a proxy)"))
-                status, error, leads = self.search(load)
-                self.assertEqual((status, len(leads), len(load.calls)), ("blocked", 1, 1))  # no call for the second title
+                load = library(Answer(error=f"response status code {code} (blocked: use a proxy)"), SECOND)
+                status, error, leads, left = script_reader.reach("indeed", self.items, TITLES, 3, library=load, today=TODAY,
+                                                                 sleep=self.waits.append, environ=self.environ, names=["Germany"])
+                self.assertEqual((status, len(leads), len(load.calls), left), ("ok", 2, 2, TITLES[:1]))  # the second title is read
+                self.assertIn(f"the site refused 1 of 2 searches (status {code})", error)
                 self.assertNotIn("proxy", error)
-                self.assertTrue(conditions.blocked_today("indeed", TODAY))
-                again = library(FIRST)
-                self.assertEqual(self.search(again)[0], "blocked")
-                self.assertEqual(again.calls, [])
+                self.assertFalse(conditions.blocked_today("indeed", TODAY))  # no stop for the day
+                again = library(FIRST, SECOND)
+                self.assertEqual((self.search(again)[0], len(again.calls)), ("ok", 2))  # the next search asks again
 
-    def test_each_other_error_of_the_library_ends_the_search_and_its_text_is_not_passed_on(self):
-        load = library(Answer(error="API error: a part of a page"), SECOND)
-        self.assertEqual(self.search(load), ("failed", "the library reported an error", []))
-        self.assertEqual(len(load.calls), 1)
+    def test_a_site_that_refuses_each_search_gives_the_status_blocked_and_no_stop_for_the_day(self):
+        refusal = Answer(error="response status code 403 (blocked: use a proxy)")
+        load = library(refusal, refusal)
+        status, error, leads = self.search(load)
+        self.assertEqual((status, leads, len(load.calls)), ("blocked", [], 2))
+        self.assertIn("the site refused 2 of 2 searches (status 403)", error)
         self.assertFalse(conditions.blocked_today("indeed", TODAY))
-        self.assertEqual(self.search(library(FIRST))[0], "done")  # the search of the day is taken: no new try
 
+    def test_a_refusal_for_one_ad_text_ends_nothing(self):
+        load = library(Answer(job("inv0001", "Lagerleiter", "Kranwerk", description=None),
+                              warnings=["job 3: response status code 429 (blocked: use a proxy)"]), SECOND)
+        status, error, leads = self.search(load)
+        self.assertEqual((status, error, len(leads), len(load.calls)), ("ok", "", 2, 2))
+    def test_an_error_of_the_library_leaves_that_title_out_and_its_text_is_not_passed_on(self):
+        load = library(Answer(error="API error: a part of a page"), SECOND)
+        status, error, leads = self.search(load)
+        self.assertEqual((status, len(leads), len(load.calls)), ("ok", 2, 2))
+        self.assertEqual(error, "the library reported an error for 1 of 2 searches")
+        load = library(Answer(error="API error: a part of a page"), Answer(error="API error"))
+        self.assertEqual(self.search(load), ("failed", "the library reported an error for 2 of 2 searches", []))
     def test_an_error_inside_the_library_fails_the_search(self):
         def broken():
             def scrape(**options):
                 raise RuntimeError("inside the library")
             return scrape, {"germany"}
-        self.assertEqual(self.search(broken), ("failed", "RuntimeError", []))
-
-    def test_one_search_a_day_for_each_source_and_the_second_loads_no_library(self):
+        self.assertEqual(self.search(broken), ("failed", "the library reported an error for 2 of 2 searches", []))
+    def test_a_search_has_no_limit_of_the_day_and_each_source_has_its_own_search(self):
         self.assertEqual(self.search(library(FIRST, SECOND))[0], "ok")
-        again = mock.Mock(side_effect=AssertionError("the library is not loaded"))
-        self.assertEqual(self.search(again)[0], "done")
+        again = library(FIRST, SECOND)
+        self.assertEqual((self.search(again)[0], len(again.calls)), ("ok", 2))  # the same day: the site is asked again
         other = library(Answer(job("x", "Lagerleiter", "Kranwerk", job_url="https://www.glassdoor.de/job-listing/j?jl=1"), source="glassdoor"))
-        status, _, leads = self.search(other, source="glassdoor")  # the other source has its own search
+        status, _, leads = self.search(other, source="glassdoor")
         self.assertEqual((status, [lead["url"] for lead in leads]), ("ok", ["https://www.glassdoor.de/job-listing/j?jl=1"]))
         self.assertEqual(other.calls[0]["site_name"], "glassdoor")
-
     def test_with_no_switch_there_is_no_call_and_no_search_is_taken(self):
         self.items = [entry("indeed", on=False), entry("indeed-browser"), entry("glassdoor")]
         load = library(FIRST)
@@ -241,8 +250,8 @@ class Search(Case):
         self.assertIn("another version", error)
 
 
-class Paged(Case):
-    """LinkedIn: the library makes one request for each ad text, so one call is one small page."""
+class Third(Case):
+    """LinkedIn is the third site of the library: the same call as for the other two."""
 
     def setUp(self):
         super().setUp()
@@ -253,64 +262,38 @@ class Paged(Case):
                 for number in range(first, first + count)]
         return Answer(*jobs, source="linkedin", **more)
 
-    def test_one_call_is_one_page_with_the_place_and_the_ad_texts_and_the_last_page_ends_a_title(self):
-        load = library(self.page(1, script_reader.PAGE), self.page(11, 3), self.page(21, 0))
+    def test_one_call_for_each_title_with_the_place_and_the_ad_texts(self):
+        load = library(self.page(1, 10), self.page(11, 3))
         status, error, leads, left = script_reader.reach("linkedin", self.items, TITLES, 3, library=load, today=TODAY,
                                                          sleep=self.waits.append, environ=self.environ, names=["Deutschland", "Germany"])
         self.assertEqual((status, error, len(leads), left), ("ok", "", 13, []))
-        self.assertEqual([(call["search_term"], call["offset"]) for call in load.calls],
-                         [(TITLES[0], 0), (TITLES[0], script_reader.PAGE), (TITLES[1], 0)])
+        self.assertEqual([(call["site_name"], call["search_term"], call["location"], call["results_wanted"], call["hours_old"])
+                          for call in load.calls], [("linkedin", title, "Germany", 50, 72) for title in TITLES])
         for call in load.calls:
-            self.assertEqual((call["site_name"], call["location"], call["results_wanted"], call["hours_old"]),
-                             ("linkedin", "Germany", script_reader.PAGE, 72))
             self.assertIs(call["fetch_description"], True)
+            self.assertNotIn("offset", call)
             conditions.check_options(call)
-        self.assertEqual(self.waits, [conditions.SLOW] * 2)
+        self.assertEqual(self.waits, [conditions.WAIT])
+
+    def test_a_refused_title_and_a_failed_title_stay_open_for_the_guest_search(self):
+        load = library(self.page(1, 2), Answer(error="response status code 429 (blocked: use a proxy)", source="linkedin"),
+                       Answer(error="unexpected page with no jobs (blocked?)", source="linkedin"))
+        status, error, leads, left = script_reader.reach("linkedin", self.items, [*TITLES, "Leiter Lagerlogistik"], 3, library=load,
+                                                         today=TODAY, sleep=self.waits.append, environ=self.environ, names=["Germany"])
+        self.assertEqual((status, len(leads), len(load.calls), left), ("ok", 2, 3, [TITLES[1], "Leiter Lagerlogistik"]))
+        self.assertIn("status 429", error)
+        self.assertFalse(conditions.blocked_today("linkedin", TODAY))
 
     def test_with_the_ad_texts_off_the_library_reads_the_lists_only(self):
         load = library(self.page(1, 2))
         self.search(load, source="linkedin", titles=TITLES[:1], texts=False)
         self.assertEqual([call["fetch_description"] for call in load.calls], [False])
-        conditions.check_options(load.calls[0])
 
-    def test_a_title_has_a_limit_of_jobs(self):
-        load = library(*(self.page(1 + 10 * number, script_reader.PAGE) for number in range(9)))
-        self.search(load, source="linkedin", titles=TITLES[:1])
-        self.assertEqual(len(load.calls), script_reader.PAGED_ROWS // script_reader.PAGE)
-
-    def test_a_refusal_for_one_ad_text_stops_the_source_and_names_the_status(self):
-        load = library(self.page(1, script_reader.PAGE, warnings=["job 3: response status code 429 (blocked: use a proxy)"]))
-        status, error, leads = self.search(load, source="linkedin")
-        self.assertEqual((status, len(leads), len(load.calls)), ("blocked", script_reader.PAGE, 1))  # no next page, no next title
-        self.assertIn("status 429", error)
-        self.assertNotIn("proxy", error)
-        self.assertTrue(conditions.blocked_today("linkedin", TODAY))
-
-    def test_too_many_requests_for_a_list_gets_one_wait_and_one_new_try_and_the_second_is_a_block(self):
-        many = Answer(error="response status code 429 (blocked: use a proxy)", source="linkedin")
-        load = library(many, self.page(1, 2), many)
-        status, error, leads = self.search(load, source="linkedin")
-        self.assertEqual((status, len(leads), len(load.calls)), ("blocked", 2, 3))  # the second 429 of the search: no new try
-        self.assertEqual(load.calls[0], load.calls[1])  # the same call one more time
-        self.assertEqual(self.waits, [conditions.RATE_WAIT, conditions.SLOW])
-        self.assertIn("status 429", error)
-        self.setUp()
-        load = library(Answer(error="response status code 403 (blocked: use a proxy)", source="linkedin"))
-        self.assertEqual((self.search(load, source="linkedin")[0], len(load.calls)), ("blocked", 1))  # 403: no new try
-
-    def test_an_error_that_is_no_refusal_leaves_the_titles_that_were_not_reached(self):
-        load = library(self.page(1, 2), Answer(error="unexpected page with no jobs (blocked?)", source="linkedin"))
-        status, _, leads, left = script_reader.reach("linkedin", self.items, [*TITLES, "Leiter Lagerlogistik"], 3, library=load,
-                                                     today=TODAY, sleep=self.waits.append, environ=self.environ, names=["Germany"])
-        self.assertEqual((status, len(leads), left), ("failed", 2, [TITLES[1], "Leiter Lagerlogistik"]))
-        self.assertFalse(conditions.blocked_today("linkedin", TODAY))
-
-    def test_a_library_that_is_not_installed_leaves_each_title_and_takes_no_search(self):
+    def test_a_library_that_is_not_installed_leaves_each_title(self):
         def load():
             raise ImportError(script_reader.INSTALL)
         self.assertEqual(script_reader.reach("linkedin", self.items, TITLES, 3, library=load, today=TODAY, environ=self.environ)[::3],
                          ("failed", TITLES))
-        conditions.free("linkedin", 1, TODAY)
 
 
 class Command(Case):
