@@ -584,6 +584,10 @@ class Dupes(Rows):
                                        ("done", "101")])
         self.assertEqual(self.dupes(board, apply=True, same_role=same(YES), apps=apps)[1], [])
 
+    def test_the_dated_copy_goes_to_the_folder_backups_beside_the_state_as_for_each_other_tool(self):
+        job_same.dupes(self.db, DupeBoard([]), NOW, apply=True)
+        self.assertEqual([p.name for p in Path(self.db).parent.iterdir() if p.is_dir() and list(p.glob("*.db"))], ["backups"])
+
     def test_a_board_that_gives_no_card_list_changes_nothing(self):
         with self.assertRaises(RuntimeError):
             job_same.dupes(self.db, lambda *args: None, NOW, apply=True, backup_dir=self.tmp / "b")

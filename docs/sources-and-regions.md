@@ -33,7 +33,7 @@ python3 scripts/setup_sources.py screen PACK
 python3 scripts/sources.py status PACK
 ```
 
-The first command shows the sources in four groups: on, your choice, off, blocked. Each line names the status, the deciding sentence, its link and the date. The second prints one line for each source: the address, the reader type and the status as it is shown.
+The first command shows the sources in four groups: on, your choice, off, blocked. Each line names the status, the deciding sentence, its link and the date. The second prints one line for each status of a source: the address, the reader type and the status as it is shown.
 
 The four groups, by what you can do:
 

@@ -31,7 +31,7 @@ France Travail is not one of the five. It has a text here and no reader.
 | `texts.json` | The fixed text for each source. Setup shows the text with the reader. |
 | `conditions.py` | The conditions as code. Each reader of this folder uses them. |
 | `entries/` | One JSON file for each reader: the source entry that setup writes into your sources file. A file with `"default": true` is a reader that is on by default. A source with no file here has no reader yet, and setup shows no switch for it. |
-| `linkedin.py` | The reader for LinkedIn. A search asks the library JobSpy first, with the ad texts. Then the guest search of this file reads the job titles that the library did not reach: the library is not installed, or it reported an error that is no refusal. After a refusal of the site no part goes on. The file also reads the page of one job. |
+| `linkedin.py` | The reader for LinkedIn. A search asks the library JobSpy first, for the job lists only. Then the guest search of this file reads the job titles that the library did not reach: the library is not installed, or it reported an error that is no refusal. Then the file reads the ad text of each job that passed your title filter, one request for each job and at least 3 seconds apart. After a refusal of the site no part goes on. The file also reads the page of one job. |
 | `arbeitsagentur.py` | The reader for the Bundesagentur für Arbeit: the search interface of its job board, and the ad text of one job. Its entry is for the Germany pack only, and it is not in `regions/de/`. |
 | `script_reader.py` | The script reader for Indeed, Glassdoor and LinkedIn: one search through the library JobSpy. The search runs it by the files `indeed.py`, `glassdoor.py` and `linkedin.py`. |
 | `script-reader-requirements.txt` | The dependency list of the script reader: JobSpy, with one fixed version. The base install does not need it. |
@@ -58,7 +58,7 @@ They are part of each reader. They are not a setting, and no option turns one of
 7. **An honest client name** in each request that the code of this project makes.
 8. **No contact data** that a site keeps behind a captcha. **No key** is in this folder, with one exception: the public client name of the web app of the Bundesagentur für Arbeit, in the reader for that site. It is no secret and it belongs to no user.
 
-One exception is named in condition 7. The script reader for Indeed and Glassdoor sends its requests through the library JobSpy, and JobSpy sends its own client forms: for Indeed it presents itself as the phone app of the site, and for Glassdoor it copies the network signature of a browser. This project cannot change these forms. The text of each source says so. The browser reader does not have this point.
+One exception is named in condition 7. The script readers for Indeed and Glassdoor and the first part of the reader for LinkedIn send their requests through the library JobSpy, and JobSpy sends its own client forms: for Indeed it presents itself as the phone app of the site, for Glassdoor it copies the network signature of a browser, and for LinkedIn it sends the client name of a browser. This project cannot change these forms. The text of each source says so. The browser reader does not have this point.
 
 ## How to switch a reader on or off
 
@@ -76,7 +76,7 @@ The first command shows each reader with its text and its state. The second and 
 
 The search runs the file of a reader as a command. It does so only for a source that is on. Nothing in the base install imports a file of this folder.
 
-- The search of the day: one request for each of your job titles. This holds for the script readers for Indeed and Glassdoor. The reader for LinkedIn asks the library for pages of 10 jobs, 50 jobs at most for one title: one request for a page and one for the ad text of each job of that page. Without the library its guest search makes one request for each title, and then one for the ad text of each job that passed your title filter. The script reader for Glassdoor makes one more request for the ad texts of each 25 jobs of a list. A second search on the same day makes no request.
+- The search of the day: one request for each of your job titles. This holds for the script readers for Indeed and Glassdoor. The reader for LinkedIn asks the library for pages of 10 jobs, 50 jobs at most for one title: one request for a page. Without the library its guest search makes one request for each title, or two when the pack holds two names of its country and the first name gave no job of the pack. Then the reader makes one request for the ad text of each job that passed your title filter. The script reader for Glassdoor makes one more request for the place of your pack, and one for the ad texts of each 25 jobs of a list. A second search on the same day makes no request.
 - The read of the page of one job: for the weekly check that an ad is still open, and for a lead that has no ad text. The reader for the Bundesagentur für Arbeit gets each ad text this way: one request for a job that the search took in.
 - After a block the reader stops that source for that day, for the search and for the read of one page.
 
@@ -86,14 +86,14 @@ Each of these two sites has a script reader (reader type `api`) and a browser re
 
 Beside the script reader for Indeed, Indeed gives jobs inside its rules: its own connector, which is a channel by hand in this version, and your Indeed alert emails. Setup says this with the text of the reader.
 
-**The script reader.** It needs the library JobSpy. Setup shows the install step for a script reader that is on, and it runs the step only after your yes. Without the library the reader reports that it is not installed, and the search gets no ad from that site:
+**The script reader.** It needs the library JobSpy. Setup shows the install step for a script reader that is on, and for the reader for LinkedIn when it is on, and it runs the step only after your yes. Without the library the reader reports that it is not installed, and the search gets no ad from that site:
 
 ```
 python3 optional/restricted-sources/install_script_reader.py
 python3 optional/restricted-sources/install_script_reader.py run
 ```
 
-The first command says if the install is needed. Neither command asks for admin rights. The second installs the version that `script-reader-requirements.txt` names, and only when a script reader of one of the two sites is on. One search is one call of the library for each of your job titles. The reader never passes the proxy option of the library. It reads no page of one job: the weekly check that an ad is still open does not work for these two sites. Indeed gives the ad text with the search. Glassdoor gives the ad texts of a list in one more request for each 25 jobs.
+The first command says if the install is needed. Neither command asks for admin rights. The second installs the version that `script-reader-requirements.txt` names, and only when a script reader of one of the two sites, or the reader for LinkedIn, is on. One search is one call of the library for each of your job titles. The reader never passes the proxy option of the library. It reads no page of one job: the weekly check that an ad is still open does not work for these two sites. Indeed gives the ad text with the search. Glassdoor gives the ad texts of a list in one more request for each 25 jobs.
 
 **The browser reader.** An agent with a browser does the reading: this folder holds no browser. The agent gets its task from the first command, asks the second before each address, and gives its lines to the last:
 

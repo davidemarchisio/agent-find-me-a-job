@@ -83,10 +83,10 @@ def missing():
 class Table:
     """An answer in the form of the table of the library."""
 
-    def __init__(self, *jobs, error=None, warnings=()):
+    def __init__(self, *jobs, error=None, warnings=(), text="<p>Aus der Bibliothek.</p>"):
         self.jobs = [{"job_url": "https://www.linkedin.com/jobs/view/%s" % number, "title": title, "company": "Kranwerk",
                       "location": "Musterstadt, Germany", "date_posted": datetime.date(2030, 6, 28),
-                      "description": "<p>Aus der Bibliothek.</p>", "emails": ["invented-mail"]} for number, title in jobs]
+                      "description": text, "emails": ["invented-mail"]} for number, title in jobs]
         self.attrs = {"errors": {"linkedin": error} if error else {}, "warnings": {"linkedin": list(warnings)} if warnings else {}}
 
     def to_dict(self, form):
@@ -168,7 +168,7 @@ class Search(Case):
     def test_each_request_waits_and_carries_the_one_client_name_and_no_cookie(self):
         get = site(FIRST, SECOND)
         self.search(get)
-        self.assertEqual(self.waits, [conditions.WAIT] * 3)
+        self.assertEqual(self.waits, [conditions.SLOW] * 4)  # one wait before the first request of the door, then slower than its least wait
         for _, headers in get.asked:
             self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
 
@@ -215,9 +215,43 @@ class Library(Case):
                           ("https://www.linkedin.com/jobs/view/4003", "<p>Aus der Bibliothek.</p>")])
         self.assertEqual([(call["site_name"], call["search_term"], call["location"]) for call in load.calls],
                          [("linkedin", "Lagerleiter", "Germany"), ("linkedin", "Teamleiter Lager", "Germany")])
-        self.assertTrue(all(call["fetch_description"] is True for call in load.calls))  # the ad texts are on
+        self.assertTrue(all(call["fetch_description"] is False for call in load.calls))  # the lists only
         self.assertNotIn("invented-mail", json.dumps(leads))
         self.assertEqual(self.search(get, library=load)[0], "done")  # one search a day for both parts
+
+    def test_the_ad_texts_of_the_jobs_of_the_library_come_through_the_door_at_a_slow_pace(self):
+        get = site()
+        load = library(Table(("4001", "Lagerleiter"), ("4002", "Buchhalter"), text=None), Table(("4003", "Teamleiter Lager"), text=None))
+        status, error, leads = self.search(get, library=load)
+        self.assertEqual((status, error), ("ok", ""))
+        self.assertEqual([url for url, _ in get.asked],  # one request for each job that passed the title filter, and no other
+                         ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
+        self.assertEqual([lead["jd"] for lead in leads], ["<p>Sie leiten das Lager in Musterstadt.</p>"] * 2)
+        self.assertEqual(self.waits, [conditions.SLOW] * 3)  # between the two calls, before the first ad text, between the two ad texts
+        for _, headers in get.asked:
+            self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
+        self.assertEqual(self.search(get, library=load)[0], "done")
+
+    def test_a_refusal_for_an_ad_text_stops_the_source_and_keeps_the_jobs_that_were_found(self):
+        get = site((200, AD.encode()), (403, b""))
+        load = library(Table(("4001", "Lagerleiter"), ("4003", "Lagerleiter"), ("4004", "Lagerleiter"), text=None))
+        status, error, leads = self.search(get, titles=TITLES[:1], library=load)
+        self.assertEqual((status, len(get.asked)), ("blocked", 2))  # no request for the third ad text
+        self.assertIn("status 403", error)
+        self.assertEqual([lead["jd"] for lead in leads], ["<p>Sie leiten das Lager in Musterstadt.</p>", None, None])
+        self.assertTrue(conditions.blocked_today("linkedin", TODAY))
+
+    def test_the_ad_texts_come_for_the_jobs_of_the_library_and_of_the_guest_search(self):
+        get = site(SECOND)
+        load = library(Table(("4001", "Lagerleiter"), text=None), Table(error="an answer that is no list"))
+        status, error, leads = self.search(get, library=load)
+        self.assertEqual(status, "ok")
+        self.assertIn("the guest search read 1 of 2 titles", error)
+        asked = [url for url, _ in get.asked]
+        self.assertIn("keywords=Teamleiter+Lager", asked[0])  # the list of the title that the library did not reach
+        self.assertEqual(asked[1:], ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
+        self.assertEqual([lead["jd"] for lead in leads], ["<p>Sie leiten das Lager in Musterstadt.</p>"] * 2)
+        self.assertEqual(self.waits, [conditions.SLOW] * 4)  # the two calls, the first request of the door, the two ad texts
 
     def test_the_guest_search_reads_only_the_titles_that_the_library_did_not_reach(self):
         get, load = site(SECOND), library(Table(("4001", "Lagerleiter")), Table(error="an answer that is no list"))

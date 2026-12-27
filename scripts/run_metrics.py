@@ -6,7 +6,7 @@
 Python: render(runs) rebuilds the file and returns the lines to show (scripts/job_run.py calls it).
 
 A run is a folder with a pass.json (scripts/job_run.py writes it). Its row holds the tokens of its
-model calls (the files *tokens.jsonl of the folder). record adds the session of Claude Code that
+model calls (the field tokens of pass.json) and their cost (the files *tokens.jsonl of the folder). record adds the session of Claude Code that
 ran the search (the variable CLAUDE_CODE_SESSION_ID) to the file session.txt of the folder: the
 row then adds the tokens and the cost of that session, the messages that the user typed, the tool
 calls that the user refused and the interruptions. An interruption is one time that the run

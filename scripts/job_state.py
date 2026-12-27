@@ -152,7 +152,22 @@ def stand_in(key):
 
 
 def connect(path):
-    con = sqlite3.connect(path)
+    return _ready(sqlite3.connect(path))
+
+
+def read_copy(path):
+    """A copy of the state in memory, with the tables of now. The file is opened read-only: no byte of it
+    changes, also not for a file from before a table or a column."""
+    src = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        con = sqlite3.connect(":memory:")
+        src.backup(con)
+    finally:
+        src.close()
+    return _ready(con)
+
+
+def _ready(con):
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
     for column in {"source", "open_check"} - {r["name"] for r in con.execute("pragma table_info(jobs)")}:

@@ -25,8 +25,9 @@ The words of a country come from job_state.pack_words: the legal forms, the gend
 place of work, the words of a site address and the job platforms.
 
   python3 scripts/job_same.py check "<Company>" "<Title>" [--ad <file>]   before a card that the user adds by hand
-      exit 0 = no match; 1 = match (one line for each); 2 = no check was possible (board, tracker or database)
-  python3 scripts/job_same.py dupes [--apply]   job cards that are twins; --apply closes all but the oldest
+      exit 0 = no match; 1 = match (one line for each); 2 = no check was possible (board, tracker, database, ad file or model)
+  python3 scripts/job_same.py dupes [--apply]   job cards that are twins; --apply closes each other todo card: the
+      kept card is a done one, else one in progress, else the oldest todo
 Test: python3 scripts/test_job_same.py
 """
 import argparse
@@ -515,7 +516,7 @@ def dupes(db, board, now, apply=False, backup_dir=None, same_role=None, apps=())
     if not isinstance(tasks, list):
         raise RuntimeError("board list gave no card list: nothing changed")
     if apply:
-        job_state.backup(db, backup_dir or Path(db).parent / "job-search-backups", now)
+        job_state.backup(db, backup_dir or Path(db).parent / "backups", now)
     con = job_state.connect(db)
     try:
         if apply:  # a run that stopped between the done card and the save left rows on the closed card: move them now

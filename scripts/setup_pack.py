@@ -20,6 +20,7 @@ Commands:
   setup_pack.py check               exit 0 when the step is done; if not, each missing part
 
 Exit 3 means "save and stop": the token limit of the agents is reached. All that was saved stays saved.
+Exit 1: a problem, with its message, or `check` found a missing part. Exit 2: the call is wrong.
 
 The rules:
 - The pack is the shipped pack that names the country of the profile (regions/<pack>/region.json,
@@ -55,6 +56,8 @@ LETTER = ("letter_length", "letter_counts", "greeting_closing", "formality", "se
           "salary")
 ONE_SOURCE = "I found only one source for these rules. I use a careful value until you change it."
 NO_SOURCE = "No page that was read gives these rules. I use a careful value until you change it."
+NOT_AGREED = ("The pages that were read do not agree on these rules, or they give no number. "
+              "I use a careful value until you change it.")
 USUAL = "usual"  # the value photo of the rule photo_personal_data, where a CV has a photo as a rule
 
 
@@ -203,9 +206,10 @@ def rules(which=""):
         weak = {topic: rule for topic, rule in saved.items() if rule["state"] != "confirmed"}
         lines = []
         for sentence, group in ((ONE_SOURCE, [t for t in weak if _hosts(weak[t]) == 1]),
-                                (NO_SOURCE, [t for t in weak if _hosts(weak[t]) != 1])):
+                                (NO_SOURCE, [t for t in weak if _hosts(weak[t]) == 0]),
+                                (NOT_AGREED, [t for t in weak if _hosts(weak[t]) > 1])):
             lines += [sentence, *(_shown(topic, weak[topic]) for topic in group)] if group else []
-        return lines + [f"{len(saved) - len(weak)} more rules have two sources or more: `rules all` shows each rule"]
+        return lines + [f"{len(saved) - len(weak)} more rules are confirmed by two sources or more: `rules all` shows each rule"]
     topics = {"cv": CV, "letter": LETTER, "all": tuple(saved)}[which]
     lines = [_shown(topic, saved[topic]) for topic in topics if topic in saved]
     fields = {"cv": ("paper", "page_limits", "section_order"), "letter": ("page_limits", "avoid_phrases")}.get(which, ())

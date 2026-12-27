@@ -121,7 +121,7 @@ Write the card:
 
 Do this step only when the user says that the application is sent. With `test`, nothing is sent: do not do this step.
 
-1. Run `python3 scripts/tracker.py add --company "<employer>" --role "<role>" --method "<channel>"`, with the company and the role of the row that has the stage "prepared, not sent". The check of step 2 prints that row. The row gets the date of today and the stage of a sent application. With another spelling of the two names, a second row is made, and the first row stays "prepared, not sent".
+1. Run `python3 scripts/tracker.py add --company "<employer>" --role "<role>" --method "<channel>"`, with the company and the role of the row that has the stage "prepared, not sent". The check of step 2 prints that row. The row gets the date of today and loses the stage "prepared, not sent". With another spelling of the two names, a second row is made, and the first row stays "prepared, not sent".
 2. Run `python3 scripts/board.py move <number> applied`.
 
 ## Step 10: Report

@@ -10,7 +10,8 @@ only: the sources file of the pack, and the two files of the run in the folder o
 Commands:
     start [PACK [COUNTRY]]     begin a run, or go on with the run that was stopped. With no
                                pack: the first pack of the profile. With no country: the
-                               country of the person. It prints what was kept.
+                               country of the person when the pack covers it, else the
+                               first country of the pack. It prints what was kept.
     fetch PACK URL [--plain]   the text of one page, through the page reader: the terms, a
                                page with links. --plain: one plain request, with its status
     may PACK READER URL        for an agent in a browser, before it opens an address:
@@ -291,6 +292,14 @@ def _door(pack, items, check=None):
     return door
 
 
+def _own_country(pack):
+    """The country of a run with no named country: the country of the person when the pack covers it,
+    else the first country of the pack."""
+    listed = settings.get(f"region.{pack}.countries")
+    own = str(_optional("profile.person.country", "")).upper()
+    return own if own in [str(code).upper() for code in listed] else listed[0]
+
+
 def start(pack=None, country=None, today=None):
     """Begin a run or go on with the open one. It gives what was kept and what is left."""
     pack = pack or settings.get("profile.regions")[0]
@@ -313,7 +322,7 @@ def start(pack=None, country=None, today=None):
         if os.path.exists(_file(pack, "-ads.json")):  # the kept ads are those of one run
             os.remove(_file(pack, "-ads.json"))
         _note(pack, started=(today or dt.date.today()).isoformat(),
-              country=(country or settings.get(f"region.{pack}.countries")[0]).upper(),
+              country=(country or _own_country(pack)).upper(),
               checked=0, tokens=0, stopped="-", state="open")
         settings.clear(f"sources.{pack}.run.ended")
     written = write_default_readers(pack) if new else []

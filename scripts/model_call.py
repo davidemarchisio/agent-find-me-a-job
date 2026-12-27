@@ -15,12 +15,14 @@ Each call runs filtered:
   calendar) load only with the settings file of the user. Such a call gets that file, with its hooks and its
   plugins. It still gets no project file and no saved session, each tool that the caller does not name is
   refused, and the caller passes deny rules for the tools that a rule of that file could permit.
-- Few environment values: the names of ENV and the language values (LC_*). A page or an ad
+- Few environment values: the names of ENV, the language values (LC_*) and the names that the caller
+  of start() adds, never a name of NEVER. A page or an ad
   is untrusted text, and it could make a model send any other value out.
 - The API key and the login tokens of the user are never passed, to no call. The program logs in from its own
   file in the home folder, so the user must be logged in with a plan.
 
-The model name comes from the default block of scripts/settings.py when the caller gives none.
+The model name is the setting computer.models.default when the caller gives none: the value of the
+computer file, or the one of the default block of scripts/settings.py.
 The token record is the file model-calls.jsonl in the logs folder of the personal folder.
 """
 import argparse

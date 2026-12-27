@@ -76,7 +76,7 @@ After a success on the local test form: nothing left this computer. Write `pytho
 
 After a success on a form of an employer:
 
-1. Run `python3 scripts/tracker.py add --company "<employer>" --role "<role>" --method "<channel>"`, with the company and the role of the row of step 1, letter for letter. The row that was prepared and not sent gets the date of today and the stage of a sent application. With another spelling of the two names, a second row is made.
+1. Run `python3 scripts/tracker.py add --company "<employer>" --role "<role>" --method "<channel>"`, with the company and the role of the row of step 1, letter for letter. The row that was prepared and not sent gets the date of today and loses the stage "prepared, not sent". With another spelling of the two names, a second row is made.
 2. Run `python3 scripts/board.py move <number> applied`.
 
 ## Step 5: Report

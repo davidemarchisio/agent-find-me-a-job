@@ -15,6 +15,8 @@
     {"program": "lualatex", "when": "always", "tex": true, "file": "luaotfload.sty", "apt": "texlive-luatex", "brew": "--cask mactex-no-gui"},
     {"program": "latexmk", "when": "always", "tex": true, "apt": "latexmk", "brew": "--cask mactex-no-gui"},
     {"program": "chktex", "when": "always", "tex": true, "apt": "chktex", "brew": "--cask mactex-no-gui"},
+    {"program": "gs", "when": "always", "apt": "ghostscript", "brew": "ghostscript"},
+    {"program": "curl", "when": "always", "apt": "curl", "brew": "curl"},
     {"program": "flock", "when": "timer", "apt": "util-linux", "brew": "flock"},
     {"program": "systemctl", "when": "timer", "apt": "systemd", "brew": null},
     {"program": "pass-cli", "when": "pass-cli", "apt": null, "brew": null},

@@ -59,7 +59,7 @@ One call of a script to the model, through `scripts/model_call.py`. It runs with
 _Not_: request, prompt run
 
 **Token record**:
-The file of the logs folder with one line for each model call of a script.
+The file of the logs folder with one line for each model call of a script. The search agents in a browser are not in it: their tokens are counted in the folder of their search.
 _Not_: usage log, cost file
 
 **State of a part**:
@@ -99,7 +99,7 @@ One place that lists jobs: a job board, the job page of an employer, a feed. Eac
 _Not_: portal, site, channel
 
 **Reader type**:
-The way a source is read: `api`, `pages` or `browser`.
+The way a source is read: `api`, `pages` or `browser` by a reader of the search, and `alert`, `connector` or `hand` with no request of a reader to the site.
 _Not_: method, mode
 
 **Status**:

@@ -46,7 +46,7 @@ The states of a step on the screen: "not started", "started", "done", "open" (th
 12. **Use one word for one thing on the screen:** "search" (not "pass"), "a job you add by hand" (not "lead"), "task on the board", "scoring rules" (not "rubric"), "job browser".
 13. **Four screens have fixed sentences.** They are below. You may translate them, with the same content. Change no other part of them.
 
-When a step ends, run `python3 scripts/setup_state.py done STEP`. It removes a mark "later" or "repeat needed". The state file `my/setup-state.json` holds these two marks only: each other state comes from the files of `my/`.
+When a step ends, run `python3 scripts/setup_state.py done STEP`. It removes a mark "later" or "repeat needed". The state file `my/setup-state.json` holds these two marks, and the days and counts that the tools of the steps save: the accept and the check of the CV, the approval of the costly steps, the accept of the region, and the trial. Each other state comes from the other files of `my/`.
 
 ## The four screens
 
@@ -193,7 +193,7 @@ Use the interview when the user has no CV file, and when the CV file gives no te
 6. **The jobs.** After the fixed questions, ask: "Did you have a job, a placement or regular unpaid work? Name one, or say 'no more'." For a job and for regular unpaid work, run `python3 scripts/setup_interview.py job`. For a placement, run `python3 scripts/setup_interview.py job placement`: a placement is a part of a training, also a placement with pay. Then ask the two questions. When you cannot tell if it was a job or a placement, ask the user. A user with no job is normal: say so, and go on.
 7. **The end.** Run `python3 scripts/setup_interview.py ready`. Exit 0: the user has a name, one way of contact, and one job or one training with a year, so the interview can end. The user decides if more jobs follow. Exit 1: tell the user each line "missing", and ask for that only. When the user gives it later, run `python3 scripts/setup_state.py later cv`.
 8. **The order.** Run `python3 scripts/setup_interview.py order`. With fewer than two jobs, training comes first on each CV of the user: tell the user the line. A placement is no job in this count: a new graduate with one job and two placements has training first. The user can change it: `python3 scripts/settings.py clear profile.early_sections` gives the order of the region.
-9. **The one read.** Run `python3 scripts/setup_interview.py show`, and read its output one time. From here the CV step goes on as with the text of a CV file. The origin of each fact is "said by the person in the interview". An answer "later" gives no fact and no line. Sensitive data in a pasted text becomes no fact: list its kinds, and show the screen "Sensitive answers". The pasted text itself stays in `my/interview.json` as the user gave it: say so.
+9. **The one read.** Run `python3 scripts/setup_interview.py show`, and read its output one time. From here the CV step goes on as with the text of a CV file. The origin of each fact is "said by the person in setup". An answer "later" gives no fact and no line. Sensitive data in a pasted text becomes no fact: list its kinds, and show the screen "Sensitive answers". The pasted text itself stays in `my/interview.json` as the user gave it: say so.
 
 ### A short CV is normal
 
@@ -559,15 +559,15 @@ The tool is `scripts/setup_trial.py`. It keeps the approval, counts the tokens f
    - Do not run the `block` command of its step 8. Write the note of the card, and add the words "trial of setup". The card stays open, so the user can apply for this job later. An open card with a prepared application has the status `doing`, not `todo`: run `python3 scripts/board.py show <number>`, and when the status is `todo`, run `python3 scripts/board.py claim <number>`. Tell the user: "The job card is in 'doing': its application is prepared and not sent."
    - Do not do its step 9. The row of the tracker keeps the stage "prepared, not sent". With that stage, a later search still shows the job.
 
-   Then run `python3 scripts/setup_trial.py mark application`. When a `mark` command says that no log of a session is found, give it the token count that your session shows as one more argument, and tell the user that this number is not exact.
+   Then run `python3 scripts/setup_trial.py mark application`. When the `approve` command said that no log of a session is found, or a `mark` command prints "not known" as its count, give each `mark` command the token count that your session shows as one more argument, and tell the user that this number is not exact.
 6. **The plan share after.** Ask the user for the two values of `/usage` again, and run `python3 scripts/setup_trial.py usage after FIVE WEEK`.
 7. **The last screen.** Run `python3 scripts/setup_trial.py end`, and show its output as it is. Its first four lines are the fixed text below, with the numbers of this trial. You may translate them, with the same content. Change no number: a part that says "not known" stays "not known". Exit 1: do what the line says, and run the command again.
-8. **The proposed limits: one approval.** The last screen ends its text with "Do you accept these limits? (ok / change)". For a change, save the number of the user with `python3 scripts/settings.py set profile.limits.<name> NUMBER`: the names are `applications_week`, `agents_week_tokens`, `daily_search_tokens` and `week_tokens`. Propose no number of your own. After the "ok", run `python3 scripts/setup_trial.py limits accept`, then `python3 scripts/setup_state.py done trial`. When the page of the test form still runs, stop it after the user read the form.
+8. **The proposed limits: one approval.** Below its fixed text, the last screen asks "Do you accept these limits? (ok / change)"; when the limits were accepted before, it names the day in place of the question. For a change, save the number of the user with `python3 scripts/settings.py set profile.limits.<name> NUMBER`: the names are `applications_week`, `agents_week_tokens`, `daily_search_tokens` and `week_tokens`. Propose no number of your own. After the "ok", run `python3 scripts/setup_trial.py limits accept`, then `python3 scripts/setup_state.py done trial`. When the page of the test form still runs, stop it after the user read the form.
 
 The fixed text before the first application:
 
 > Applications are the main cost, not the search. In this trial, setup used <n> tokens, one search <n>, and one application <n>. That was <p>% of your 5-hour limit and <p>% of your weekly limit.
-> Limits now: 5 applications a week and <n> tokens for the weekly agents search. These two stop work. The daily and week values for the search only warn.
+> Limits now: <n> applications a week and <n> tokens for the weekly agents search. These two stop work. The daily and week values for the search only warn.
 > If you reach the limit of your Claude plan, the session ends with no warning. Your work is saved after each part.
 > If usage credits are on in your account, work goes on at API prices. Check this before you start many applications.
 

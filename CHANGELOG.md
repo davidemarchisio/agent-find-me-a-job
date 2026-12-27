@@ -4,7 +4,7 @@ One entry for each version. A version is one release commit, and its name is its
 
 Each entry has the date, the changes, and the line "What you must do". Take a new version with `/update`.
 
-## 2026-12-26
+## 2026-12-27
 
 - The first version: the setup, the search for jobs, the CV and the letter for one ad, the application up to your yes, the tracker and the update.
 - The section "What works in this version" of `README.md` gives the state of each part.
@@ -15,10 +15,13 @@ The test runs of the build found faults. These were repaired before this version
 
 - Setup: the CV step is done only after its check, and a question that is open is asked again after a restart. The chat language and the answer to the mail question are saved. The last screen and `/setup check` count the same points. The install list names each package one time.
 - Setup: it makes the file `my/rules.md` and asks one time for your rules. A placement during a training counts as a part of the training, not as a job. The examples of the interview are English, and German for Germany and Austria.
+- Setup: the install list names Ghostscript, which makes the small version of a document, and curl, which the two browser scripts use. The screen of the weak rules has its own sentence for a rule whose pages do not agree. A run for a pack of more than one country takes your country when the pack covers it.
 - Setup: it tests the readers of the five sites, and the reader in a browser. A region whose working sources are these readers can get the state "ready". The message of a region with too few sources names what is missing. The region builder reads no job site for advice.
 - Search: an ad from a feed that names no employer gets the name of the source as a stand-in, and two such ads stay two job cards. The saved ad holds the job data of the page, not the whole page. The status names a search that is off. The tokens of setup count for the week.
 - Search: the reader for LinkedIn sends the name of the country that the site knows. The reader for Glassdoor reads the ad texts. The search of a day gets the ads of a reader that setup tested on that day. The page reader reads a list of up to 16 MB.
+- Search: the reader for LinkedIn asks its library for the job lists only, and reads each ad text itself, one slow request for each job that passed your title filter. The search of the reader for Glassdoor carries the place of your pack.
 - Scores: a reason that says "fits" is shown only with its origin in your scoring rules, in the score check and on a job card.
 - Applications: the check of an application fails for a section file that the CV does not load. `python3 scripts/job_applied.py check` compares the names of the tracker with the names of the job cards.
+- Tools: a command of the title list that fails, and a wrong name for the agents search, end with one line and an exit code. A wrong call of `scripts/robots.py` ends with exit 2, not with the code of "forbidden". The dry mode of `scripts/job_rescore.py` opens the state of the search read-only. The dated copy of `python3 scripts/job_same.py dupes --apply` goes to the folder `backups`, as each other copy. The accounts step names the login helper only when the password manager and its vault are both saved. The container runs the tests of `optional/` too.
 
 What you must do: run `/setup`.

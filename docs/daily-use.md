@@ -17,7 +17,7 @@ Ask for a search in your words: "search for jobs", "run the weekly search". The 
 - The daily search reads the sources over the last days, and the jobs that you added by hand. It gives only new roles.
 - The weekly search reads the sources over a longer time. It runs the expiry sweep: it closes each role whose deadline has passed or whose pages are all gone. It starts the agents search by itself, when one of your sources is on for an agent in a browser.
 - With `--senior`, a search keeps only the titles from the lowest level of your target titles up. Each job that you added by hand is kept.
-- Only one search runs at a time. A search that stopped before its end continues when you start the same command again on the same day.
+- Only one search writes the job cards at a time: a second one waits. A daily or a weekly search that stopped before its end continues when you start the same command again on the same day. An agents search that stopped starts new.
 - A source that fails is recorded, and the search goes on. A source that is off is not read.
 - A search needs the scoring rules of setup. Without them no search starts: `/setup targets` makes them.
 
@@ -74,7 +74,7 @@ python3 scripts/job_sweep.py undo
 |---|---|
 | `python3 scripts/job_cards.py needs-check` | The roles that you must judge by hand |
 | `python3 scripts/job_outcomes.py` | By source and fit: how many job cards led to an application, and how many got a reply |
-| `python3 scripts/job_same.py dupes` | The job cards that are twins. With `--apply` it closes all but the oldest |
+| `python3 scripts/job_same.py dupes` | The job cards that are twins. With `--apply` it keeps one card of each group (a card that is done, if not a card in work, if not the oldest) and closes each other card of the group that is still `todo` |
 | `python3 scripts/job_aliases.py review` | A proposal of a model for the title list. `accept` applies it after you read it |
 | `python3 scripts/job_leakage.py` | The leakage sample of this week. It is off until you turn it on |
 

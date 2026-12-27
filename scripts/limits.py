@@ -4,6 +4,7 @@
   python3 scripts/limits.py status        the four values, what this week used, and what each limit does
   python3 scripts/limits.py application   exit 0: one more application may start. Exit 3: the limit is reached
   python3 scripts/limits.py agents        exit 0: the agents search may go on. Exit 3: save and stop
+Exit 1: the settings or the tracker cannot be read, so there is no count: no new work. Exit 2: the call is wrong.
 
 These two stop work:
   profile.limits.applications_week    the applications of one week. The count is the number of rows of the

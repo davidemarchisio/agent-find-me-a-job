@@ -147,6 +147,15 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.my).count("computer.json"), 1)
         self.assertEqual([n for n in os.listdir(self.my) if n.endswith(".tmp")], [])
 
+    def test_clear_command_removes_a_field(self):
+        self.assertEqual(self.run_cli("set", "computer.tools.pdflatex", TOOL).returncode, 0)
+        done = self.run_cli("clear", "computer.tools.pdflatex")
+        self.assertEqual((done.returncode, done.stdout), (0, "cleared: computer.tools.pdflatex\n"))
+        self.assertEqual(self.run_cli("get", "computer.tools.pdflatex").returncode, 1)
+        self.assertEqual(self.run_cli("clear", "computer.tools.pdflatex").returncode, 0)  # a field that is not there
+        self.assertEqual(self.run_cli("clear", "profile.person.nickname").returncode, 1)
+        self.assertEqual(self.run_cli("clear").returncode, 2)
+
     def test_set_refuses_a_bad_value_and_keeps_the_file(self):
         before = self.saved("profile.json")
         bad = (("profile.person.email", "no-address"), ("profile.person.country", "Germany"),

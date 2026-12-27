@@ -15,7 +15,8 @@ Commands:
                               builder makes it. One call is for one country.
     start [PACK [COUNTRY]]    begin a run, or go on with the run that was stopped. With no
                               pack: the first pack of the profile. With no country: the
-                              country of the person. It prints the topics that are done and
+                              country of the person when the pack covers it, else the first
+                              country of the pack. It prints the topics that are done and
                               the topics that are left.
     fetch PACK URL KIND [--plain]
                               the text of one page, through the page reader. KIND is the kind
@@ -197,6 +198,14 @@ def pack(country=None):
     return {"pack": name, "kind": "new"}
 
 
+def _own_country(pack):
+    """The country of a run with no named country: the country of the person when the pack covers it,
+    else the first country of the pack."""
+    listed = settings.get(f"region.{pack}.countries")
+    own = str(_optional("profile.person.country", "")).upper()
+    return own if own in [str(code).upper() for code in listed] else listed[0]
+
+
 def start(pack=None, country=None, today=None):
     """Begin a run or go on with the open one. It gives what is done and what is left."""
     pack = pack or settings.get("profile.regions")[0]
@@ -208,7 +217,7 @@ def start(pack=None, country=None, today=None):
             if os.path.exists(_file(pack, name)):
                 os.remove(_file(pack, name))
         _note(pack, started=(today or dt.date.today()).isoformat(),
-              country=(country or settings.get(f"region.{pack}.countries")[0]).upper(),
+              country=(country or _own_country(pack)).upper(),
               tokens=0, done="-", stopped="-", state="open")
     run, done = _run(pack), _done(pack)
     return {"pack": pack, "country": run["country"], "run": "new" if new else "continued", "done": done,

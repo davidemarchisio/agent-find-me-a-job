@@ -10,8 +10,9 @@ Commands:
   setup_state.py edited PATH...         exit 1 and the difference, when the user edited a file since the last record
   setup_state.py record TEXT [PATH...]  record a part: the settings and the named files, in the repo of the personal folder
 
-The state of a step comes from the files of the personal folder. The state file holds only what they
-cannot show: a step set to "later" and a step that must repeat. A path is below the personal folder.
+The state of a step comes from the files of the personal folder. The state file holds what the other
+files cannot show: a step set to "later", a step that must repeat, and the days and counts that the
+tools of the steps save there. A path is below the personal folder.
 No output of status, later, changed, done or record holds a value: it holds names of fields and files.
 The line of the chat language says only if one is saved: a new session has no other way to know it.
 """

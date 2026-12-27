@@ -5,7 +5,8 @@
   python3 scripts/job_rescore.py --dry   print the number of roles and of model calls: no model call, no change
 
 Exit 0: each role was scored. Exit 3: the run stopped at the token value or the model gave no score;
-the lines say which. Exit 1: nothing was scored.
+the lines say which. Exit 1: the run did not start, or an error stopped it; the line says which.
+After an error of the board the new scores are saved already.
 
 The rules:
 - A role is scored again when it has a score or a reason for no score (open, below the threshold,
@@ -225,8 +226,9 @@ def lines(report):
 
 
 def dry(db, done=()):
-    """The lines of the dry mode: the number of roles and of model calls. Nothing is changed."""
-    con = job_state.connect(db)
+    """The lines of the dry mode: the number of roles and of model calls. Nothing is changed: the state
+    file is opened read-only, and the count is made on a copy in memory."""
+    con = job_state.read_copy(db)
     try:
         todo = groups(con, done)
     finally:

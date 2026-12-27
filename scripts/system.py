@@ -2,7 +2,7 @@
 """The system module: it finds the system of this computer and a browser for the search agents.
 
 Systems:  wsl, linux, macos. Windows with no WSL is not supported.
-Browsers: the four of the tables below, in their order. The first that is installed is used.
+Browsers: those of the tables below, in their order: four, and three as a program of Windows. The first that is installed is used.
 
 Python:   system(), browsers(kind), browser(kind), profiles(browser), free_port(browser), form_port(browser, first),
           find(), save(found)

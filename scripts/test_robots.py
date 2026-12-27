@@ -244,6 +244,13 @@ class ClientName(unittest.TestCase):
         self.assertEqual([path for path, name in Handler.seen], ["/robots.txt", "/jobs", "/robots.txt", "/robots.txt"])
         self.assertEqual({name for path, name in Handler.seen}, {robots.USER_AGENT})
 
+    def test_a_wrong_call_of_the_command_has_its_own_exit_code_and_is_not_forbidden(self):
+        script = os.path.join(ROOT, "scripts", "robots.py")
+        for more in ([], ["https://one.example/", "https://two.example/"]):
+            command = subprocess.run([sys.executable, "-B", script, *more], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual((command.returncode, command.stdout), (2, ""))
+            self.assertIn("exit 2 the call is wrong", command.stderr)
+
     def test_the_name_is_a_plain_token_of_the_tool(self):
         self.assertRegex(robots.USER_AGENT, r"\A[a-z-]+\Z")
 

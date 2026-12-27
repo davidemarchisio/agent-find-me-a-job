@@ -28,4 +28,5 @@ RUN useradd --create-home tester && mkdir repo && chown tester repo
 USER tester
 WORKDIR repo
 COPY --chown=tester . .
-CMD ["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py", "-v"]
+# All tests: those of scripts/, then those of each folder of optional/ (scripts/run_tests.py).
+CMD ["python3", "-B", "scripts/run_tests.py", "-v"]

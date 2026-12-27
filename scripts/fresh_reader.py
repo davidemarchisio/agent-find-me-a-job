@@ -10,9 +10,10 @@ when it enters, before its commit. A run:
                                           outside each repo. FOLDER/key.json is the answer key.
     (start an agent with no context: it gets FOLDER/reader and the text of task.md, nothing
      else, and writes its report as JSON. Never show it the key.)
-    fresh_reader.py check FOLDER REPORT   the run counts only when each planted hint is found.
+    fresh_reader.py check FOLDER REPORT   the run counts only when each planted hint is found and
+                                          each planted image and PDF was opened.
                                           Each other finding is a real trace or a false alarm:
-                                          read it in the report. Exit 0: all hints, nothing else.
+                                          read it in the report. Exit 0: all of them, nothing else.
 
     fresh_reader.py shared REWRITTEN SOURCE_ROOT SOURCE
                                           the dates, numbers and names of the rewritten file that

@@ -22,7 +22,7 @@ The marker tab: the extension of the agent program opens the marker address in o
 browser lists its tabs on its own port. The browser whose tab is in that list is the form browser.
 The marker address is a page of the port of the form browser on this computer: no request leaves it.
 
-Exit 1: a value is missing, the browser does not answer, or the marker tab is not there.
+Exit 1: a value is missing, the browser does not answer, or the marker tab is not there. Exit 2: the call is wrong.
 Test: python3 scripts/test_setup_browser.py
 """
 import json
@@ -112,11 +112,15 @@ def port_is_free(port):
 def defaults():
     """The four defaults of the step, as lines for the screen. The first three come from the settings as they are."""
     storage = settings.get("computer.tracker.storage")
-    helper = value("computer.tools.password_manager")
+    # the login helper needs both values (scripts/fill_login.js): with one of them it is off
+    helper = {key: value("computer.tools." + key) for key in ("password_manager", "password_vault")}
+    missing = [key for key in helper if not helper[key]]
+    portals = ("the login helper types the login" if not missing else "you sign in yourself, in the job browser"
+               + (f" (the login helper is off: computer.tools.{missing[0]} is not set)" if len(missing) == 1 else ""))
     send = value("profile.email.send") == "on"
     return [
         f"the tracker: {'a local CSV file' if storage == 'csv' else storage}",
-        "the portals: " + ("the login helper types the login" if helper else "you sign in yourself, in the job browser"),
+        "the portals: " + portals,
         "the emails: " + ("sent after your yes" if send else "prepared and not sent"),
         "the timer: setup does not turn it on (/setup timer does, after your yes)",
     ]

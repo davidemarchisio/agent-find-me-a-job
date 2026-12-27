@@ -104,6 +104,12 @@ class Case(unittest.TestCase):
 
 
 class Start(Case):
+    def test_a_run_with_no_named_country_takes_the_country_of_the_person_when_the_pack_covers_it(self):
+        for listed, country in ((["AT", "DE"], "DE"), (["AT", "CH"], "AT")):
+            settings.set(f"region.{PACK}.countries", json.dumps(listed))
+            settings.clear(f"sources.{PACK}.run")
+            self.assertEqual(setup.start(PACK, today=TODAY)["country"], country, listed)
+
     def test_the_command_runs_from_a_profile_written_by_hand(self):
         done = self.run_tool("start")
         self.assertEqual(done.returncode, 0, done.stderr)

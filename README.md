@@ -23,6 +23,10 @@ For the developer:
 
 - [For the developer](docs/developer.md): how the parts fit, a region pack, a new reader, the tests, the hooks and the privacy check, the release.
 
+For an agent program:
+
+- [Install and setup, for an agent](INSTALL-FOR-AGENTS.md): one file that you give to an LLM with a shell, or paste into its chat, with the link of the repo. It says what to check first, how to get the repo, how to run setup with and without slash commands, how to see that setup is complete, and where the agent must ask you.
+
 `GLOSSARY.md` holds the words of the system. `AGENTS.md` holds the rules for each agent. `CHANGELOG.md` has one entry for each version.
 
 ## Before you start
@@ -53,7 +57,7 @@ Read this first: the three full runs of this version are missing. In such a run 
 | A fresh clone under an empty home folder, with no `my/` folder: the setup commands that need no agent, for the example person, then `/setup check` and all automatic tests | Windows with WSL 2 | tested | `scripts/clean_computer.py`, `scripts/test_clean_computer.py` |
 | The same fresh clone, for each part that needs no desktop browser | Linux in a container | tested | `scripts/clean_computer.py` with the option for the container, `scripts/test_clean_computer.py` |
 | All parts | macOS | built, not tested | The code has the macOS branches. `scripts/test_system.py` runs them with a simulated system |
-| All parts | Windows with no WSL | not in this version | Each command stops there with a fixed message |
+| All parts | Windows with no WSL | not in this version | Each command of the computer step of setup stops there with a fixed message |
 | Setup: the start step, the computer step, the state after a stop, `/setup check` | Windows with WSL 2 | tested | `scripts/test_setup_start.py`, `scripts/test_setup_computer.py`, `scripts/test_setup_state.py`, `scripts/test_setup_check.py` |
 | Setup: the interview for a user with no CV file | all | tested | `scripts/test_setup_interview.py` |
 | Setup: the conventions of a region, with the links of the pages that were read | all | tested | `scripts/test_setup_region.py` |
@@ -135,7 +139,7 @@ The sources of your pack are in your own file, `my/region/<pack>/sources.json`. 
 
 This section and the texts of the folder of the readers report what the terms say and what happens in practice. They are not legal advice.
 
-**Notice.** The terms of these five sites forbid automated reading. Most job ads are on these sites, so the search reads them. The readers for them are in the folder `optional/restricted-sources/`, and one reader for each site is on by default: setup writes it into your sources file with the switch on, and it shows you the text for that source. You can switch each reader off: `python3 scripts/setup_sources.py optional PACK` shows the readers, and `python3 scripts/setup_sources.py optional PACK SOURCE READER off` switches one off. The status of each source stays "forbidden", with the quoted sentence: "on by default" never changes the status to "allowed". Each reader uses no login, reads at a low volume, and stops after a block. The use is your own choice. The project is not connected with these sites, and no site approved it.
+**Notice.** The terms of these five sites forbid automated reading. Most job ads are on these sites, so the search reads them. The readers for them are in the folder `optional/restricted-sources/`, and one reader for each site is on by default, for the packs that the reader is made for (the sections below name them): setup writes it into your sources file with the switch on, and it shows you the text for that source. You can switch each reader off: `python3 scripts/setup_sources.py optional PACK` shows the readers, and `python3 scripts/setup_sources.py optional PACK SOURCE READER off` switches one off. The status of each source stays "forbidden", with the quoted sentence: "on by default" never changes the status to "allowed". Each reader uses no login, reads at a low volume, and stops after a block. The use is your own choice. The project is not connected with these sites, and no site approved it.
 
 **Removal requests.** A site that wants a reader removed sends a removal request to the publisher of the repo: the page of the repo names the account. This version is a private share and has no public address. The first answer to a removal request is the removal of the folder of the readers. The talk comes after.
 
@@ -152,7 +156,7 @@ The terms were read on 2026-12-23.
 
 Status: forbidden by its terms. User Agreement 8.2 says that the user will not "Develop, support or use software ... to scrape or copy the Services".
 
-Reader: on by default, for each pack. It reads the public job search for visitors, at most one search a day. It asks the same library as the reader for Indeed first, with the ad texts, and it needs the same install. Without the library, and for a job title that the library did not reach, it reads the guest search of the site itself. Tested live on 2026-12-26: 22 ads, with the guest search only. Then the site refused a request and the reader stopped for the day, so only 4 of the 22 ads have an ad text. After that search the reader got a rule for the answer "too many requests" (one wait, one more try, then slower). A second live search on the same day, after the reader got the library as its first part, got the answer "too many requests" (status 429) for its first request: 0 ads, and the reader stopped for the day. This computer had made five searches at the site on that day before. The part with the library is not proven live.
+Reader: on by default, for each pack. It reads the public job search for visitors, at most one search a day. It asks the same library as the reader for Indeed first, for the job lists, and it needs the same install. Without the library, and for a job title that the library did not reach, it reads the guest search of the site itself. It reads the ad text of each job that passed your title filter itself, one slow request for each job. Tested live on 2026-12-26: 22 ads, with the guest search only. Then the site refused a request and the reader stopped for the day, so only 4 of the 22 ads have an ad text. After that search the reader got a rule for the answer "too many requests" (one wait, one more try, then slower). A second live search on the same day, after the reader got the library as its first part, got the answer "too many requests" (status 429) for its first request: 0 ads, and the reader stopped for the day. This computer had made five searches at the site on that day before. The part with the library is not proven live.
 
 By hand: read the job search of the site yourself, set a job alert, add a job by hand. Never give this system your login of the site.
 
@@ -160,7 +164,7 @@ By hand: read the job search of the site yourself, set a job alert, add a job by
 
 Status: forbidden by its terms. They forbid "any automated system (bots, scrapers, spiders, AI or Agentic AI)" without written permission.
 
-Reader: the script reader is on by default, for each pack whose country the library knows. It needs one install, and setup asks before it. Tested live on 2026-12-26: 70 ads, each with its ad text. The browser reader is off and was not tested live.
+Reader: the script reader is on by default, for each pack. Its search gives ads only for a pack whose country the library knows. It needs one install, and setup asks before it. Tested live on 2026-12-26: 70 ads, each with its ad text. The browser reader is off and was not tested live.
 
 By hand: Indeed's own connector for Claude is the path that the terms permit. No script and no skill of this version calls it. You use it by hand in a Claude session, with your account of the site and your claude.ai login. The connector is in beta. A job that you find there enters as a job that you add by hand. The alert emails are the second path.
 
@@ -214,5 +218,7 @@ The skill analyses. It gives no legal advice, and it does not replace a lawyer.
 ## Agent programs
 
 Claude Code is required: each model call of a script of this repo goes through it.
+
+An agent program that starts with only the link of the repo gets the file [Install and setup, for an agent](INSTALL-FOR-AGENTS.md). It also says how a program with no slash commands runs setup: it reads `.claude/commands/setup.md` and follows it. That path is built, not tested.
 
 OpenCode: built, not tested. This repo holds no copy of a file for OpenCode and no tool that makes one. OpenCode reads `AGENTS.md` and the skills below `.claude/skills/` by itself. A text that is an agent in Claude Code is a skill in OpenCode: the agent file in `.claude/agents/` holds one line that names the skill file, and the skill file holds the text. No session of OpenCode ran in this version, so expect faults.

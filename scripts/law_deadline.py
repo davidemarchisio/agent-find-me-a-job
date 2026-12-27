@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Deadlines and notice periods of German labour law. For Germany only.
 
-Two commands:
+Four commands:
 
   deadline  A period that starts with an event (§ 187 Abs. 1, § 188 Abs. 2 and 3 BGB). When
             it ends on a Saturday, a Sunday or a public holiday of the given state, it moves
             to the next working day (§ 193 BGB, § 222 Abs. 2 ZPO).
               python3 scripts/law_deadline.py deadline --event 2031-03-13 --length 3w --state Hessen
               python3 scripts/law_deadline.py deadline --event 2031-03-13 --type kschg4 --state Hessen
+            --no-move: the date with no move to the next working day. --today YYYY-MM-DD: the date
+            of today for the count of the days that are left (default: the date of the system).
 
   notice    The earliest end date of an ordinary notice (§ 622 BGB).
               python3 scripts/law_deadline.py notice --received 2031-03-13 --start 2022-09-01 --by employer

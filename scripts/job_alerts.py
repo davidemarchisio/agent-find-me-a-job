@@ -9,7 +9,8 @@ Commands (the accounts step of setup runs them, see .claude/commands/setup-accou
   job_alerts.py senders ADDRESS...       save the addresses that send job alert emails to the user
   job_alerts.py login                    optional: the script login, one consent in the browser
   job_alerts.py find [--days N] WORDS    script login only: each sender of the mails with these words, with a count
-  job_alerts.py connect script|connector record the mail connection; for the script login it makes the read test
+  job_alerts.py connect script|connector [--days N]
+                                         record the mail connection; for the script login it makes the read test
   job_alerts.py take                     the alert emails from the mail connection of the agent, as JSON lines on
                                          standard input: {"from": "the sender", "text": "the text of the email"}
   job_alerts.py read [--days N]          print the leads as JSON lines (a trial: an email that has no named
@@ -19,7 +20,7 @@ Python:   source(days, folder)           the source "alerts" of one search for s
 
 The rules:
 - No sender is read before the yes of the user. The yes is the field profile.alerts.reader, and only
-  `permit yes` sets it. Without it each command but text and permit refuses, and the search has no
+  `permit yes` sets it. Without it each command but text, permit and waiting refuses, and the search has no
   alert source.
 - Only the mails of the saved senders are read (profile.alerts.senders). A mail of another sender is
   not asked for, and a mail of another sender that the connection gives is dropped unread. With the

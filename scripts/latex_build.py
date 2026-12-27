@@ -17,8 +17,10 @@ The checks, after the second run:
 - no character is missing in a font. The script never replaces a character;
 - the text of the PDF can be read: each page has words, and the name of the person is in it.
 
-The PDF is written beside the .tex file. Exit 0: the PDF passed. Exit 1: it did not: then no PDF
-stays, and the log of LaTeX stays beside the .tex file.
+The PDF is written beside the .tex file. Exit 0: the PDF passed. Exit 1: it did not. After a compile
+or a check that failed, no PDF stays, and the log of LaTeX stays beside the .tex file. A problem that
+is found before the compile (the name of the file, the page limit, a value of the region, a missing
+program) leaves each file as it is. Exit 2: the call is wrong.
 """
 import datetime
 import os

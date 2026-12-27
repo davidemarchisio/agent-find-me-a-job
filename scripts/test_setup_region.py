@@ -87,6 +87,12 @@ class Start(Case):
         self.assertEqual(settings.get(f"region.{PACK}.countries"), ["NO"])
         self.assertEqual(self.problems(), [])
 
+    def test_a_run_with_no_named_country_takes_the_country_of_the_person_when_the_pack_covers_it(self):
+        for listed, country in ((["DK", "NO"], "NO"), (["DK", "SE"], "DK")):
+            settings.set(f"region.{PACK}.countries", json.dumps(listed))
+            settings.clear(f"region.{PACK}.run")
+            self.assertEqual(builder.start(PACK, today=TODAY)["country"], country, listed)
+
     def test_a_command_before_start_is_refused(self):
         for args in (("rule", PACK, "paper", "{}"), ("tokens", PACK, "5"), ("end", PACK), ("documents", PACK, "{}")):
             done = self.run_tool(*args)

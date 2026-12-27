@@ -6,7 +6,9 @@ calls a model. Each title is invented.
 
 Run: python3 scripts/test_job_aliases.py
 """
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import sys
@@ -126,6 +128,37 @@ class TitleListTest(ExamplePerson):
         for bad in ("null", "[]", '{"reviewed": null}', "{"):
             self.path.write_text(bad, encoding="utf-8")
             self.assertIn("never", job_aliases.age_warning(NOW, self.path))
+
+    def command(self, *args, ask=None):
+        """(exit code, the text of stdout, the text of stderr) of the command on the list of the test."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = job_aliases.main(list(args), ask=ask or FakeAsk(), path=self.path)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_command_that_fails_prints_one_line_and_ends_with_exit_1(self):
+        def no_model(prompt):
+            raise model_call.ModelCallError("the model call gave no answer in 5 seconds")
+        cases = [(("accept",), None, "there is no proposal to apply"), (("review",), None, "there is no title list to review"),
+                 (("build",), no_model, "the model call gave no answer"), (("build",), FakeAsk("no json here"), "did not answer with a JSON list")]
+        for args, ask, words in cases:
+            with self.subTest(args=args, words=words):
+                code, out, err = self.command(*args, ask=ask)
+                self.assertEqual((code, out), (1, ""))
+                self.assertRegex(err, r"\Ajob_aliases: [^\n]*%s[^\n]*\n\Z" % words)
+        job_aliases.proposal_path(self.path).write_text("{", encoding="utf-8")
+        self.assertEqual(self.command("accept")[::2], (1, "job_aliases: the title list or the proposal is not a JSON file\n"))
+        self.assertFalse(self.path.exists())
+
+    def test_the_commands_end_with_exit_0_and_a_wrong_call_prints_the_usage(self):
+        code, out, err = self.command("build", ask=FakeAsk(*['["x"]'] * len(TRACKS)))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("accept", out)
+        self.assertEqual(self.command("accept"), (0, "Applied.\n", ""))
+        self.assertEqual(self.command("check"), (0, "The title list is current.\n", ""))
+        with self.assertRaises(SystemExit) as stop:
+            job_aliases.main(["other"], path=self.path)
+        self.assertEqual(stop.exception.code, job_aliases.__doc__)
 
     def test_the_list_of_the_example_person_has_the_tracks_of_its_profile(self):
         self.assertEqual(list(job_flags.load_aliases()), TRACKS)

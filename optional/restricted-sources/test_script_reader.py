@@ -129,8 +129,17 @@ class Search(Case):
             self.assertEqual((call["site_name"], call["country_indeed"], call["results_wanted"], call["hours_old"]),
                              ("indeed", "germany", script_reader.ROWS, 72))
             self.assertIs(call["fetch_description"], True)  # the ad texts of a list: Glassdoor gives them in no other way
-            self.assertNotIn("location", call)  # for the second site a place is one more request
+            self.assertNotIn("location", call)  # this site is asked with the country only
         self.assertEqual(self.waits, [conditions.WAIT])  # between the two calls
+
+    def test_the_search_of_the_second_site_carries_the_place_of_the_pack(self):
+        load = library(FIRST)
+        self.search(load, source="glassdoor", titles=TITLES[:1])  # the library asks the site for the place in each case
+        self.assertEqual([(call["site_name"], call["location"], call["results_wanted"]) for call in load.calls],
+                         [("glassdoor", "Germany", script_reader.ROWS)])
+        self.assertNotIn("offset", load.calls[0])
+        self.assertIs(load.calls[0]["fetch_description"], True)
+        conditions.check_options(load.calls[0])
 
     def test_no_proxy_option_and_no_login_option_is_passed(self):
         load = library(FIRST, SECOND)
@@ -257,6 +266,12 @@ class Paged(Case):
             self.assertIs(call["fetch_description"], True)
             conditions.check_options(call)
         self.assertEqual(self.waits, [conditions.SLOW] * 2)
+
+    def test_with_the_ad_texts_off_the_library_reads_the_lists_only(self):
+        load = library(self.page(1, 2))
+        self.search(load, source="linkedin", titles=TITLES[:1], texts=False)
+        self.assertEqual([call["fetch_description"] for call in load.calls], [False])
+        conditions.check_options(load.calls[0])
 
     def test_a_title_has_a_limit_of_jobs(self):
         load = library(*(self.page(1 + 10 * number, script_reader.PAGE) for number in range(9)))

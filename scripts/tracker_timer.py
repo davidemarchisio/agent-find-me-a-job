@@ -13,7 +13,8 @@ read-only tools of READ and nothing else, and it only prints its findings. scrip
 each finding before it changes the tracker. The run makes no commit and no push, and no unit updates
 this folder.
 
-Exit 3 means: the timer cannot be used here, or the user did not permit the reading of the job mail.
+Exit 3 means stop: the timer cannot be used here, the day or the hour is wrong, the user did not permit
+the reading of the job mail, or the scheduled call has no mail connection.
 """
 import argparse
 import datetime

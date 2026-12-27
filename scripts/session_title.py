@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The hook that names a session of Claude Code after its job card.
 
-The prompt "/apply N" gives the session the name "#N - <Role>, <Company>". The role and the
+The prompt "/apply N" (also "apply N" and "/apply #N", in small or capital letters) gives the session the name "#N - <Role>, <Company>". The role and the
 company come from the title of job card N. When the board gives no such card, the name is "#N".
 Each other prompt gets no name. The hook never stops a prompt: it ends with exit 0.
 

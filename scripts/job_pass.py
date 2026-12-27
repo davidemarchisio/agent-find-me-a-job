@@ -6,7 +6,8 @@ amount of a person is in this file: they come from the settings, through the scr
 A source is {"name", "enabled", "fetch"}; fetch() returns leads. A lead is a dict: company, title,
 location, url, posted, deadline, jd (the text of the ad), jd_format ("html" by default, or "text"),
 language, pack (the pack of its source; with none, the first pack of the user), low_competition,
-seniority, spacing_blocked, and the data of a card: employer_page or company_url, contact, pay or
+seniority, spacing_blocked, stand_in (true: the company is the name of the source, so another link
+is another job), and the data of a card: employer_page or company_url, contact, pay or
 salary, relocation. A lead with "refused" (the reason) is not taken in: its source gets the reason.
 Intake, for each lead:
 - A lead from a source (not a lead by hand, the source HAND) with a place abroad (job_flags.foreign)

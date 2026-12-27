@@ -16,7 +16,8 @@ A table in a norm (for example § 147 SGB III) comes out as digits in one line: 
 The request goes through scripts/robots.py, as each request of the system: it asks the
 robots.txt of the site and sends the one client name.
 
-Exit codes: 0 found, 1 norm not found (404 or no text), 2 bad input, a refusal or a network error.
+Exit codes: 0 found, 1 norm, Absatz or Satz not found (404, no text, no such Absatz or Satz),
+2 bad input, a refusal or a network error.
 Standard library only.
 """
 import argparse
@@ -224,6 +225,7 @@ def main(argv=None):
     print("The count of the Sätze is a guess: compare it with the page before you cite.\n")
 
     paras = p.paras
+    shown = False
     for i, para in enumerate(paras, 1):
         m = re.match(r"^\((\d+[a-z]?)\)\s*", para)
         label = m.group(1) if m else (str(i) if len(paras) > 1 else "–")
@@ -241,12 +243,12 @@ def main(argv=None):
             prefix = f"Abs. {label} " if label != "–" else ""
             print(f"{prefix}Satz {a.satz}: {sents[a.satz - 1]}")
             return 0
+        shown = True
         print(f"Abs. {label}" if label != "–" else "(one Absatz)")
         for j, s in enumerate(sents, 1):
             print(f"  Satz {j}: {s}")
         print()
-    if a.absatz is not None and not any(
-            re.match(rf"^\({re.escape(a.absatz)}\)", x) for x in paras) and not (len(paras) == 1 and a.absatz == "1"):
+    if a.absatz is not None and not shown:
         print(f"NOT FOUND: no Absatz {a.absatz} in {url}")
         return 1
     return 0

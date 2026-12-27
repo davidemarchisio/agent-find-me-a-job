@@ -90,7 +90,7 @@ The sources of one search (search_sources), for scripts/job_pass.py:
 - The sources of one reader and one pack are read by one call of that reader, one after the
   other, the first time that one of them is asked. So the pauses and the stop after a block hold
   for the whole search. A source that was forbidden, blocked or failed raises its status as the error.
-- A lead holds the pack and the name of its source. The company of a job with no company is the
+- A lead holds the pack of its source. The company of a job with no company is the
   name of an employer board, or the field "company" of the entry "page" of a site. For each
   other job with no company it is the name of the source, as a stand-in: the search drops a lead
   with no company, and a source that passes the test "a source works" must give the search its

@@ -304,6 +304,18 @@ class Dry(Case):
         self.assertEqual((self.calls, self.board.calls, self.row(key)), (0, [], ("open", 90)))
         self.assertFalse(Path(settings.path("runs")).exists() and list(Path(settings.path("runs")).iterdir()))
 
+    def test_the_dry_mode_changes_no_byte_of_a_state_file_from_before_a_table(self):
+        self.role(0, fit=90)
+        con = job_state.connect(self.db)
+        con.execute("drop table same_role")
+        con.execute("pragma user_version=0")
+        con.close()
+        before = self.db.read_bytes()
+        self.assertEqual(self.run_command("--dry"), 0, self.out)
+        self.assertIn("roles to score again: 1 (jobs: 1)", self.out)
+        self.assertEqual(self.db.read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in self.db.parent.iterdir() if p.name.startswith(self.db.name)), [self.db.name])
+
     def test_no_state_of_the_search_and_no_rules_stop_before_a_change(self):
         self.assertEqual(self.run_command(), 1, self.out)
         self.assertIn("run one search first", self.out)

@@ -2,15 +2,16 @@
 """The settings: the only reader, the only writer and the only place that knows a path.
 
 Python:   path(name, pack=None), get(key), set(key, value), clear(key), region(country), check()
-          path names: repo, my, secrets, a settings file, region or sources with a pack, a name of PLACES
-Commands: settings.py get KEY | set KEY VALUE | check | env   (for shell, Node and prompts)
+          path names: repo, my, secrets, restricted-sources, a settings file, region or sources with a pack, a name of PLACES
+Commands: settings.py get KEY | set KEY VALUE | clear KEY | check | env   (for shell, Node and prompts)
 
 The personal folder is the value of the variable AFMAJ_MY. The default is <repo>/my.
 A key is a file name and a field: profile.person.email, computer.ports.form_browser,
 setup-state.steps.<step>. A key of a region pack holds the pack name:
 region.<pack>.countries, sources.<pack>.sources.
 
-No message holds a value: a message names the field and the kind of the problem.
+No message holds a value: a message names the field and the kind of the problem. One message is
+different: region() names the country code of a job and the first pack, when no pack covers the country.
 """
 import json
 import os
@@ -480,6 +481,9 @@ def main(args):
         elif args[:1] == ["set"] and len(args) == 3:
             set(args[1], args[2])
             print(f"saved: {args[1]}")
+        elif args[:1] == ["clear"] and len(args) == 2:
+            clear(args[1])
+            print(f"cleared: {args[1]}")
         elif args == ["check"]:
             found = check()
             print("\n".join(found) if found else "the settings are complete")

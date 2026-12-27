@@ -34,7 +34,7 @@ is started again on the same day continues in its own folder: the sources that i
 read again, and the saved ads and scores are kept. The choice is made under the lock, so a search
 that still runs is never joined.
 
-The folder of one search, settings.path("runs")/<date>-<daily or weekly>[-N]:
+The folder of one search, settings.path("runs")/<date>-<daily, weekly or agents>[-N]:
   mode.txt      the name of the search
   tokens.jsonl  one line for each model call of the scorer
   alert-tokens.jsonl  one line for each model call of the alert reader
@@ -42,7 +42,8 @@ The folder of one search, settings.path("runs")/<date>-<daily or weekly>[-N]:
                 (scripts/robots.py). A forbidden address is in the log and is not opened.
   pass.json     the log of the run, written whole (a new file, then a rename). It holds: the name,
                 the start and the end, each source with its leads, its cards and its error, the
-                sources that are off, the failed sources, the open roles, the new cards, the tokens,
+                sources that are off, the failed sources, the open roles, the new cards and their numbers (card_ids), the
+                count of the roles to judge by hand (needs_check), the tokens,
                 the error of the run if there is one, score_errors (the error of each failed call
                 of the scorer: the mistakes log), expired (weekly: the roles that the sweep closed),
                 not_confirmed (the roles that the expiry check could not confirm as open),

@@ -13,7 +13,7 @@ No command submits a form. Each session stops before submission, and the user re
 The automatic submission is another command, /apply-submit, with its own warning.
 
 The limit of applications of one week stops each start (scripts/limits.py). A session that runs
-and has no row in the tracker yet counts as one application. Exit 3: the limit is reached.
+and whose card is still todo or doing counts as one application. Exit 3: the limit is reached.
 
 The values come from the settings: the model (computer.models.default), the programs
 (computer.tools.tmux, computer.tools.claude; with no value: the plain name), and the sizes

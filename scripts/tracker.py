@@ -18,7 +18,7 @@ the mail and the calendar (the skill tracker-update), or the user tells a reply 
 through one evidence file.
 
 Python: rows() gives each row as a dict with the names of COLUMNS. A script outside the tracker calls
-only this function.
+this function, and applied_on(date) for the day of a row (scripts/limits.py).
 
 A row that is in the tracker (same company name and role) is skipped, so each command can run again.
 One case changes a row: a row with the stage NOT_SENT gets the date and the stage of an `add` of the

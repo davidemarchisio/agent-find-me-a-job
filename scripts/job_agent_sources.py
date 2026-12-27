@@ -2,7 +2,9 @@
 """The search agents: one agent in a browser for each job site that no script can read.
 
 Command: job_agent_sources.py --only NAME[,NAME] [--days N]   one live agent for each named source.
-         It uses tokens. The weekly search starts the agents search itself (scripts/job_run.py agents).
+         NAME is the full name of a source: agent:<name of its entry>. It uses tokens. The weekly search starts the agents search itself (scripts/job_run.py agents).
+         Exit 0: each named source has its line. Exit 1: the sources or the settings cannot be read. Exit 2: the call is wrong,
+         or a NAME is the name of no source: one line names it, and no agent starts.
 Python:  sources(today, days, agent, meter, first, sample)   the sources of one agents search
          claude_agent(prompt, port, timeout, log, ...)        one agent, to its end or to a stop
          parse(reply)                                         the leads of a reply
@@ -25,7 +27,7 @@ The rules:
 - A page is untrusted text. The agent gets a browser and no other tool: it runs with no settings,
   no project file, no memory and few environment values, in an empty folder (scripts/model_call.py
   starts it). The API key of the user is never passed, so the user must be logged in with a plan.
-- The two commands that the agent may run name its own port, so it cannot use the browser of
+- The commands that the agent may run (agent-browser, and the start and the stop of scripts/browser.sh) name its own port, so it cannot use the browser of
   another agent, and it cannot start a browser with no block of local files (scripts/browser.sh).
 - A limit of this version: the rule "pages of this site only" is a rule of the prompt. No part of
   the browser stops an agent that a page sends to another site. What holds without the prompt: no
@@ -206,7 +208,7 @@ def _log_row(log, source, usage):
 def claude_agent(text, port, timeout, log=None, run=subprocess.run, source=None, popen=subprocess.Popen, meter=None,
                  ceiling=None, idle=IDLE, kill=os.killpg, poll=30, grace=GRACE):
     """One agent with a browser and nothing else. scripts/model_call.py starts it: the one tool Bash with
-    the two commands of its own port, in an empty folder, because the tool may read files below its folder.
+    the commands of its own port, in an empty folder, because the tool may read files below its folder.
     Returns the text of each message of the agent, so a lead that was printed early is never lost. An agent
     that ends with no result (a crash, a bad exit) gets a {"stopped": why} line at the end, so parse keeps
     its leads. One with no text raises.
@@ -423,6 +425,11 @@ def main(args):
     except (status.SourcesError, settings.SettingsError) as error:
         print(f"job_agent_sources: {error}", file=sys.stderr)
         return 1
+    unknown = sorted(only - {source["name"] for source in found})
+    if unknown:  # before the first agent: a wrong name must not cost the tokens of the right ones
+        print(f"job_agent_sources: no source has this name: {', '.join(unknown)}. The names: "
+              f"{', '.join(source['name'] for source in found) or 'none'}", file=sys.stderr)
+        return 2
     for source in found:
         if source["name"] not in only:
             continue

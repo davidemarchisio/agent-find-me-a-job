@@ -8,13 +8,14 @@ THIRD-PARTY.md of this folder.
 
 Commands: the search of the system runs the file with the name of a source, indeed.py or
           glassdoor.py. Each of them calls main() of this file. The reader linkedin.py calls
-          reach() for the first part of its search, and reads the open titles itself:
+          reach() for the lists of its search, and reads the ad texts and the open titles itself:
               search PACK DAYS   one status line as JSON {"status", "error"}, then one line
                                  for each job: company, title, location, url, posted, jd
               page URL           always exit 3: this reader reads no page of one job
 Python:   search(source, items, titles, days, words, skip, names, codes)   (status, error, leads)
           reach(...)                                                 the same, and the titles that
-                                                                    the library did not reach
+                                                                    the library did not reach.
+                                                                    texts=False: the lists only
           switched_on(items, source)                                True when the reader is on
           rows(source, records)                                     the jobs of one answer of the library
           main(source, args)
@@ -33,10 +34,10 @@ eight conditions hold here in this way:
 2. A block is a "no". When the library reports a refusal (status 401, 403 or 429), for a
    list or for one ad text, the source is stopped for that day, for each reader of it. Each
    other error of the library ends the search too. No new try: the one search of the day is
-   taken. The library reports a refusal only at the end of a call. For LinkedIn it asks for
-   each ad text in a request of its own and does not stop after a refusal, so one call is
-   one page of PAGE jobs there: after a refusal at most the other ad texts of that page are
-   asked for, and no new call is made. One exception, for LinkedIn only: the first answer
+   taken. The library reports a refusal only at the end of a call. For LinkedIn it would ask
+   for each ad text in a request of its own, with no pause and with no stop after a refusal.
+   So linkedin.py asks it for the lists only (texts=False), in pages of PAGE jobs, and reads
+   each ad text itself through a door of conditions.py. One exception, for LinkedIn only: the first answer
    "too many requests" (429) for a list is a signal of the rate, as for a door. The search
    waits conditions.RATE_WAIT seconds and makes that one call one more time. A second 429,
    or a 429 for an ad text, is a block.
@@ -44,19 +45,19 @@ eight conditions hold here in this way:
    The library would also read a proxy from the environment: search() removes these variables
    first, so each request goes direct. No certificate file and no client name is passed.
 4. Low volume. One search a day for each source. One search is one call of the library for
-   each title of the user. The library asks for ROWS jobs, which is one page of its answer,
-   with no place (for Glassdoor a place is one more request). For Indeed one call is one
-   request. For Glassdoor one call is one request for the list, and then one request for the
-   ad texts of each 25 jobs of that list: 5 requests at most. For LinkedIn one call is one
-   page of the list with the place of the pack, and one request for the ad text of each job
-   of that page: PAGE + 1 requests at most, and PAGED_ROWS jobs at most for one title. Two
+   each title of the user. The library asks for ROWS jobs, which is one page of its answer.
+   For Indeed one call is one request, with no place. For Glassdoor one call is one request
+   for the place of the pack (the library makes it also when no place is given), one request
+   for the list, and then one request for the ad texts of each 25 jobs of that list: 6
+   requests at most. For LinkedIn one call is one page of the list with the place of the
+   pack: one request with the ad texts off, and PAGED_ROWS jobs at most for one title. Two
    calls are at least conditions.WAIT seconds apart, for LinkedIn conditions.SLOW seconds,
    and the command waits conditions.WAIT seconds before it ends. This count is true for the version of the library that
    script-reader-requirements.txt names. Another version is refused.
 5. Own use only. The leads go to the caller and to no other place.
 6. The status stays true. The search runs only when the reader type api is on for a source
    of that name in the pack: on by default, or switched on by the user. The state stays forbidden.
-7. The client name. This is the one named exception of the plan: the library sends its own two
+7. The client name. This is the one named exception of the plan: the library sends its own
    client forms. For Indeed it presents itself as the phone app of the site. For Glassdoor it
    copies the network signature of a browser. For LinkedIn it sends the client name of a
    browser. The fixed text of each source says so. This file passes no client name and cannot change these forms.
@@ -65,7 +66,8 @@ eight conditions hold here in this way:
    itself stays as the site gave it: it is the public text of the ad.
 
 The ad text: Indeed gives it in the answer of the search, so "jd" holds it as HTML. Glassdoor
-and LinkedIn give the ad texts in the requests that item 4 names. A job whose ad text did not
+gives the ad texts in the requests that item 4 names. For LinkedIn with the ad texts off,
+"jd" is null here, and linkedin.py reads the ad texts. A job whose ad text did not
 come has "jd" null. Without the ad texts a job from Glassdoor cannot be scored, because this
 reader reads no page of one job.
 
@@ -88,6 +90,7 @@ import sources  # noqa: E402
 READER = "api"
 SOURCES = ("indeed", "glassdoor", "linkedin")  # the sources of this reader
 PAGED = ("linkedin",)  # a source where the library makes one request for each ad text: it is asked in small pages
+PLACED = ("glassdoor",)  # a source whose search carries the place of the pack, in one call for each title
 PAGE, PAGED_ROWS = 10, 50  # the jobs of one page of the list of such a source, and the most jobs for one title
 PLACES = {"uk": "United Kingdom", "usa": "United States"}  # the place of a search, where it is not the country name of the library
 PACKAGE = "python-jobspy"  # the name of the library in the package index
@@ -154,12 +157,13 @@ def _call(scrape, source, options):
 
 
 def reach(source, items, titles, days, words=(), skip=(), names=(), library=_library, today=None, sleep=time.sleep,
-          environ=os.environ, codes=()):
+          environ=os.environ, codes=(), texts=True):
     """(status, error, leads, open) of the one search of today. open: the titles that the library
     did not reach, when the search failed. names: the country names of the pack. codes: its
     country codes, for a pack with no name that the library knows. The search is for one
     country: the first one that the library knows. After a block or an error the leads that
-    were found before it are given."""
+    were found before it are given. texts=False: the library reads the lists only, and the
+    caller asks for the ad texts itself."""
     leads, left = {}, list(titles)
     done = lambda status, error: (status, error, list(leads.values()), left if status == "failed" else [])  # noqa: E731
     try:
@@ -182,9 +186,11 @@ def reach(source, items, titles, days, words=(), skip=(), names=(), library=_lib
                     sleep(conditions.SLOW if paged else conditions.WAIT)
                 calls += 1
                 options = {"site_name": source, "search_term": title, "country_indeed": country, "results_wanted": ROWS,
-                           "hours_old": days * 24, "description_format": "html", "fetch_description": True, "verbose": 0}
+                           "hours_old": days * 24, "description_format": "html", "fetch_description": bool(texts), "verbose": 0}
                 if paged:  # one call is one page of the list, and the place is a part of the same request
                     options.update(location=PLACES.get(country, country.title()), results_wanted=PAGE, offset=start)
+                elif source in PLACED:  # the library asks the site for the place also when none is given: the place costs no request
+                    options.update(location=PLACES.get(country, country.title()))
                 conditions.check_options(options)
                 records, error, warned = _call(scrape, source, options)
                 if again and RATE.search(error):  # "too many requests" for a list: one wait and one more try, as a door does

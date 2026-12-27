@@ -15,7 +15,7 @@ The default is tmux (scripts/batch.py). State: built, not tested by a user.
                                                        the session is idle on two looks. The card is not changed.
   python3 scripts/batch_herdr.py loop [CYCLES]         CYCLES times: close each session whose card is moved or waits
                                                        for the user, start the next job cards (status todo, when
-                                                       now), and wait. Then three more looks at the sessions.
+                                                       now), and wait. Then up to three more looks at the sessions.
 
 No command submits a form. Each session stops before submission, and the user reads each form.
 A session that is closed while its card waits frees its memory. After the user submitted that form,

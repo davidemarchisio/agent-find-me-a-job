@@ -309,9 +309,9 @@ class CommandFile(unittest.TestCase):
             self.assertIn(words, self.step)
         for line in trial.TEXT:  # the fixed text of the step is the text of the tool, with its marks for the numbers
             marked = line
-            for name in ("setup", "search", "application", "agents"):
+            for name in ("setup", "search", "application", "agents", "applications"):  # each is a value of this user
                 marked = marked.replace("{%s}" % name, "<n>")
-            marked = marked.replace("{five}", "<p>").replace("{week}", "<p>").replace("{applications}", "5")
+            marked = marked.replace("{five}", "<p>").replace("{week}", "<p>")
             self.assertIn("> " + marked, self.step)
 
     def test_the_step_says_what_the_trial_never_does(self):

@@ -8,6 +8,7 @@ of a real domain.
 Run: python3 scripts/test_job_fetch.py
 """
 import http.server
+import io
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -81,6 +83,29 @@ class Pages(Case):
     def test_a_status_that_is_no_block_is_given_back(self):
         check, _ = checker({**NO_RULES, PAGE: (404, b"")})
         self.assertEqual(check(PAGE), (404, ""))
+
+    def test_one_request_reads_a_large_job_list_and_cuts_a_body_at_the_size_limit(self):
+        class Answer:
+            status = 200
+
+            def __init__(self, size):
+                self.body = io.BytesIO(b"x" * size)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *error):
+                return False
+
+            def read(self, most):
+                return self.body.read(most)
+
+        self.assertGreater(job_fetch.MAX_BYTES, 3_000_000)  # the JSON list of a large employer holds more than 3 MB
+        for size, read in ((4_000_000, 4_000_000), (job_fetch.MAX_BYTES + 10, job_fetch.MAX_BYTES)):
+            opener = types.SimpleNamespace(open=lambda request, timeout, size=size: Answer(size))
+            with mock.patch.object(job_fetch, "_opener", lambda *handlers: opener):
+                status, body = job_fetch._get(PAGE)
+            self.assertEqual((status, len(body)), (200, read))
 
     def test_only_http_and_https(self):
         check, net = checker({})

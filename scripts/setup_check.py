@@ -4,9 +4,9 @@
 Run: python3 scripts/setup_check.py
 
 The output has four parts: the version, the tests, the steps, the open points.
-- A test that fails gives exit 1: the repo of the personal folder and its identity, the hooks, tmux,
+- A call with an argument gives exit 2. A test that fails gives exit 1: the repo of the personal folder and its identity, the hooks, tmux,
   the settings files.
-- An open point gives no exit code: a step that is not done, too few job sources, a source that needs
+- An open point gives no exit code: a step that is not done, job sources that cannot be read, too few job sources, a source that needs
   a reader, a shipped pack that is newer than the copy of the user, a score check that is not finished
   or has an open point, a command of a search that no allow rule covers.
 

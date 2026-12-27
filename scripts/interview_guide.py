@@ -77,7 +77,7 @@ def render(source):
     folder, name = os.path.split(source)
     inside = os.path.commonpath([source, os.path.realpath(settings.path("my"))]) == os.path.realpath(settings.path("my"))
     if not NAME.fullmatch(name) or not os.path.isfile(source) or not inside:
-        raise Problem("not a .md file with a plain name (letters, digits, dot, hyphen) in the personal folder")
+        raise Problem("not a .md file with a plain name (letters, digits, dot, hyphen, underscore) in the personal folder")
     pack = settings.get("profile.regions")[0]
     families = installed_fonts()
     target = source[:-3] + ".pdf"

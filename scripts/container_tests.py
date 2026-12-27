@@ -2,7 +2,8 @@
 """Run all tests in the Linux container of scripts/Containerfile.
 
 The command makes a clean copy of the last commit, builds the image from it and
-runs the tests there with no network. It reports each test. A change that is
+runs scripts/run_tests.py there with no network: the tests of scripts/, then the tests of
+each folder of optional/. It reports each test. A change that is
 not committed is not in the copy. The first build takes some minutes and loads
 about 1 GB of packages.
 

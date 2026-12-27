@@ -11,8 +11,8 @@ Commands:
   setup_cv.py answer ID FIELD TEXT   the user gives a new title, where or dates of a job or a training
   setup_cv.py skip                   the user skips the missing numbers: each such line stays as it is
   setup_cv.py add ID TEXT            a new line for a job or a training, said by the user
-  setup_cv.py contact                after the one approval: the contact data and the languages go to the profile
-  setup_cv.py identity               make identity.tex from the profile again, after a changed value
+  setup_cv.py contact [--over]       after the one approval: the contact data and the languages go to the profile
+  setup_cv.py identity [--over]      make identity.tex from the profile again, after a changed value
   setup_cv.py write [--over]         write the facts, the sections and the CV file. --over: after the "ok" for an edited file
   setup_cv.py compile                compile the CV twice and check it
   setup_cv.py accept                 the user accepts the compiled CV
@@ -43,9 +43,10 @@ sensitive value is left out, and a field that holds one stops the read. The lang
 compared: the name of a language is not sensitive. The CV file itself is a file of the user: this
 tool does not change it.
 
-The number of a fact is its place in the read: 2.1 is entry 1 of section 2, and 2.1.3 is its line 3.
+The number of a fact is its place in the saved read, where a line that was left out has no number: 2.1 is entry 1 of section 2, and 2.1.3 is its line 3.
 A removed fact keeps its number. The output names numbers, flags, kinds and files. It holds no text
-of a fact. `documents` prints file names: they are for the screen of the user.
+of a fact. Two commands print more: `text` prints the text of the CV file, and `documents` prints file names.
+Both are for the screen of the user.
 
 Test: python3 scripts/test_setup_cv.py
 """

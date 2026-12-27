@@ -101,6 +101,19 @@ class DefaultsTest(Case):
         settings.set("profile.email.send", "on")
         self.assertIn("sent after your yes", "\n".join(setup_browser.defaults()))
 
+    def test_the_login_helper_is_named_only_when_the_manager_and_the_vault_are_saved(self):
+        keys = ("computer.tools.password_manager", "computer.tools.password_vault")
+        for first, other in (keys, keys[::-1]):
+            with self.subTest(first=first):
+                settings.set(first, "a-value")
+                settings.clear(other)
+                line = setup_browser.defaults()[1]
+                self.assertIn("you sign in yourself", line)
+                self.assertIn(f"the login helper is off: {other} is not set", line)
+                self.assertNotIn("types the login", line)
+        settings.set(keys[0], "a-value")
+        self.assertEqual(setup_browser.defaults()[1], "the portals: the login helper types the login")
+
 
 class LookTest(Case):
     def look(self, found, **parts):

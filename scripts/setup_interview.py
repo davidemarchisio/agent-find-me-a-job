@@ -18,7 +18,7 @@ given. The interview can end when the user has a name, one way of contact, and o
 training with a year.
 
 A question shows example answers. An example is never an answer: `answer` refuses a text that is
-an example. The examples are invented values of the repo: each holds an invented name or place,
+an example. The examples are invented values of the repo: each holds an invented name, place or phone number,
 so no user has one as a true answer. They are English values. A user in a country of GERMAN
 gets German values in their place. An answer is saved as one line with single spaces.
 

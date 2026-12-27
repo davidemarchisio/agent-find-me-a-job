@@ -154,7 +154,10 @@ class Rules(Case):
         for topic, rule in self.rules.items():
             self.assertEqual(f"- {topic}: " in self.out, rule["state"] != "confirmed", topic)
         self.assertIn("`rules all` shows each rule", self.out)
-        self.assertLess(self.out.index(setup_pack.NO_SOURCE), self.out.index("- skills: "))  # no link
+        self.assertLess(self.out.index(setup_pack.NO_SOURCE), self.out.index("- outreach_emails: "))  # no link
+        # a weak rule with links of two hosts is not below the sentence "no page that was read"
+        self.assertLess(self.out.index(setup_pack.NOT_AGREED), self.out.index("- skills: "))
+        self.assertLess(self.out.index("- outreach_emails: "), self.out.index(setup_pack.NOT_AGREED))
         # the shipped pack has no weak rule with one host now: the copy of the user gets one
         self.assertNotIn(setup_pack.ONE_SOURCE, self.out)
         rule = self.rules["follow_up"]

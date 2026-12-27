@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IGNORE_FILE = os.path.join(ROOT, ".gitignore")
 
 SHARED = [
-    ".gitignore", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "GLOSSARY.md", "README.md",
+    ".gitignore", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "GLOSSARY.md", "INSTALL-FOR-AGENTS.md", "README.md",
     "LICENSE", "THIRD-PARTY.md", "CHANGELOG.md",
     ".githooks/x", ".claude/x", ".vscode/x", "docs/x", "latex/x", "regions/x", "scripts/x",
     "examples/x", "optional/restricted-sources/x",

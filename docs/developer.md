@@ -33,9 +33,9 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 
 ### Setup
 
-`.claude/commands/setup.md` holds the nine steps. Each step has a tool: `scripts/setup_start.py`, `scripts/setup_computer.py`, `scripts/setup_cv.py` with `scripts/setup_interview.py`, `scripts/setup_pack.py` or `scripts/setup_region.py`, `scripts/setup_targets.py` with `scripts/setup_rules.py`, `scripts/setup_sources.py` with `scripts/setup_limited.py` and `scripts/setup_scores.py`, `scripts/setup_browser.py`, and `scripts/setup_trial.py`.
+`.claude/commands/setup.md` holds the nine steps. The step `forms` saves its answers with `scripts/settings.py`. Each other step has a tool: `scripts/setup_start.py`, `scripts/setup_computer.py`, `scripts/setup_cv.py` with `scripts/setup_interview.py`, `scripts/setup_pack.py` or `scripts/setup_region.py`, `scripts/setup_targets.py` with `scripts/setup_rules.py`, `scripts/setup_sources.py` with `scripts/setup_limited.py` and `scripts/setup_scores.py`, `scripts/setup_browser.py`, and `scripts/setup_trial.py`.
 
-- `scripts/setup_state.py` gives the state of each step. The state comes from the files of the personal folder. The state file holds only what they cannot show: a step set to "later", and a step that must repeat.
+- `scripts/setup_state.py` gives the state of each step. The state comes from the files of the personal folder. The state file holds what they cannot show: a step set to "later", a step that must repeat, the days of the approvals and the accepts, and the values of the trial.
 - Each part is recorded as a commit in the repo of the personal folder. So a later part can tell if the user edited a file.
 - `scripts/setup_check.py` tests everything and changes nothing.
 
@@ -44,7 +44,7 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 `scripts/job_run.py` runs one search:
 
 1. It reads the applied roles from the tracker and the board (`scripts/job_applied.py`).
-2. It collects the sources (`search_sources` of `scripts/job_sources.py`): the feed and API readers of that file, the ATS readers of `scripts/fetch_ats.py`, the employer-page reader of `scripts/job_employer.py`, the readers of the optional folder, the leads by hand, and the alert reader of `scripts/job_alerts.py`.
+2. It collects the sources: the leads by hand, then `search_sources` of `scripts/job_sources.py` (the feed and API readers of that file, the ATS readers of `scripts/fetch_ats.py`, the employer-page reader of `scripts/job_employer.py`, the readers of the optional folder), then the alert reader of `scripts/job_alerts.py`.
 3. It runs one pass (`scripts/job_pass.py`): take the leads in, read the page of a lead with no ad text (`scripts/job_fetch.py`), check each ad for instructions (`scripts/job_guard.py`), score each waiting role (`scripts/job_scorer.py`), rank the open roles.
 4. It makes and orders the job cards (`scripts/job_cards.py`).
 5. It writes the log of the search and rebuilds the run list (`scripts/run_metrics.py`).
@@ -70,9 +70,9 @@ More rules of the readers:
 
 ### The model calls
 
-`scripts/model_call.py` is the one place that starts a model call. It starts the program of Claude Code with no settings, no project file, no skill, no hook, no saved session and no memory, with few environment values and with no tool but the ones that the caller names. The API key and the login tokens are never passed. Each call writes one line to the token record, `model-calls.jsonl` in the logs folder.
+`scripts/model_call.py` is the one place that starts a model call. It starts the program of Claude Code with no settings, no project file, no skill, no hook, no saved session and no memory, with few environment values and with no tool but the ones that the caller names. The API key and the login tokens are never passed. Each call that waits for its answer writes one line to the token record, `model-calls.jsonl` in the logs folder. A search agent in a browser is started and not waited for: its tokens are in the file `agent_tokens.jsonl` of the folder of its search.
 
-The callers: the scorer, the title list (`scripts/job_aliases.py`), the alert reader, the search agents, and the scheduled tracker update (`scripts/tracker_timer.py`). The last one is the one exception: it gets four tools that only read the mail and the calendar, and the settings file of the home folder.
+The callers: the scorer, the title list (`scripts/job_aliases.py`), the alert reader, the search agents, and the scheduled tracker update (`scripts/tracker_timer.py`). Two of them get tools. A search agent gets the shell tool for the commands of its own browser only (`scripts/job_agent_sources.py`). The scheduled tracker update gets four tools that only read the mail and the calendar, and it is the one caller that gets the settings file of the home folder.
 
 The scorer gets the scoring rules and three facts of the profile, never the CV. Its answer is parsed and never trusted: `verify()` of `scripts/job_pass.py` checks the form of each answer.
 
@@ -86,7 +86,7 @@ The scorer gets the scoring rules and three facts of the profile, never the CV. 
 ### The tracker and the board
 
 - `scripts/tracker.py` is the tracker. Its storage is behind four actions: read, add, change and lists. The default is a CSV file. `scripts/tracker_sheet.py` is the second storage.
-- A script outside the tracker calls only its function `rows()`.
+- A script outside the tracker reads the rows only with its function `rows()`. `scripts/limits.py` also uses `applied_on()`, which reads the date of one row.
 - `scripts/board.py` is the launcher of the board, `scripts/board.js` with its page `scripts/board.html`. The launcher gives the board file and the actor, and it is the one place that knows the title of a job card.
 
 ## A region pack
@@ -96,7 +96,7 @@ A pack is a folder of `regions/` with one or two files:
 - `region.json`: the conventions. Fields that a script reads: `countries` (the country codes that the pack is for), `country_names`, `paper`, `date_format`, `week_start`, `latex_language`, `section_order`, `page_limits`, `documents`, the word lists (`posted_words`, `closed_words`, the pay words, the login words, the city names) and the phrase lists (`avoid_phrases`, `gap_phrases`, `offer_phrases`). The block `rules` holds one rule for each topic: its text, its links and its state, "confirmed" or "not confirmed".
 - `sources.json`: the job sources, and the state of the region of the last test. `regions/de/` and `regions/uk/` have one.
 
-Three more files of `regions/` hold shipped data for each pack: `regions/default-rules.json` (the careful default and the value names of each topic), and the word lists `regions/ad-words.json`, `regions/language-words.json` and `regions/login-words.json`.
+Four more files of `regions/` hold shipped data for each pack: `regions/default-rules.json` (the careful default and the value names of each topic), and the word lists `regions/ad-words.json`, `regions/language-words.json` and `regions/login-words.json`.
 
 Setup copies a shipped pack to `my/region/<pack>/` one time. Each change of the user is saved in the copy. No command writes into `regions/`.
 
@@ -162,10 +162,10 @@ python3 -B scripts/run_tests.py
 
 It runs each file `test_*.py` of `scripts/`, then of each folder of `optional/` that is there. Exit 0: each test passed. One file alone: `python3 -B scripts/test_limits.py`.
 
-- Most tools have a test file with their name: `scripts/tracker.py` has `scripts/test_tracker.py`. The head of a tool names its test.
+- Most tools have a test file with their name: `scripts/tracker.py` has `scripts/test_tracker.py`. The head of many tools names its test.
 - The tests run on invented data: the example persons of `examples/`, and answers in the form of the real services. No test makes a request to a job source.
 - Run Python with `-B`, or remove each cache folder that a run made. An untracked cache folder in `scripts/` fails `scripts/test_fixed_values.py`.
-- `python3 scripts/container_tests.py` runs the tests in the Linux container of `scripts/Containerfile`, with no network. Only a committed change is in the container.
+- `python3 scripts/container_tests.py` runs all tests (`scripts/run_tests.py`: those of `scripts/` and of each folder of `optional/`) in the Linux container of `scripts/Containerfile`, with no network. Only a committed change is in the container.
 - `python3 scripts/clean_computer.py` clones the repo under an empty home folder, runs the setup commands that need no agent for the example person, then the check of setup and all tests.
 
 Tests that keep the texts true:

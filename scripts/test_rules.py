@@ -36,7 +36,7 @@ import setup_cowork  # noqa: E402
 import setup_portfolio  # noqa: E402
 import tracker  # noqa: E402
 
-RULE_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "GLOSSARY.md", "README.md")
+RULE_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "GLOSSARY.md", "INSTALL-FOR-AGENTS.md", "README.md")
 POINTERS = ("CLAUDE.md", "GEMINI.md")
 SKILLS = (".claude/skills/application-tailor/SKILL.md", ".claude/skills/application-verifier/SKILL.md",
           ".claude/skills/german-labour-law/SKILL.md", ".claude/skills/positioning/SKILL.md",

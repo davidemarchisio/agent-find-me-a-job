@@ -2,6 +2,8 @@
 
 This file is for the user. It says what you need, how you get the system, and what each step of setup does. The words of the system are in `GLOSSARY.md`.
 
+An agent program has a file of its own: [Install and setup, for an agent](../INSTALL-FOR-AGENTS.md). Give that file and the link of the repo to an LLM with a shell, and it does the checks, the clone and the setup with you. It asks you at each place that needs you.
+
 ## What you need
 
 - **Claude Code, with a Claude plan.** Each model call of a script goes through Claude Code. Setup checks the kind of login first: with an API key it stops.
@@ -13,7 +15,7 @@ This file is for the user. It says what you need, how you get the system, and wh
 - **A CV file**, as a PDF, a DOCX or text. With no CV file, setup makes a CV from an interview.
 - **A language written in Latin letters.** The search, the CV and the letter work only for such a language.
 
-You do not install the other programs before setup. The computer step finds what is missing and shows you the install lines. The list of the programs is `scripts/dependencies.json`: git, jq, pandoc, the PDF tools, tmux, Node.js, Python with a virtual environment, LaTeX, the local page reader and the browser tool of the search agents.
+You do not install the other programs before setup. The computer step finds what is missing and shows you the install lines. The list of the programs is `scripts/dependencies.json`: git, jq, pandoc, the PDF tools, Ghostscript, curl, tmux, Node.js, Python with a virtual environment, LaTeX, the local page reader and the browser tool of the search agents.
 
 ## Get the system
 
@@ -62,7 +64,7 @@ For: the programs that the system needs. Long when LaTeX is not installed. You g
 - Setup turns on the three hooks of the repo. The hook before a commit refuses a file of `my/`.
 - Setup shows the allow rules by purpose and writes them only after your yes. They let Claude Code run the commands of this system with no question for each one. The list never holds these acts: send, submit, make an account, install, push. `/setup permissions off` removes the rules.
 - Setup asks for a backup folder outside the repo. "none" is a valid answer.
-- The step is done when a test PDF compiles in the language of your CV, a search browser starts on a local page, and the hooks are on.
+- The step is done when a test PDF compiles in the language of your CV, a search browser starts on a local page, the hooks are on, and your answer about the backup folder is saved.
 
 ### 3. cv
 

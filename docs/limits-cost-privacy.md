@@ -52,7 +52,7 @@ Where you see what was used:
 
 - The trial of setup shows the tokens of setup, of one search and of one application, and the share of your plan that you read with `/usage`.
 - `my/search/runs/runs.md` is the run list: one row for each search with its tokens, then the tokens of each week against the week limit, then one row for each source of each search.
-- `my/logs/model-calls.jsonl` is the token record: one line for each model call of a script.
+- `my/logs/model-calls.jsonl` is the token record: one line for each model call of a script. The tokens of the search agents in a browser are in the file `agent_tokens.jsonl` of the folder of their search.
 
 The costly parts, and what holds them:
 
@@ -128,7 +128,7 @@ A model call of a script goes through `scripts/model_call.py`. It runs filtered:
 
 An ad, a web page and an email are untrusted text. A sentence in them that tells an agent what to do is never followed. `scripts/job_guard.py` removes hidden text from an ad and flags each line that reads as an instruction.
 
-One exception: the scheduled tracker update gets four tools that only read the mail and the calendar, and the settings file of your home folder, because the mail connection loads only with it. So a hook or a plugin of that file runs too.
+Two callers name tools. A search agent in a browser gets the shell tool for the commands of its own browser only. The scheduled tracker update gets four tools that only read the mail and the calendar, and the settings file of your home folder, because the mail connection loads only with it: this is the one exception to "no settings". So a hook or a plugin of that file runs too.
 
 ## When you report a fault
 

@@ -41,6 +41,7 @@ new	CHANGELOG.md
 rewritten	CLAUDE.md
 rewritten	GEMINI.md
 rewritten	GLOSSARY.md
+new	INSTALL-FOR-AGENTS.md
 new	README.md
 new	THIRD-PARTY.md
 new	docs/daily-use.md
@@ -336,6 +337,7 @@ new	scripts/test_short_check.py
 new	scripts/test_source_works.py
 new	scripts/test_sources.py
 new	scripts/test_system.py
+new	scripts/test_texts.py
 rewritten	scripts/test_tracker.py
 new	scripts/test_tracker_sheet.py
 new	scripts/test_tracker_timer.py

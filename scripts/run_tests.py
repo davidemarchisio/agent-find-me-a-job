@@ -2,7 +2,8 @@
 """The one command that runs all tests: python3 -B scripts/run_tests.py
 
 It runs each file test_*.py of scripts/, and then of each folder of optional/ that is there.
-The push hook calls it. Exit 0: each test passed. Exit 1: a test failed.
+With the one option -v it prints one line for each test. The push hook calls it, and so does
+the container of scripts/Containerfile. Exit 0: each test passed. Exit 1: a test failed.
 """
 import os
 import subprocess
@@ -22,13 +23,13 @@ def folders(root=ROOT):
     return ["scripts", *found]
 
 
-def main(root=ROOT):
+def main(root=ROOT, verbose=False):
     for folder in folders(root):
-        command = [sys.executable, "-B", "-m", "unittest", "discover", "-s", folder, "-p", "test_*.py"]
+        command = [sys.executable, "-B", "-m", "unittest", "discover", "-s", folder, "-p", "test_*.py", *(["-v"] if verbose else [])]
         if subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL).returncode:
             return 1
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(verbose=sys.argv[1:] == ["-v"]))

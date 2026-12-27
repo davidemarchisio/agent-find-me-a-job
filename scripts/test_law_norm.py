@@ -85,6 +85,15 @@ class Command(unittest.TestCase):
         self.assertIn("Source: https://www.gesetze-im-internet.de/kschg/__4.html", text)
         self.assertIn("Abs. 2", text)
 
+    def test_an_absatz_with_no_number_in_brackets_is_found_by_its_place(self):
+        page = ('<h1>Mustergesetz<br/>§ 4 Frist</h1><div class="jurAbsatz">Erster Absatz.</div>'
+                '<div class="jurAbsatz">Zweiter Absatz.</div>')
+        code, text = self.run_main(lambda url: page, "§ 4 KSchG", "--absatz", "2")
+        self.assertEqual(code, 0, text)
+        self.assertIn("Zweiter Absatz.", text)
+        self.assertNotIn("NOT FOUND", text)
+        self.assertEqual(self.run_main(lambda url: page, "§ 4 KSchG", "--absatz", "3")[0], 1)
+
     def test_an_absatz_that_is_not_there(self):
         self.assertEqual(self.run_main(lambda url: self.PAGE, "§ 4 KSchG", "--absatz", "7")[0], 1)
 

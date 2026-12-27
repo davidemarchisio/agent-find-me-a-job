@@ -227,6 +227,7 @@ The only reader, the only writer and the only place that knows a path.
 
 - `get KEY`: print a value. Exit 1: the value is missing, or the field is not known.
 - `set KEY VALUE`: save a value.
+- `clear KEY`: remove a value. A field that is not in the file changes no file.
 - `check`: test the settings files. Exit 1: each problem, by the name of its field.
 - `env`: the paths as lines for a shell.
 
@@ -272,7 +273,7 @@ Exit 1: no state file, no sweep, or no sweep with that stamp.
 One job across cities, spellings, titles and sources.
 
 - `check "<Company>" "<Title>" [--ad <file>]`: before a card that the user adds by hand. Exit 0: no match. Exit 1: a match, one line for each. Exit 2: no check was possible.
-- `dupes [--apply]`: the job cards that are twins. `--apply` closes all but the oldest.
+- `dupes [--apply]`: the job cards that are twins. `--apply` keeps one card of each group (a card that is done, if not a card in work, if not the oldest) and closes each other card of the group that is still `todo`.
 
 ### `scripts/job_cards.py`
 
@@ -285,12 +286,12 @@ The job cards of the board: one card for each ranked job of a search.
 
 The applied roles of the search, and the check "never send one application twice".
 
-- No argument: print how many applied keys the tracker and the board give.
+- No argument: print how many applied keys the tracker and the board give. Each first word but `check` does the same: the tool has no usage and no exit 2.
 - `check [--card NUMBER] [--company NAME --role TITLE]`: exit 3: the application was sent before. Exit 0: it was not sent.
 
 ### `scripts/job_outcomes.py`
 
-Outcomes by source and fit band. No argument: print the table. Exit 1: no search ran yet.
+Outcomes by source and fit band. No argument: print the table. Exit 1: no search ran yet. An argument is not read.
 
 ### `scripts/job_aliases.py`
 
@@ -300,11 +301,11 @@ Builds and reviews the title list with a model.
 - `accept`: apply the proposal that the user has read.
 - `check`: print a warning when the list is old.
 
-A wrong call prints the head and ends with exit 1.
+Exit 1: the command did not do its work (no proposal for `accept`, no list for `review`, no usable answer of the model, a file that cannot be read); one line says why. A wrong call prints the head and ends with exit 1.
 
 ### `scripts/job_leakage.py`
 
-The leakage sample. No argument: the sample of this week, one JSON line for each source. It starts no agent.
+The leakage sample. No argument: the sample of this week, one JSON line for each source. It starts no agent. An argument is not read.
 
 ### `scripts/job_alerts.py`
 
@@ -312,13 +313,13 @@ The alert reader: the jobs of the job alert emails. Built, not tested.
 
 - `text`, `permit yes|no`, `senders ADDRESS...`, `login`, `find [--days N] WORDS`, `connect script|connector`, `take`, `read [--days N]`, `waiting`.
 
-Without the yes of the user, each command but `text` and `permit` refuses.
+Without the yes of the user, each command but `text`, `permit` and `waiting` refuses.
 
 ### `scripts/job_agent_sources.py`
 
 The search agents: one agent in a browser for each job site that no script can read.
 
-- `--only NAME[,NAME] [--days N]`: one live agent for each named source. It uses tokens. The weekly search starts the agents search itself.
+- `--only NAME[,NAME] [--days N]`: one live agent for each named source. It uses tokens. The weekly search starts the agents search itself. Exit 2: the call is wrong, or a NAME is the name of no source; one line names it, and no agent starts.
 
 ### `scripts/job_sources.py`
 
@@ -360,7 +361,9 @@ The status of the sources, and the one list of hosts that are not read.
 
 The robots.txt check and the client name: the one place that each reader uses.
 
-- `URL`: for an agent in a browser. Exit 0: permitted. Exit 1: forbidden.
+- `URL`: for an agent in a browser. Exit 0: permitted. Exit 1: forbidden. Exit 2: the call is wrong (not one address), and nothing was asked.
+
+A wrong call prints the head and ends with exit 1.
 
 ### `scripts/source_works.py`
 
@@ -398,6 +401,8 @@ The script of a text.
 One browser for each search agent, with its own profile and its own debugging port.
 
 - `start PORT`, `stop PORT`, `self-test`.
+
+A wrong call prints the usage and ends with exit 1.
 
 ### Modules with no command
 
@@ -526,7 +531,7 @@ No command. The Google Sheet storage of the tracker: the second storage. Built, 
 
 ### `scripts/list_spam.py`
 
-- `[DAYS]`: the threads of the Spam folder of the last days, one line for each. The default is 2 days. Exit 3: the Spam folder was not read, and no request was made.
+- `[DAYS]`: the threads of the Spam folder of the last days, one line for each. The default is 2 days. Exit 3: the Spam folder was not read: the user gave no yes, the mail login is missing, or the mail login was refused.
 
 ### `scripts/board.py`
 
@@ -577,13 +582,13 @@ Six steps: stop at a local change, note the commit, one pull, the tests of the p
 
 | Tool | What it does | Exit codes |
 |---|---|---|
-| `scripts/run_tests.py` | Runs each test file of `scripts/`, then of each folder of `optional/` | 0: each test passed. 1: a test failed |
+| `scripts/run_tests.py` | Runs each test file of `scripts/`, then of each folder of `optional/`. `-v`: one line for each test | 0: each test passed. 1: a test failed |
 | `scripts/container_tests.py` | Runs all tests in the Linux container of `scripts/Containerfile`, with no network | The result of the tests. 2: no container program answers |
 | `scripts/clean_computer.py` | The clean-computer test: `[--container] [REPO]`. A fresh clone under an empty home folder | 0: each step passed. 1: a step failed. 2: the arguments are wrong, or no container program answers |
 | `scripts/check_files.py` | The file check of the hooks. With no argument: the git index. With one argument: the tree of that commit | It ends with a message when a file is refused |
 | `scripts/scan.py` | The scan of the gate: `scan.py`, `scan.py COMMIT`, `scan.py --message FILE`, `scan.py --commits REV..` | It ends with a message when it has a finding |
-| `scripts/fresh_reader.py` | The fresh reader: `make FOLDER FILE...`, `check FOLDER REPORT`, `shared REWRITTEN SOURCE_ROOT SOURCE`. Its task text is `scripts/fresh-reader-task.md` | `check`: 0 when each planted hint is found and nothing else |
-| `scripts/make_cv_file.py` | Makes the CV file of an example person from its text: `TEXT_FILE PDF_FILE` | A wrong call prints the head |
+| `scripts/fresh_reader.py` | The fresh reader: `make FOLDER FILE...`, `check FOLDER REPORT`, `shared REWRITTEN SOURCE_ROOT SOURCE`. Its task text is `scripts/fresh-reader-task.md` | `check`: 0 when each planted hint is found and nothing else. A wrong call prints the head and ends with exit 1 |
+| `scripts/make_cv_file.py` | Makes the CV file of an example person from its text: `TEXT_FILE PDF_FILE` | A wrong call prints the head and ends with exit 1 |
 | `scripts/writes.py` | No command. The write test: it runs a command under an empty home folder and names each file that it writes | |
 
 ## The readers of the optional folder

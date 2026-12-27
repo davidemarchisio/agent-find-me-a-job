@@ -4,7 +4,8 @@
 Python:   fetch(url, covered=False)      the body of the page; Forbidden when robots.txt forbids it
           permitted(url, covered=False)  True when the address may be read
           allowed(text, url)             the same question for a given text of a robots.txt
-Command:  robots.py URL                  for an agent in a browser: exit 0 permitted, exit 1 forbidden
+Command:  robots.py URL                  for an agent in a browser: exit 0 permitted, exit 1 forbidden,
+                                         exit 2 the call is wrong (not one address): nothing was asked
 
 A reader opens an address with fetch() only, or asks permitted() before it opens the address
 by other means. No other file sets a client name.
@@ -207,8 +208,9 @@ def fetch(url, covered=False, get=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
+    if len(sys.argv) != 2:  # its own code: exit 1 says "forbidden" only
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
     ok = permitted(sys.argv[1])
     print("permitted" if ok else "forbidden")
     sys.exit(0 if ok else 1)

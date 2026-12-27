@@ -10,6 +10,10 @@ The title list is the file settings.path("titles"): {"tracks": {track: [titles]}
 "built" and "reviewed". A proposal is the file PROPOSAL beside it. No command changes the list but
 accept: the first build is a proposal too.
 
+Exit 0: the command did its work. Exit 1: it did not (no proposal for accept, no list for review, no
+usable answer of the model, a file that cannot be read), and one line on stderr says why; a call
+with no command or an unknown one prints this text and ends with exit 1 too.
+
 Each value of a prompt comes from the profile: the tracks and their descriptions
 (profile.targets.tracks), the plain titles (profile.targets.titles), the languages
 (profile.languages) and the level words from the lowest level of the target titles up
@@ -149,24 +153,43 @@ def age_warning(now, path=None):
     try:
         reviewed = dt.date.fromisoformat(json.loads(_list(path).read_text(encoding="utf-8"))["reviewed"])
     except (OSError, ValueError, KeyError, TypeError):
-        return f"The title list was never built or reviewed with a model: run {COMMAND} review"
+        return (f"The title list was never built or reviewed with a model: run {COMMAND} build when there is no list, "
+                f"and {COMMAND} review when there is one")
     days = (now.date() - reviewed).days
     return f"The title list is {days} days old: run {COMMAND} review" if days > MAX_AGE_DAYS else None
 
 
-def main(argv):
-    cmd, now = (argv + [""])[0], dt.datetime.now()
+def _run(cmd, now, ask, path):
+    if cmd == "review" and not _list(path).exists():
+        raise ValueError(f"there is no title list to review: run {COMMAND} build first")
+    if cmd == "accept" and not proposal_path(path).exists():
+        raise ValueError(f"there is no proposal to apply: run {COMMAND} build or {COMMAND} review first")
     if cmd in ("build", "review"):
-        print(json.dumps((build if cmd == "build" else review)(model_ask, now), ensure_ascii=False, indent=2))
+        print(json.dumps((build if cmd == "build" else review)(ask, now, path), ensure_ascii=False, indent=2))
         print(f"Read it, then run: {COMMAND} accept")
     elif cmd == "accept":
-        accept(now)
+        accept(now, path)
         print("Applied.")
-    elif cmd == "check":
-        print(age_warning(now) or "The title list is current.")
     else:
+        print(age_warning(now, path) or "The title list is current.")
+
+
+def main(argv, ask=model_ask, path=None):
+    cmd = (argv + [""])[0]
+    if cmd not in ("build", "review", "accept", "check"):
         sys.exit(__doc__)
+    try:
+        _run(cmd, dt.datetime.now(), ask, path)
+        return 0
+    except json.JSONDecodeError:
+        problem = "the title list or the proposal is not a JSON file"
+    except (model_call.ModelCallError, settings.SettingsError, ValueError) as error:
+        problem = str(error)
+    except (OSError, KeyError, TypeError, AttributeError) as error:  # the text of the error can hold a path: only its kind is printed
+        problem = f"the title list or the proposal cannot be read or written ({type(error).__name__})"
+    print(f"job_aliases: {problem}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

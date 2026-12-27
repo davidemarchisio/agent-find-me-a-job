@@ -367,7 +367,7 @@
       "address": "https://www.arbeitsagentur.de/jobsuche/",
       "country": "DE",
       "local": true,
-      "note": "The search of the agency, for the user to read by hand. This version makes no request to this site, so no status was read for it.",
+      "note": "The search of the agency, for the user to read by hand. No request goes to this address, so no status was read for it. The reader of the optional part reads the search interface of the agency: its entry is a file of that part, not an entry of this file.",
       "status": {}
     }
   ]

@@ -1,5 +1,5 @@
 {
   "format": 1,
-  "about": "The start of the pack for the UK: conventions only, with no job source. The region builder of the system researches the conventions and writes them here. This file holds only the country of the pack. It holds no convention, so each value of a document is the default of the system.",
+  "about": "The start of the pack for the UK, before setup. A pack for the UK is shipped (the folder regions/uk), with conventions and with a source list: the region step of setup brings its conventions here. This file holds only the country of the pack. It holds no convention: the paper size and the language of a document are the defaults of the system, and the pack has no page limit. The compile script needs one: until the region step of setup saves it, a compile needs the option --pages.",
   "countries": ["GB"]
 }

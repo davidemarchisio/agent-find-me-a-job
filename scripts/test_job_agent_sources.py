@@ -80,6 +80,19 @@ class Sources(Person):
         self.assertEqual([s["name"] for s in found], ["agent:Lagerboerse", "agent:Logistikmarkt", "agent:Fachportal"])
         self.assertEqual({(s["enabled"], s["pack"]) for s in found}, {(True, "de")})
 
+    def test_the_command_names_a_name_of_no_source_and_starts_no_agent(self):
+        out, err = io.StringIO(), io.StringIO()
+        agent = mock.Mock(return_value=reply({"done": True}))
+        with mock.patch.object(jas, "claude_agent", agent), mock.patch.object(jas, "_ports", lambda: NUMBERS), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            self.assertEqual(jas.main(["--only", "agent:Lagerboerse,Lagerboerse,agent:Nichts"]), 2)
+            self.assertEqual((agent.call_count, out.getvalue()), (0, ""))  # also not for the right name of the call
+            self.assertRegex(err.getvalue(), r"\Ajob_agent_sources: no source has this name: Lagerboerse, agent:Nichts\. [^\n]*\n\Z")
+            self.assertIn("agent:Fachportal", err.getvalue())
+            self.assertEqual(jas.main(["--only", "agent:Lagerboerse"]), 0)
+        self.assertEqual(agent.call_count, 1)
+        self.assertEqual(json.loads(out.getvalue()), {"source": "agent:Lagerboerse", "status": "ok", "leads": 0})
+
     def test_the_pack_of_this_repo_starts_no_agent_before_the_user_switches_a_source_on(self):
         with mock.patch.dict(os.environ, {settings.VARIABLE: os.path.join(ROOT, "examples", "person-de")}):
             found = jas.sources(TODAY, ports=NUMBERS)

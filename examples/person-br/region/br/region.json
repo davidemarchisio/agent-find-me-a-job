@@ -1,5 +1,5 @@
 {
   "format": 1,
-  "about": "The start of a pack for Brazil. No pack for Brazil is shipped: the setup of the user researches the conventions and writes them here. This file holds only the country of the pack. It holds no convention, so each value of a document is the default of the system.",
+  "about": "The start of a pack for Brazil. No pack for Brazil is shipped: the setup of the user researches the conventions and writes them here. This file holds only the country of the pack. It holds no convention: the paper size and the language of a document are the defaults of the system, and the pack has no page limit. The compile script needs one: until the region step of setup saves it, a compile needs the option --pages.",
   "countries": ["BR"]
 }

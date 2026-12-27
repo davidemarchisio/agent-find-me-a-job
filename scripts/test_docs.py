@@ -12,6 +12,9 @@ in angle brackets or with a star stands for many files and is not tested: each o
 folder is not tested: no shared file holds it. The optional folder can be deleted: then its paths
 are not tested.
 
+The install file for an agent (INSTALL) is at the root. It has the same check, and one more: each
+sub-command and each option of a command line that it shows is known to its tool.
+
 Run: python3 scripts/test_docs.py
 """
 import os
@@ -20,6 +23,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = "docs"
+INSTALL = "INSTALL-FOR-AGENTS.md"  # the install file for an agent, at the root
 OPTIONAL = "optional/restricted-sources"
 TOOL_TYPES = (".py", ".js", ".sh")
 SHARED = ("scripts/", ".claude/", "optional/", "regions/", "latex/", "examples/", ".githooks/", "docs/")
@@ -132,6 +136,61 @@ class Docs(unittest.TestCase):
                          ["scripts/no_such_tool.py", "/no-such-command", "/setup nosuchpart", "no-such-file.md",
                           "optional/no-such-folder/x.py", "scripts/no_such.py", ".githooks/no-such-hook", "no-such-skill"])
         self.assertNotIn("optional/no-such-folder/x.py", not_there(text, optional=False))
+
+
+def unknown_commands(text):
+    """Each command line of a tool whose sub-command or option the tool does not know.
+
+    A command line is `python3 scripts/NAME.py` with its words. A word in small letters after the
+    name is a sub-command, and a word that starts with -- is an option: the text of the tool holds
+    it in quotes, or its head names it after the file name. A word in capital letters is a stand-in.
+    """
+    found = []
+    for code in CODE.findall(text):
+        match = re.match(r"python3 (scripts/(\w+\.py))((?: \S+)*)$", code)
+        if not match or not os.path.isfile(os.path.join(ROOT, match.group(1))):
+            continue  # a tool that is not there is a finding of not_there
+        source, words = read(match.group(1)), match.group(3).split()
+        for word in words[:1] + [word for word in words[1:] if word.startswith("--")]:
+            if re.fullmatch(r"--[a-z-]+|[a-z][a-z-]*", word) and f'"{word}"' not in source \
+                    and not re.search(rf"{re.escape(match.group(2))} {re.escape(word)}\b", source):
+                found.append(code)
+                break  # one finding for one command line
+    return found
+
+
+class InstallForAgents(unittest.TestCase):
+    """The install file for an agent names only what is there: files, commands, steps, sub-commands."""
+
+    def setUp(self):
+        self.text = read(INSTALL)
+
+    def test_each_named_file_and_command_is_there(self):
+        self.assertEqual(not_there(self.text), [])
+        self.assertEqual(unknown_commands(self.text), [])
+
+    def test_it_names_each_step_of_setup_in_their_order(self):
+        steps = re.search(r"STEPS = \(([^)]*)\)", read("scripts/setup_state.py")).group(1)
+        steps = re.findall(r'"(\w+)"', steps)
+        self.assertEqual(len(steps), 9)
+        rows = re.findall(r"^\| `(\w+)` \| .* \| `scripts/", self.text, re.M)
+        self.assertEqual(rows, steps)
+
+    def test_it_names_the_setup_file_the_check_and_the_rules(self):
+        for name in (".claude/commands/setup.md", "python3 scripts/setup_check.py", "python3 scripts/setup_state.py status",
+                     "python3 scripts/setup_start.py login", "AGENTS.md", "docs/install.md"):
+            self.assertIn(f"`{name}`", self.text)
+
+    def test_the_readme_and_the_install_file_of_the_user_link_it(self):
+        self.assertTrue(f"]({INSTALL})" in read("README.md"), f"README.md has no link to {INSTALL}")
+        self.assertTrue(f"](../{INSTALL})" in read("docs/install.md"), f"docs/install.md has no link to {INSTALL}")
+
+    def test_a_sub_command_that_a_tool_does_not_know_is_found(self):
+        text = ("`python3 scripts/setup_state.py status` `python3 scripts/setup_state.py nosuch` "
+                "`python3 scripts/setup_state.py changed STEP --save` `python3 scripts/setup_state.py changed STEP --nosuch` "
+                "`python3 scripts/settings.py set KEY VALUE` `python3 scripts/setup_check.py`")
+        self.assertEqual(unknown_commands(text), ["python3 scripts/setup_state.py nosuch",
+                                                  "python3 scripts/setup_state.py changed STEP --nosuch"])
 
 
 if __name__ == "__main__":

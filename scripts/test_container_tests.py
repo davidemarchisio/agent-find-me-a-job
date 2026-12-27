@@ -93,6 +93,18 @@ class RunTest(unittest.TestCase):
         self.assertIn("--init", container_tests.RUN)
         self.assertEqual(container_tests.RUN[container_tests.RUN.index("--network") + 1], "none")
 
+    def test_the_container_runs_the_one_command_of_all_tests_so_the_tests_of_optional_run_too(self):
+        with open(os.path.join(ROOT, container_tests.FILE), encoding="utf-8") as f:
+            last = [line for line in f.read().splitlines() if line.startswith("CMD ")]
+        self.assertEqual(last, ['CMD ["python3", "-B", "scripts/run_tests.py", "-v"]'])
+        self.assertEqual(container_tests.RUN[-1], container_tests.IMAGE)  # no other command in the place of that one
+        import run_tests
+        with mock.patch.object(run_tests.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            self.assertEqual(run_tests.main(ROOT, verbose=True), 0)
+        folders = [call.args[0][call.args[0].index("-s") + 1] for call in run.call_args_list]
+        self.assertEqual(folders, run_tests.folders(ROOT))  # scripts/, and each folder of optional/ that is there
+        self.assertTrue(all(call.args[0][-1] == "-v" for call in run.call_args_list))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@
   "rules": [
     "root: my is the personal folder, home is the home folder of the user, repo is this folder.",
     "path: under the root. A path that ends with a slash is a folder with all that it holds. Another path is one file.",
-    "path null: the plan names the place, and no tool writes there yet. The stage that builds the tool gives the path. Until then a write there fails the test."
+    "path null: the user names the place, and the list can hold no path for it. The one such place is the folder of the copy hook: it is the value computer.cowork.copy_folder of the computer file, and scripts/setup_cowork.py writes there only when the user turned the hook on."
   ],
   "places": [
     {"place": "the personal folder", "root": "my", "path": "/"},
