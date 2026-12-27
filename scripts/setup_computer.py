@@ -26,6 +26,7 @@ On Windows with no WSL each command stops. No output holds a value of the user.
 
 Test: python3 scripts/test_setup_computer.py
 """
+import datetime
 import glob
 import json
 import os
@@ -426,6 +427,11 @@ def _options(args):
     return features, "--no-admin" in args
 
 
+def _passed(mark):
+    """Save the day on which a part of the step passed: the state of the step reads it (scripts/setup_state.py)."""
+    settings.set("setup-state." + mark, datetime.date.today().isoformat())
+
+
 def main(args):
     command, rest = (args[0], args[1:]) if args else ("", [])
     try:
@@ -438,6 +444,7 @@ def main(args):
                 return 1
         elif command == "hooks" and not rest:
             print("\n".join(hooks()))
+            _passed("hooks_on")
         elif command == "rules" and rest in ([], ["write"], ["off"]):
             _system()
             print("\n".join(rules(*rest)))
@@ -445,9 +452,11 @@ def main(args):
             print("\n".join(backup(rest[0])))
         elif command == "pdf" and len(rest) <= 2:
             print(f"passed: the test PDF compiles in the language {pdf(*rest)} with no missing character")
+            _passed("pdf_tested")
         elif command == "browser" and not rest:
             browser()
             print("passed: the search browser starts")
+            _passed("browser_tested")
         else:
             raise ValueError
     except ValueError:

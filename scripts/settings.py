@@ -158,6 +158,9 @@ FIELDS = {
     "setup-state.steps": ("steps", False),
     "setup-state.cv_accepted": ("text", False),  # the day on which the user accepted the compiled CV
     "setup-state.cv_checked": ("text", False),  # the day on which the CV step passed its check, after the documents part
+    "setup-state.hooks_on": ("text", False),  # the day on which the computer step turned on the hooks and proved it
+    "setup-state.pdf_tested": ("text", False),  # the day on which the test PDF of the computer step compiled
+    "setup-state.browser_tested": ("text", False),  # the day on which the search browser of the computer step started
     "setup-state.agents_approved": ("text", False),  # the day of the yes for the costly steps: region and sources
     "setup-state.region_tokens": ("count", False),  # the tokens that the region step reported (scripts/setup_pack.py)
     "setup-state.region_accepted": ("text", False),  # the day on which the user accepted the rules of the region

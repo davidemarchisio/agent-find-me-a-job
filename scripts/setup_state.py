@@ -35,7 +35,10 @@ PARTS = {
     # The chat language is a part of the step: without it a session after a restart does not know the language of the user.
     "start": ("repo", "computer.system", "profile.person.country", "profile.places",
               "profile.document_language", "profile.document_script", "profile.chat_language"),
-    "computer": ("computer.system", "computer.tools", "computer.backup_folder"),
+    # The look and the backup answer are not the end of the step: the hooks, the test PDF and the search browser
+    # each save their day when they pass (scripts/setup_computer.py).
+    "computer": ("computer.system", "computer.tools", "computer.backup_folder", "setup-state.hooks_on",
+                 "setup-state.pdf_tested", "setup-state.browser_tested"),
     # The accept of the CV is not the end of the step: the documents part and the check come after it.
     "cv": ("profile.person.name", "profile.person.email", "identity", "sections", "facts", "cv",
            "setup-state.cv_accepted", "setup-state.cv_checked"),

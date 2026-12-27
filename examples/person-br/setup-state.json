@@ -1,4 +1,7 @@
 {
   "format": 1,
-  "steps": {}
+  "steps": {},
+  "hooks_on": "2026-12-24",
+  "pdf_tested": "2026-12-24",
+  "browser_tested": "2026-12-24"
 }

@@ -365,7 +365,23 @@ class Backup(Case):
         self.assertEqual(settings.get("computer.backup_folder"), os.path.realpath(folder))
         self.assertIn("cloud service", self.out)
         self.assertNotIn(folder, self.out)
-        self.assertEqual(dict((step, state) for step, state, _, _ in setup_state.steps())["computer"], "done")
+        state = lambda: {step: (state, missing) for step, state, _, missing in setup_state.steps()}["computer"]  # noqa: E731
+        marks = ["setup-state.hooks_on", "setup-state.pdf_tested", "setup-state.browser_tested"]
+        self.assertEqual(state(), ("started", marks))  # the look and the backup answer do not end the step
+        with mock.patch.object(setup_computer, "hooks", lambda: ["passed"]), mock.patch.object(setup_computer, "pdf", lambda: "german"):
+            self.assertEqual((self.run_command("hooks"), self.run_command("pdf")), (0, 0))
+        self.assertEqual(state(), ("started", marks[2:]))
+        with mock.patch.object(setup_computer, "browser", lambda: None):
+            self.assertEqual(self.run_command("browser"), 0)
+        self.assertEqual(state(), ("done", []))
+
+    def test_a_part_that_fails_saves_no_day(self):
+        def fails():
+            raise setup_computer.ComputerError("it did not pass")
+        with mock.patch.object(setup_computer, "hooks", fails), mock.patch.object(setup_computer, "browser", fails):
+            self.assertEqual((self.run_command("hooks"), self.run_command("browser")), (1, 1))
+        for mark in ("hooks_on", "browser_tested"):
+            self.assertFalse(setup_state._kept("setup-state." + mark))
 
     def test_a_folder_inside_or_missing_is_refused(self):
         inside = os.path.join(self.outer, "copies")
