@@ -17,11 +17,11 @@ Do the steps in their order. Do not start a step before the step before it is fi
 
 ## Step 1: Get the ad
 
-You need the full text of the ad. The user gives it as text or as a file.
+You need the full text of the ad. The user gives it as text or as a file, or the application command gives the saved ad of the job card.
 
-- When the user gives only a link, do not open a page of a job source with a tool of your own (part 6 of `AGENTS.md`). Ask the user to paste the text of the ad.
+- When the user gives only a link, read the page with the page reader of the system: `python3 scripts/job_fetch.py read <address>`. Open the page with no tool of your own (part 6 of `AGENTS.md`). Exit 3 means that the page reader refused the address, and that is final: ask the user to paste the text of the ad.
 - You need the name of the employer and the title of the role. Without them, stop and ask.
-- Take the postal address of the employer and the name of the contact person from the ad. When the ad does not give them, ask the user one time: the question can be a part of the report of step 5. When the user does not know them, go on without them.
+- Take the postal address of the employer and the name of the contact person from the ad. When the ad does not give them, find the page of the employer with a web search, and read it with the same command of the page reader: the page with the legal notice holds the address. Learn from the pages of the employer what it does and what it says about this role. When no page gives the address or the contact, go on without them: delete their lines in the letter.
 
 ## Step 2: Make the folder and save the ad
 
@@ -80,6 +80,8 @@ Questions
 
 Then stop and wait. Go on only after the user answered each question and agreed to the plan.
 
+One case has no stop: the application command (`.claude/commands/apply.md`) runs this skill. Then write the report, answer each question yourself from the files, and go on with step 6 at once. A question that no file answers is a gap.
+
 A gap stays a gap. When the user gives a new fact in the answer, ask for its origin, and ask if you may add it to `my/facts.md`. Add it only after a yes.
 
 ## Step 6: Make the CV
@@ -102,7 +104,7 @@ Check before you go on:
 
 ## Step 7: Make the letter
 
-1. Copy `latex/cover-letter.tex` to `my/applications/<folder>/cover-letter.tex`. Keep the name. Use the same style as in the CV.
+1. Copy `latex/cover-letter.tex` to `my/applications/<folder>/cover-letter.tex`. Keep the name. Use the same style as in the CV. When your agent program has the skill `writing-process:cover-letter`, use it for the writing of the letter: it changes only the words, and the template and each rule of this step hold.
 2. Replace each word in capital letters with its text. The subject line follows the rule `greeting_closing` of the region file. Delete a line of the employer block that has no value. Keep the two lines that start with `%%`: the check counts the text between them. After the name at the end, add the line for the attachments when the rule `certificates` of the region file names one. Change nothing else of the template.
 3. The count of paragraphs and the limits of words are the values of the rule `letter_counts` of the region file. The counts of sentences in the comments of the template are a guide, not a limit. The greeting and the closing follow the rule `greeting_closing`. The tone follows the rules `formality`, `self_promotion` and `words_to_avoid`.
 4. Pass text that comes from the ad or from the user through `python3 scripts/latex_build.py escape` before you put it into a `.tex` file. The command reads the text from the standard input.
@@ -150,4 +152,4 @@ Tell the user:
 5. Each gap that stays open.
 6. The result of the verifier, with each line that it marked for a decision of the user.
 
-Send nothing. The user reads the documents and decides.
+This skill sends nothing. When the user started it, the user reads the documents and decides. When the application command started it, that command goes on with the form or the email.

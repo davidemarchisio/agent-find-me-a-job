@@ -116,9 +116,21 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.get("region.nordics.countries"), ["SE", "NO", "DK"])
 
     def test_get_takes_a_value_of_no_user_from_the_default_block(self):
-        self.assertEqual(settings.get("profile.limits.applications_week"), 5)
+        for name in ("daily_search_tokens", "week_tokens", "week_max_tokens"):  # 0: no warning until the user sets a number
+            self.assertEqual(settings.get(f"profile.limits.{name}"), 0)
+        settings.set("profile.limits.week_tokens", "3")
+        self.assertEqual(settings.get("profile.limits.week_tokens"), 3)
+
+    def test_the_limit_of_applications_has_no_default_and_exists_only_when_the_user_sets_it(self):
+        self.assertNotIn("profile.limits.applications_week", settings.DEFAULTS)
+        with self.assertRaisesRegex(settings.SettingsError, "missing: profile.limits.applications_week"):
+            settings.get("profile.limits.applications_week")
+        self.assertNotIn("missing: profile.limits.applications_week", settings.check())  # no check asks for it
         settings.set("profile.limits.applications_week", "3")
         self.assertEqual(settings.get("profile.limits.applications_week"), 3)
+        settings.clear("profile.limits.applications_week")
+        with self.assertRaises(settings.SettingsError):
+            settings.get("profile.limits.applications_week")
 
     def test_get_names_the_missing_field_and_the_unknown_field(self):
         with self.assertRaisesRegex(settings.SettingsError, "missing: computer.tools.pdflatex"):

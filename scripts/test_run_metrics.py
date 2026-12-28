@@ -26,7 +26,7 @@ from test_job_flags import make_person  # noqa: E402
 
 OPUS = "claude-opus-5-5"
 M = 10 ** 6
-LIMIT = 200 * M
+AIM, MOST = 100 * M, 180 * M  # the aim and the most of a week in these tests
 
 
 def write(path, *items):
@@ -53,7 +53,7 @@ def refused(at):
 
 class Case(unittest.TestCase):
     def setUp(self):
-        self.my = Path(make_person(self, profile={"limits.week_tokens": LIMIT}))
+        self.my = Path(make_person(self, profile={"limits.week_tokens": AIM, "limits.week_max_tokens": MOST}))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.runs, self.logs = Path(folder.name) / "runs", Path(folder.name) / "logs"
@@ -191,6 +191,30 @@ class RunListTest(Case):
         three = self.row(self.three)
         self.assertEqual((three[1:8], three[8:12]), (["daily", "?", "?", "?", "?", "?", "?"], ["?"] * 4))
 
+    def test_the_mistakes_that_were_found_after_a_search_are_in_the_notes_of_its_row(self):
+        """The file of mistakes of the folder of a search: each named card counts one time, and a line with no card counts as one."""
+        self.assertEqual(run_metrics.logged_faults(self.one), 0)  # no file
+        write(self.one / run_metrics.FAULTS, {"date": "2026-11-10", "what": "one job in two cards", "cards": [1, 2], "found_by": "the user"},
+              {"what": "a wrong score", "cards": ["2", 3]}, {"what": "a wrong employer"}, "no JSON\n", {"what": "x", "cards": "no list"})
+        self.assertEqual(run_metrics.logged_faults(self.one), 5)  # the cards 1, 2 and 3, and two lines that name no card
+        self.assertEqual(self.row(self.one)[-1], "closed 2; mistakes 5")
+        self.assertNotIn("mistakes", self.row(self.two)[-1])
+        self.assertIn("closed 2; mistakes 5", "\n".join(run_metrics.render(self.runs, self.logs) or []) + (self.runs / "runs.md").read_text())
+
+    def test_the_command_fault_adds_one_line_to_the_file_of_mistakes_of_the_named_search(self):
+        day = datetime(2026, 11, 10).date()
+        line = run_metrics.add_fault(self.one.name, " one job\n in two cards ", ["12", 7], "user", self.runs, day)
+        self.assertEqual(line, {"date": "2026-11-10", "what": "one job in two cards", "cards": [12, 7], "found_by": "the user"})
+        run_metrics.add_fault(self.one.name, "a wrong employer", runs=self.runs, today=day)
+        self.assertEqual([json.loads(text) for text in (self.one / run_metrics.FAULTS).read_text().splitlines()],
+                         [line, {"date": "2026-11-10", "what": "a wrong employer", "cards": [], "found_by": "the agent"}])
+        self.assertEqual(self.row(self.one)[-1], "closed 2; mistakes 3")
+        for name, what, cards, by in (("2026-10-28-daily", "x", [], "agent"), ("../" + self.one.name, "x", [], "agent"),
+                                      (self.one.name, " ", [], "agent"), (self.one.name, "x", ["a"], "agent"),
+                                      (self.one.name, "x", [], "other")):  # no search, a path, no text, no number, no finder
+            self.assertRaises(ValueError, run_metrics.add_fault, name, what, cards, by, self.runs, day)
+        self.assertEqual(len((self.one / run_metrics.FAULTS).read_text().splitlines()), 2)
+
     def test_a_session_whose_log_is_gone_gives_question_marks(self):
         row = self.row(self.search("2026-11-01-daily", 5, "gone"))
         self.assertEqual((row[2:5], row[-1]), (["?"] * 3, "log missing: gone"))
@@ -217,8 +241,9 @@ class RunListTest(Case):
         self.assertIn(run_metrics.PRICES_DATE, table)
         self.assertIn("shared session s6", printed)  # s6 is in two run folders
         # s6 is in two searches of week 46: its 1M tokens count one time there
-        self.assertIn("| 2026-11-09 | 3 | 161.0 | 80% | WARNING: 80% of the week limit, ? in 1 run |", table)
-        self.assertIn("| 2026-11-16 | 1 | 10.0 | 5% | ok |", printed)
+        self.assertIn("| Week from | Runs | Tokens M | % of the aim (100M) | % of the most (180M) | Status |", table)
+        self.assertIn("| 2026-11-09 | 3 | 161.0 | 161% | 89% | WARNING: 80% of the 180M most, ? in 1 run |", table)
+        self.assertIn("| 2026-11-16 | 1 | 10.0 | 10% | 6% | ok |", printed)
         # the flagged sources of the newest search; runs.md keeps each search
         self.assertIn("| 2026-11-16-weekly | feed:y | failed: x | 0 | ? | 0.00 | failed |", printed)
         self.assertIn("| 2026-11-16-weekly | feed:quiet | ok | 0 | 0 | 0.00 | no leads |", printed)
@@ -227,19 +252,35 @@ class RunListTest(Case):
         self.assertIn("| feed:x | ok | 4 | 0 | 1.50 | tokens, no cards |", table)
         self.assertNotIn(str(self.my), table)
 
-    def test_the_week_limit_comes_from_the_profile(self):
-        self.assertEqual([run_metrics.status(t, LIMIT, 0) for t in (159.9e6, 160e6, 200e6, 200.1e6)],
-                         ["ok", *["WARNING: 80% of the week limit"] * 2, "OVER the week limit (a warning only)"])
-        self.assertEqual(run_metrics.status(1e6, LIMIT, 2), "ok, ? in 2 runs")
-        settings.set("profile.limits.week_tokens", str(100 * M))
-        self.assertIn("| 2026-11-09 | 3 | 161.0 | 161% | OVER the week limit (a warning only), ? in 1 run |", run_metrics.render(self.runs, self.logs))
+    def test_a_week_warns_from_80_percent_of_the_aim_and_of_the_most(self):
+        self.assertEqual([run_metrics.status(t, AIM, MOST, 0) for t in (79.9e6, 80e6, 99.9e6, 100e6, 143.9e6, 144e6, 180e6, 180.1e6)],
+                         ["ok", *["WARNING: 80% of the 100M aim"] * 2, *["OVER the 100M aim"] * 2,
+                          *["WARNING: 80% of the 180M most"] * 2, "OVER the 180M most"])
+        self.assertEqual(run_metrics.status(1e6, AIM, MOST, 2), "ok, ? in 2 runs")
+
+    def test_with_the_default_values_no_week_gets_a_warning(self):
+        settings.clear("profile.limits.week_tokens")
+        settings.clear("profile.limits.week_max_tokens")
+        self.assertEqual((settings.get("profile.limits.week_tokens"), settings.get("profile.limits.week_max_tokens")), (0, 0))
+        run_metrics.render(self.runs, self.logs)
+        table = (self.runs / "runs.md").read_text(encoding="utf-8")
+        self.assertIn("| Week from | Runs | Tokens M | % of the aim (no value) | % of the most (no value) | Status |", table)
+        self.assertIn("| 2026-11-09 | 3 | 161.0 | - | - | no value, ? in 1 run |", table)
+        self.assertNotIn("WARNING", table.split("## Tokens of each week")[1].split("##")[0])
+
+    def test_the_week_values_come_from_the_profile(self):
+        settings.set("profile.limits.week_max_tokens", str(400 * M))
+        self.assertIn("| 2026-11-09 | 3 | 161.0 | 161% | 40% | OVER the 100M aim, ? in 1 run |", run_metrics.render(self.runs, self.logs))
         settings.set("region.{}.week_start".format("de"), "tuesday")  # each search of a Monday is in the week before
         table = run_metrics.render(self.runs, self.logs)
-        self.assertIn("| 2026-11-03 | 1 | 121.0 | 121% | OVER the week limit (a warning only) |", table)
-        self.assertIn("| 2026-11-10 | 3 | 51.0 | 51% | ok, ? in 1 run |", table)
+        self.assertIn("| 2026-11-03 | 1 | 121.0 | 121% | 30% | OVER the 100M aim |", table)
+        self.assertIn("| 2026-11-10 | 3 | 51.0 | 51% | 13% | ok, ? in 1 run |", table)
         settings.set("region.{}.week_start".format("de"), "monday")
-        settings.set("profile.limits.week_tokens", "0")
-        self.assertIn("| 2026-11-16 | 1 | 10.0 | - | no limit |", run_metrics.render(self.runs, self.logs))
+        settings.set("profile.limits.week_tokens", "0")  # the aim is off: the most still warns
+        self.assertIn("| 2026-11-16 | 1 | 10.0 | - | 2% | ok |", run_metrics.render(self.runs, self.logs))
+        self.assertEqual(run_metrics.status(390e6, 0, 400e6, 0), "WARNING: 80% of the 400M most")
+        settings.set("profile.limits.week_max_tokens", "0")  # both are off: no warning
+        self.assertIn("| 2026-11-09 | 3 | 161.0 | - | - | no value, ? in 1 run |", run_metrics.render(self.runs, self.logs))
 
     def test_a_new_personal_folder_gets_a_list_with_no_row(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.logs)}):

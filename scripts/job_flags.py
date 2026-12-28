@@ -13,9 +13,9 @@ foreign(place)
 too_old(posted, today)
     True when the ad is older than profile.search.max_ad_days (0: no age limit). An ad with no date stays.
 pay_reason(text)
-    Why a stated pay is under the pay floor of the profile, else None. The pay is compared only
-    when it names the currency of the floor and one of hour, month and year. The top of a range
-    counts. With no floor in the profile no pay is compared, and an unpaid job stays too.
+    "unpaid" when the stated pay holds a word of the packs for no pay and the profile has a pay
+    floor, else None. No amount is compared here: the scorer judges each other stated pay against
+    the pay floor, as a hard requirement. With no floor in the profile an unpaid job stays too.
 hard_requirement(hard, flagged)
     (status, label) for a hard requirement that the scorer found. The job is dropped. It goes to
     the list of jobs that the user must judge ("needs_check") when the ad tried to instruct the
@@ -25,19 +25,11 @@ seniority(title)
 """
 import datetime as dt
 import json
-import re
 
 import job_levels
 import job_state
 import settings
 from job_state import _fold
-
-PERIODS = {"hour": "pay_hour_words", "month": "pay_month_words", "year": "pay_year_words"}
-WEEKS, MONTHS = 52, 12  # of a year
-# The marks of a currency. A code of three letters is its own mark.
-MARKS = {"€": "EUR", "£": "GBP", "r$": "BRL", "us$": "USD", "$": "USD", "zł": "PLN", "¥": "JPY", "₹": "INR"}
-CODES = ("EUR", "GBP", "USD", "BRL", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "JPY", "INR", "TRY")
-NUMBER = r"(?:\d{1,3}(?:[.,' ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s?k\b)?"
 
 
 def _optional(key, default=None):
@@ -105,52 +97,11 @@ def too_old(posted, today):
     return bool(days) and (today - day).days > days
 
 
-def _amount(text):
-    """The number of an amount: 45.000, 45,000.00, 14,50 and 45k."""
-    text = text.casefold().strip()
-    times = 1000 if text.endswith("k") else 1
-    text = text.rstrip("k").strip()
-    cents = re.search(r"[.,](\d{1,2})$", text)
-    whole = re.sub(r"\D", "", text[:cents.start()] if cents else text)
-    return (int(whole) + (int(cents.group(1).ljust(2, "0")) / 100 if cents else 0)) * times
-
-
-def stated_pay(text):
-    """(top amount, currency, period) of a stated pay, or None when one of the three is not clear."""
-    text = (text or "").casefold()
-    codes = sorted({*CODES, str(_optional("profile.targets.pay_floor.currency", "")).upper()} - {""})
-    mark = "|".join([*map(re.escape, sorted(MARKS, key=len, reverse=True)), *(rf"\b{code.lower()}\b" for code in codes)])
-    found = None
-    for money in re.finditer(rf"(?:(?:{mark})\s*)?(?P<n>{NUMBER})(?:[^\d\n]{{1,8}}?(?P<m>{NUMBER}))?(?:\s*(?:{mark}))?", text):
-        found = re.search(mark, money.group())
-        if found:
-            break
-    if not found:
-        return None
-    periods = [period for period, field in PERIODS.items()
-               if any(re.search(rf"(?<![^\W\d_]){re.escape(word.casefold())}(?![^\W\d_])", text)
-                      for word in job_state.pack_words(field))]
-    if len(periods) != 1:
-        return None
-    top = max(_amount(money[name]) for name in ("n", "m") if money[name])
-    return top, MARKS.get(found.group(), found.group().upper()), periods[0]
-
-
-def _year(amount, period):
-    hours = settings.get("profile.search.hours_week")
-    return amount * {"hour": hours * WEEKS, "month": MONTHS, "year": 1}[period]
-
-
 def pay_reason(text):
-    floor = {name: _optional(f"profile.targets.pay_floor.{name}") for name in ("amount", "currency", "period")}
-    if not text or not all(floor.values()):
-        return None
-    if _holds(_fold(text), job_state.folded("unpaid_words")):
+    floor = [_optional(f"profile.targets.pay_floor.{name}") for name in ("amount", "currency", "period")]
+    if text and all(floor) and _holds(_fold(text), job_state.folded("unpaid_words")):
         return "unpaid"
-    pay = stated_pay(text)
-    if not pay or pay[1] != floor["currency"].upper():
-        return None
-    return "under the pay floor" if _year(pay[0], pay[2]) < _year(floor["amount"], floor["period"]) else None
+    return None
 
 
 def hard_requirement(hard, flagged):

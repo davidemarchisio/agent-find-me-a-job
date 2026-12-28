@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -128,94 +129,88 @@ class Prepared(Email):
 
 
 class Gate(Email):
-    def test_no_send_call_is_made_without_a_yes(self):
-        self.start(**{"email.send": "on"})
-        self.prepare()
-        self.assertFalse(self.send())
-        out, err = self.run_tool("send", FOLDER)
-        self.assertEqual((self.code, out), (3, ""))
-        self.assertEqual(self.calls, [])
-
-    def test_the_default_is_prepared_and_not_sent_and_a_yes_cannot_change_it(self):
+    def test_the_default_sends_with_no_question_for_each_email(self):
         self.prepare()  # the profile has no field email.send
-        self.run_tool("yes", FOLDER)
-        self.assertEqual(self.code, 3)
-        self.assertFalse(self.send())
-        settings.set("profile.email.send", "off")
-        self.run_tool("yes", FOLDER)
-        self.assertFalse(self.send())
-        self.assertEqual(self.calls, [])
-
-    def test_a_yes_permits_one_send_of_the_email_as_it_is(self):
-        self.start(**{"email.send": "on"})
-        self.prepare()
-        self.run_tool("yes", FOLDER)
-        self.assertEqual(self.code, 0)
         self.assertTrue(self.send())
         self.assertEqual(self.calls, [{"to": TO, "subject": "Bewerbung als Lagerleiter",
                                        "body": f"{BODY}\n\n{SIGN_OFF}\nMax Mustermann",
                                        "attachments": [str(self.folder / "cv.pdf"), str(self.folder / "cover-letter.pdf")],
                                        "mailbox_signature": False}])
-        self.assertFalse(self.send())  # the yes is used
-        self.run_tool("yes", FOLDER)
-        out, _ = self.run_tool("send", FOLDER)  # the command gives the same email as one JSON line
-        self.assertEqual((self.code, json.loads(out)), (0, self.calls[0]))
-        self.run_tool("send", FOLDER)
-        self.assertEqual(self.code, 3)
         self.assertEqual(self.stage(), [apply_email.NOT_SENT])  # until `sent` says that it went out
-
-    def test_a_change_after_the_yes_removes_the_yes(self):
-        self.start(**{"email.send": "on"})
-        for change in (lambda: self.prepare(body=BODY + " Ich freue mich auf Ihre Antwort."),
-                       lambda: self.record(body=BODY), lambda: self.record(to="x@y.example"),
-                       lambda: self.record(subject="s"),
-                       lambda: (self.folder / "cv.pdf").write_bytes(b"%PDF another file"),
-                       lambda: (self.folder / "cover-letter.pdf").unlink()):
-            self.prepare()
-            self.run_tool("yes", FOLDER)
-            change()
-            self.assertFalse(self.send())
-            (self.folder / "cover-letter.pdf").write_bytes(b"%PDF cover-letter.pdf")
-        self.assertEqual(self.calls, [])
-
-    def test_a_word_in_the_record_in_place_of_the_yes_permits_nothing(self):
         self.start(**{"email.send": "on"})
         self.prepare()
-        self.record(yes="yes")
+        out, _ = self.run_tool("send", FOLDER)  # the command gives the email as one JSON line
+        self.assertEqual(self.code, 0)
+        self.assertEqual(json.loads(out)["to"], TO)
+        with self.assertRaises(SystemExit):  # the tool has no command that records a yes
+            self.run_tool("yes", FOLDER)
+
+    def test_with_the_switch_off_an_email_is_prepared_and_not_sent(self):
+        self.start(**{"email.send": "off"})
+        self.prepare()
+        self.assertEqual(self.code, 0)
         self.assertFalse(self.send())
+        out, err = self.run_tool("send", FOLDER)
+        self.assertEqual((self.code, out), (3, ""))
+        self.assertIn("profile.email.send is off", err)
+        self.assertEqual(self.calls, [])
+
+    def test_one_email_is_given_to_the_mail_connection_one_time(self):
+        self.prepare()
+        self.assertTrue(self.send())
+        self.assertFalse(self.send())  # the same email: no second send call
+        self.run_tool("send", FOLDER)
+        self.assertEqual(self.code, 3)
+        self.prepare()  # after a send call that failed: prepare again, then one more send
+        self.assertTrue(self.send())
+        self.assertFalse(self.send())
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_send_gives_the_email_as_it_is_now(self):
+        self.prepare()
+        self.record(subject="Bewerbung")
+        (self.folder / "cv.pdf").write_bytes(b"%PDF another file")
+        self.assertTrue(self.send())
+        self.assertEqual(self.calls[0]["subject"], "Bewerbung")
+        (self.folder / "cover-letter.pdf").unlink()  # an attachment that is gone: no send call
+        self.assertFalse(self.send())
+        self.assertEqual(len(self.calls), 1)
 
     def test_a_record_changed_by_hand_cannot_attach_a_file_of_another_folder(self):
-        self.start(**{"email.send": "on"})
         (self.my / "facts.md").write_text("x")
         os.symlink(self.my / "facts.md", self.folder / "link.pdf")
         for files in (["../../facts.md"], ["link.pdf"]):
             self.prepare()
             self.record(attachments=files)
-            self.run_tool("yes", FOLDER)
+            self.run_tool("send", FOLDER)
             self.assertEqual(self.code, 3, files)
             self.assertFalse(self.send())
         self.prepare("link.pdf")
         self.assertEqual(self.code, 3)
+        self.assertEqual(self.calls, [])
+
+    def test_a_record_changed_by_hand_cannot_send_to_a_second_address(self):
+        self.prepare()
+        self.record(to=TO + "," + TO)
+        self.assertFalse(self.send())
+        self.assertEqual(self.calls, [])
 
     def test_a_second_folder_of_a_role_whose_email_went_out_sends_nothing(self):
-        self.start(**{"email.send": "on"})
         self.prepare()
         other = self.folder.with_name("second")
         other.mkdir()
         (other / "email.json").write_bytes((self.folder / "email.json").read_bytes())
         self.run_tool("sent", FOLDER)
-        for command in ("yes", "send", "sent"):
+        for command in ("send", "sent"):
             self.run_tool(command, "second")
             self.assertEqual(self.code, 3, command)
 
     def test_an_email_that_went_out_is_never_sent_or_prepared_again(self):
-        self.start(**{"email.send": "on"})
         self.prepare()
-        self.run_tool("yes", FOLDER)
         self.assertTrue(self.send())
         self.run_tool("sent", FOLDER)
         self.assertEqual(self.stage(), [""])
-        for command in ("yes", "send", "sent"):
+        for command in ("send", "sent"):
             self.run_tool(command, FOLDER)
             self.assertEqual(self.code, 3, command)
         self.prepare()
@@ -236,11 +231,15 @@ class Gate(Email):
 
 
 class CommandFile(unittest.TestCase):
-    def test_the_command_file_names_the_question_and_the_default(self):
+    def test_the_command_file_sends_by_default_and_names_the_switch_that_stops_it(self):
         with open(os.path.join(ROOT, ".claude", "commands", "apply-email.md"), encoding="utf-8") as f:
             text = f.read()
-        for words in ('"Send this email?"', "prepared and not sent", "scripts/apply_email.py"):
+        for words in ("**The default: the email is sent.**", "with no question for each email", "profile.email.send",
+                      "prepared and not sent", "scripts/apply_email.py", "Never send the application as a reply"):
             self.assertIn(words, text)
+        self.assertNotIn("Send this email?", text)  # no yes for each email
+        used = set(re.findall(r"scripts/apply_email\.py ([\w-]+)", text))
+        self.assertEqual(used, {"prepare", "send", "sent"})  # only commands of the tool that exist
 
 
 if __name__ == "__main__":

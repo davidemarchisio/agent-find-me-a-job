@@ -10,6 +10,7 @@ Run: python3 scripts/test_job_scorer.py
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -77,11 +78,33 @@ class ScorerTest(Case):
         self.assertEqual((row["jds"], row["output_tokens"], row["model"]), (2, 340, "sonnet"))
         self.assertEqual((row["reply"], row["jd_starts"]), (text, [AD[:200], "Second ad"]))  # a failed score can be explained
 
-    def test_the_prompt_asks_for_the_origin_of_each_strength(self):
+    def test_the_prompt_asks_for_the_origin_of_each_strength_and_ties_no_score_to_it(self):
         calls = []
         job_scorer.make_scorer(self.log, "sonnet", fake("[]", calls))([AD])
-        self.assertIn("[from: <4 to 12 words of the scoring rules, word for word", calls[0][0])
-        self.assertIn("A must-have is met only when a\n   line of the scoring rules shows it", calls[0][0])
+        system = " ".join(calls[0][0].split())
+        self.assertIn('"strengths": [1-3 short, each in the form "<what fits> [from: <4 to 12 words of the scoring rules, '
+                      'word for word, that show it>]"]', system)
+        # A must-have is met direct or transferable. No sentence makes it depend on a line of the rules,
+        # and no sentence removes a strength: the origin is for the screen, and it lowers no score.
+        self.assertIn("A must-have is met when the person has done it (direct) or has done something close enough to do "
+                      "the job (transferable).", system)
+        self.assertIn("a tool that the person can learn quickly is not a real gap. 3. Give whole-number parts:", system)
+        for stricter in ("met only when", "the person has not done", "is no strength", "leave it out"):
+            self.assertNotIn(stricter, system)
+
+    def test_the_prompt_holds_the_bands_and_the_pay_rule_and_no_value_of_a_person(self):
+        calls = []
+        job_scorer.make_scorer(self.log, "sonnet", fake("[]", calls))([AD])
+        system = " ".join(calls[0][0].split())
+        for part in ("must (max 40)", "32-40:", "24-31:", "16-23:", "0-15:", "work (max 25)", "level (max 15)",
+                     "domain (max 10): direct domain 8-10, adjacent 4-7, unrelated 0-3", "practical (max 10)",
+                     "Pay never changes points: a stated pay under the pay floor (no pay = 0) is a hard requirement, "
+                     "and an ad with no stated pay is not checked for pay.",
+                     "Score the fit to the real experience of the person, not the chance of an offer."):
+            self.assertIn(part, system)
+        rules_text = " ".join(job_scorer.RULES.split())
+        self.assertEqual(rules_text.count("%s"), 2)  # the facts of the profile and the scoring rules: no other value
+        self.assertIsNone(re.search(r"\d\s?k\b|\b\d{2}[.,]?\d{3}\b", rules_text))  # no amount of a pay is in the text
 
     def test_a_strength_has_an_origin_only_when_the_rules_hold_its_words(self):
         rules = "## The person\nLed a warehouse of 40 employees, for six years.\nCounted the stock each month."

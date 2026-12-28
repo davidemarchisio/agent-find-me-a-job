@@ -181,13 +181,39 @@ class Leads(Case):
                           ("Clinic 2", "Nurse", None, "Night shifts.\nApply by post.", "text")])
         self.assertFalse(any("refused" in lead for lead in found))
 
-    def test_a_link_to_a_source_that_is_off_is_refused_and_nothing_is_written(self):
+    def test_a_link_to_a_source_that_is_off_is_saved(self):
         self.save(source("board-two", "forbidden"), source("board-one"))
-        for url in ("http://board-two/ad/1", "http://de.board-two/ad/1", "http://www.linkedin/jobs/view/1"):
-            with self.assertRaises(limited.Refused):
-                self.add(1, url=url)
-        self.assertFalse(os.path.exists(settings.path("leads")))
-        self.assertEqual(self.add(1, url="http://board-one/ad/1"), 1)  # a source that is on
+        for number, url in enumerate(("http://board-two/ad/1", "http://de.board-two/ad/1", "http://board-one/ad/1"), 1):
+            self.assertEqual(self.add(number, url=url), number)  # a person chose the job: each link is kept
+        self.assertEqual([row["url"] for row in self.rows()], ["http://board-two/ad/1", "http://de.board-two/ad/1", "http://board-one/ad/1"])
+
+    def test_the_page_of_a_link_is_read_by_the_page_reader_and_gives_its_visible_text(self):
+        self.save(source("board-two", "unclear"))
+        page = "<html><head><title>Nurse at Clinic 1</title></head><body><h1>Nurse</h1><p>Clinic 1, Town.</p></body></html>"
+        asked = []
+
+        def check(url):
+            asked.append(url)
+            return 200, page
+
+        text = limited.read_link("http://board-two/ad/1", check)  # a board with the status unclear: the page reader decides
+        self.assertEqual(asked, ["http://board-two/ad/1"])
+        self.assertIn("Nurse", text)
+        self.assertIn("Clinic 1, Town.", text)
+        self.assertNotIn("<h1>", text)
+
+    def test_a_page_that_the_page_reader_did_not_read_says_so_and_names_no_host(self):
+        self.save()
+
+        def refuses(url):
+            raise PermissionError("robots.txt does not permit http://board-two/ad/1")
+
+        for check in (refuses, lambda url: (404, "")):
+            with self.assertRaises(limited.Unread) as caught:
+                limited.read_link("http://board-two/ad/1", check)
+            self.assertNotIn("board-two", str(caught.exception))
+            self.assertIn("The link can still be saved", str(caught.exception))
+        self.assertRaises(limited.LeadError, limited.read_link, "clinic-one/jobs", refuses)
 
     def test_a_link_that_is_no_web_address_is_not_saved(self):
         self.save()
@@ -209,15 +235,15 @@ class Leads(Case):
         self.assertEqual(limited.add_lead("Other", "Carer", url=EMPLOYER), 1)
         self.assertEqual(len(self.rows()), 1)
 
-    def test_a_refused_line_and_a_broken_line_of_the_file_do_not_count(self):
+    def test_a_broken_line_of_the_file_does_not_count_and_a_line_with_a_link_to_a_source_that_is_off_counts(self):
         self.save(source("board-two", "forbidden"))
         os.makedirs(os.path.dirname(settings.path("leads")))
         with open(settings.path("leads"), "w", encoding="utf-8") as f:
             f.write(json.dumps({"company": "A", "title": "Nurse", "url": "http://board-two/ad/1"}) + "\n")
             f.write(json.dumps(["no lead"]) + "\n" + json.dumps({"company": "B", "title": ""}) + "\n")
             f.write(json.dumps({"company": "C", "title": "Nurse"}) + "\n")
-        self.assertEqual([lead["company"] for lead in limited.leads()], ["C"])
-        self.assertEqual(limited.score_check(PACK), ("open", 1))
+        self.assertEqual([lead["company"] for lead in limited.leads()], ["A", "C"])
+        self.assertEqual(limited.score_check(PACK), ("open", 2))
 
     def test_the_score_check_takes_10_leads_at_most(self):
         self.save()
@@ -257,15 +283,23 @@ class Commands(Case):
                                               "The score check can run now, with 3 ads.")
         self.assertEqual(len(self.rows()), 3)
 
-    def test_a_refused_link_gives_exit_1_and_the_two_ways_to_go_on(self):
+    def test_a_link_to_a_source_that_is_off_is_saved_by_the_command_and_a_text_that_is_no_link_gives_exit_1(self):
         self.save(source("board-two", "forbidden"))
-        for args in (("link", "http://board-two/ad/1"), ("lead", "--company", "Clinic", "--title", "Nurse", "--url", "http://board-two/ad/1")):
-            done = self.run_tool(*args)
-            self.assertEqual(done.returncode, 1)
-            self.assertIn("refused", done.stderr)
-            self.assertIn("the employer's own link or the text of the ad", done.stderr)
-            self.assertNotIn("board-two", done.stderr + done.stdout)
-        self.assertEqual(self.run_tool("link", EMPLOYER).returncode, 0)
+        done = self.run_tool("lead", "--company", "Clinic", "--title", "Nurse", "--url", "http://board-two/ad/1")
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "saved: 1 job added by hand. The score check is open (1 of 3)."))
+        done = self.run_tool("link", "clinic-one/jobs")  # no request: the text is no web address
+        self.assertEqual((done.returncode, done.stderr.strip()), (1, "setup_limited: the link is no web address"))
+
+    def test_the_form_command_refuses_an_apply_page_on_a_site_of_a_source_that_is_off_and_asks_no_page(self):
+        self.save(source("board-two", "forbidden"), source("board-one"))
+        for url, code in (("http://board-two/apply/1", 1), ("http://de.board-two/apply/1", 1),
+                          ("http://board-one/apply/1", 0), (EMPLOYER, 0), ("clinic-one/jobs", 1)):
+            done = self.run_tool("form", url)  # no host of these names exists: a request would fail
+            self.assertEqual(done.returncode, code, (url, done.stderr))
+        self.assertEqual(done.stderr.strip(), "setup_limited: the link is no web address")
+        done = self.run_tool("form", "http://board-two/apply/1")
+        self.assertEqual(done.stderr.strip(), "setup_limited: " + limited.FORM_OFF)
+        self.assertNotIn("board-two", done.stderr)
 
     def test_the_status_shows_each_open_point_with_the_count_against_3_and_no_value(self):
         self.save()

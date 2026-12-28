@@ -107,7 +107,7 @@ What the terms of a source say about one reader type: allowed, unclear, forbidde
 _Not_: state, permission
 
 **Switch**:
-The act of the user that turns one reader type of one source on or off. No agent sets it. One group is on by default, with no act of the user: the readers of the five sources whose terms forbid automated reading. Setup writes them with the switch on, and the user can switch each off. A second group is on by default in the same way: the job sites of the region pack that a search agent reads, which have the mark "default" in the pack.
+What turns one reader type of one source on or off. Setup writes it with the value "on" for each source that it finds: the source is "on by default", and its status stays. The act of the user changes it: the user can switch each source off, and on again. No agent changes it. Three groups are on by default in this way: the readers of the five sources whose terms forbid automated reading; the job sites of the region pack that a search agent reads, which have the mark "default" in the pack; and each other source that setup finds, when its terms are unclear or forbid automated reading. An allowed source is on with no switch, and a blocked source has none.
 _Not_: toggle, opt-in
 
 **Reader**:
@@ -123,7 +123,7 @@ A service of another company that reads a list page in place of the local page r
 _Not_: proxy, remote reader
 
 **Block**:
-The refusal of a site: a 401, a 403, a 429, a login page or a page with a bot check. A block is a "no": the reader stops, and nothing goes around it.
+The refusal of a site: a 401, a 403, a 429, a login page or a page with a bot check. A block is a "no" for that one request: the reader leaves the request out and asks the next one, and nothing goes around it.
 _Not_: ban, rate limit
 
 **Search agent**:
@@ -201,15 +201,15 @@ The browser in which the form of an application is filled. It has a profile of i
 _Not_: job browser, apply browser
 
 **Forms by hand**:
-The way of an application in which the system prepares the answers and the files, and the user fills the form. The answers are in `my/applications/<folder>/form-answers.md`.
+The fallback way of an application, when no form browser answers: the system prepares the answers and the files, and the user fills the form. The answers are in `my/applications/<folder>/form-answers.md`. In each other case the agent fills the form of the employer in the form browser.
 _Not_: manual mode, offline mode
 
 **Form answer**:
-One answer of the user for a question of a form, saved in the profile under a name. `scripts/apply_form.py` reads it. An answer that the profile does not hold stops the form.
+One answer of the user for a question of a form, saved in the profile under a name. `scripts/apply_form.py` reads it. Setup asks one time for the answers that many forms want. An answer that the profile does not hold is never guessed: the field stays empty when the form does not require it, and a required field blocks the job card with that one question.
 _Not_: default answer, fixed answer
 
 **Application email**:
-The email of an application whose channel is email: one address, a subject, a text and the attached files of the folder of the application. `scripts/apply_email.py` prepares it. It is prepared and not sent, unless the user switched sending on and said yes to this one email.
+The email of an application whose channel is email: one address, a subject, a text and the attached files of the folder of the application. `scripts/apply_email.py` prepares it, and the mail connection of the session sends it. It is prepared and not sent when the user switched sending off (`profile.email.send`), and when the session has no mail connection that can send.
 _Not_: outreach email, draft
 
 **Company limit**:
@@ -261,7 +261,7 @@ One card of the board for one job that a search found. Its title has one fixed s
 _Not_: ticket, task
 
 **Limit**:
-One of the four values of the profile for the work of one week or one search. Two stop work, and two only warn. `scripts/limits.py` holds them.
+One of the values of the profile for the work of one week or one search. The token limit of the agents search stops work. The limit of applications of one week has no value until the user sets one, and only then it stops work. The other values only warn. `scripts/limits.py` holds them.
 _Not_: budget, quota
 
 ## For the developer

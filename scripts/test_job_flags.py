@@ -142,8 +142,14 @@ class Places(ExamplePerson):
 
 
 class Age(ExamplePerson):
-    def test_an_ad_older_than_the_default_of_90_days_is_dropped(self):
-        self.assertEqual(settings.DEFAULTS["profile.search.max_ad_days"], 90)
+    def test_the_default_is_no_age_limit_and_an_old_ad_stays(self):
+        self.assertEqual(settings.DEFAULTS["profile.search.max_ad_days"], 0)
+        for days in (91, 200, 4000):
+            self.assertFalse(job_flags.too_old(str(TODAY - dt.timedelta(days)), TODAY), days)
+
+    def test_an_ad_older_than_the_number_of_the_user_is_dropped(self):
+        make_person(self)
+        settings.set("profile.search.max_ad_days", "90")
         self.assertFalse(job_flags.too_old(str(TODAY - dt.timedelta(90)), TODAY))
         self.assertTrue(job_flags.too_old(str(TODAY - dt.timedelta(91)), TODAY))
         self.assertTrue(job_flags.too_old(f"{TODAY - dt.timedelta(200)}T08:00:00Z", TODAY))
@@ -163,7 +169,7 @@ class Age(ExamplePerson):
         self.assertEqual(settings.check(), [])
 
 
-# For each currency: the pack (None: the pack of the example person, with its words for the three periods), and a pay just under and just over the floor in each
+# For each currency: the pack (None: the pack of the example person), and a pay under and over the floor in each
 # period. The three floors are one pay: 20 an hour, 40 hours a week, is 41,600 a year and about 3,467 a month.
 FLOORS = {"hour": 20, "month": 3467, "year": 41600}
 PAY = {
@@ -174,8 +180,7 @@ PAY = {
             {"hour": ("£19.50 per hour", "£19.80 to £21.10 an hour"),
              "month": ("GBP 3,300 a month", "£3,600 monthly"),
              "year": ("£38,000 - £41,000 per annum", "£45k per year")}),
-    "BRL": ({"countries": ["BR"], "country_names": ["Brasil"], "pay_hour_words": ["hora"],
-             "pay_month_words": ["mês", "mensal"], "pay_year_words": ["ano", "anual"]},
+    "BRL": ({"countries": ["BR"], "country_names": ["Brasil"]},
             {"hour": ("R$ 19,50 por hora", "R$ 20,50 por hora"),
              "month": ("R$ 3.300,00 por mês", "R$ 3.600,00 mensal"),
              "year": ("R$ 38.000,00 por ano", "BRL 45.000 anual")}),
@@ -183,7 +188,8 @@ PAY = {
 
 
 class PayFloor(unittest.TestCase):
-    def test_a_floor_for_each_hour_month_and_year_in_three_currencies(self):
+    def test_no_stated_amount_is_dropped_by_code_in_three_currencies(self):
+        """A pay under the floor and a pay over it get the same answer: the scorer judges each amount."""
         for currency, (pack, texts) in PAY.items():
             for period, amount in FLOORS.items():
                 make_person(self, {"targets.pay_floor": {"amount": amount, "currency": currency, "period": period}},
@@ -191,39 +197,26 @@ class PayFloor(unittest.TestCase):
                 self.assertEqual(settings.check(), [])
                 for stated, (under, over) in texts.items():
                     with self.subTest(currency=currency, floor=period, stated=stated):
-                        self.assertEqual(job_flags.pay_reason(under), "under the pay floor")
+                        self.assertIsNone(job_flags.pay_reason(under))
                         self.assertIsNone(job_flags.pay_reason(over))
 
-    def test_the_parts_of_a_stated_pay(self):
-        make_person(self)
-        for text, pay in (("45.000 – 55.000 € pro Jahr", (55000, "EUR", "year")), ("£14.50 per hour", (14.5, "GBP", "hour")),
-                          ("70k € p.a.", (70000, "EUR", "year")), ("USD 6,500.50 a month", (6500.5, "USD", "month")),
-                          ("30 Tage Urlaub, 13 Gehälter, 41.000 € Jahresgehalt", (41000, "EUR", "year")),
-                          ("45.000 €", None), ("gutes Gehalt pro Jahr", None), ("", None), (None, None),
-                          ("20 € pro Stunde oder 3.400 € im Monat", None)):
-            self.assertEqual(job_flags.stated_pay(text), pay, text)
-
-    def test_a_pay_that_is_not_clear_is_not_compared(self):
+    def test_the_code_reads_no_amount_and_holds_no_comparison(self):
         make_person(self)  # the floor of the example person: an amount in EUR for each year
-        for text in ("£20,000 per year", "20.000 pro Jahr", "20.000 €", "nach Tarif", "", None):
+        for text in ("20.000 € pro Jahr", "1 € pro Jahr", "£20,000 per year", "20.000 pro Jahr", "nach Tarif", "", None):
             self.assertIsNone(job_flags.pay_reason(text), text)
-        self.assertEqual(job_flags.pay_reason("20.000 € pro Jahr"), "under the pay floor")
+        for name in ("stated_pay", "_amount", "_year"):
+            self.assertFalse(hasattr(job_flags, name), name)
+        self.assertNotIn("profile.search.hours_week", settings.FIELDS)
 
     def test_an_unpaid_job_is_under_each_floor(self):
         make_person(self)
         for text in ("unbezahlt", "Ehrenamt, keine Vergütung", "This is an unpaid role", "pro bono"):
             self.assertEqual(job_flags.pay_reason(text), "unpaid", text)
 
-    def test_with_no_floor_in_the_profile_no_pay_is_compared(self):
+    def test_with_no_floor_in_the_profile_an_unpaid_job_stays(self):
         make_person(self, {"targets.pay_floor": None})
         self.assertIsNone(job_flags.pay_reason("unbezahlt"))
         self.assertIsNone(job_flags.pay_reason("1 € pro Jahr"))
-
-    def test_the_hours_of_a_week_are_a_value_of_the_user(self):
-        make_person(self, {"targets.pay_floor": {"amount": 41600, "currency": "EUR", "period": "year"}})
-        self.assertIsNone(job_flags.pay_reason("21 € pro Stunde"))
-        settings.set("profile.search.hours_week", "30")
-        self.assertEqual(job_flags.pay_reason("21 € pro Stunde"), "under the pay floor")
 
 
 class Licence(unittest.TestCase):

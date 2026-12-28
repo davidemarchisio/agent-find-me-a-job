@@ -37,12 +37,13 @@ The rules:
   line and drops each other field. A lead needs a title that passes the title filter of the
   user, and a link on the host of the entry. One more link counts: the site passes on the ad of
   another job board, and the link is the address of the ad there. Such a link counts when its
-  host is not one of the five sources and is not off (sources.off): the page reader of the base
-  install reads it under the rules of that host.
+  host is not one of the five sources: the page reader of the base install reads it under its
+  rules (scripts/job_fetch.py).
 - The leads go to the file of the leads by hand (settings.path("leads")), so the next search
   of the system takes them in. The page reader of the base install opens the link of a lead
-  only when the entry of the source holds a status for the reader type pages that is on. The
-  entry for XING holds one, so the search reads the ad text of a job from its job page.
+  on a host of one of the five sources only when the entry of the source holds a status for the
+  reader type pages that is on. The entry for XING holds one, so the search reads the ad text
+  of a job from its job page.
 - A limit of this version: the rule "ask before each address" is a rule of the task text. No
   part of the browser stops an agent that does not ask.
 
@@ -140,7 +141,7 @@ def leads(items, source, lines, words=(), skip=(), today=None):
             break
         text = lambda key, row=row: row[key].strip() if isinstance(row.get(key), str) else ""  # noqa: E731
         link, posted = text("url"), text("posted")
-        there = sources._host(link) == host or not (sources.restricted(link) or sources.off(items, link))
+        there = sources._host(link) == host or not sources.restricted(link)
         if text("title") and text("company") and link.startswith("https://") and there and fetch_ats.on_track(text("title"), words, skip):
             found.setdefault(link, {"company": text("company"), "title": text("title"), "location": text("location"),
                                     "url": link, "posted": posted if sources.DATE.fullmatch(posted) else None, "jd": None})

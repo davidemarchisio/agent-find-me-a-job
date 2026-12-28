@@ -22,9 +22,6 @@
     "leider bereits besetzt", "stelle ist besetzt", "wurde besetzt"
   ],
   "unpaid_words": ["unbezahlt", "unvergütet", "ohne vergütung", "keine vergütung", "ehrenamt"],
-  "pay_hour_words": ["stunde", "std", "stündlich"],
-  "pay_month_words": ["monat", "monatlich"],
-  "pay_year_words": ["jahr", "jährlich", "jahresgehalt"],
   "login_submit_words": ["anmelden", "einloggen", "weiter"],
   "login_create_words": ["konto", "erstellen"],
   "login_failure_words": ["gesperrt", "sperr", "ungültig", "falsch", "konnte nicht", "nicht korrekt", "erneut", "-fehler", "-fehlgeschlagen"],

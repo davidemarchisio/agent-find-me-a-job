@@ -10,10 +10,12 @@ Ask for a search in your words: "search for jobs", "run the weekly search". The 
 
 | You want | The command behind it |
 |---|---|
+| A search, with no name | `python3 scripts/job_run.py due` says which one, then that search runs |
 | The new jobs of the last days | `python3 scripts/job_run.py daily` |
 | The search of the week | `python3 scripts/job_run.py weekly` |
 | Only the sources that agents read in a browser | `python3 scripts/job_run.py agents` |
 
+- A search with no name is the weekly search when the last weekly search is 7 or more days old, or when none ran yet. If not, it is the daily search. So the weekly search, the agents search and the check of your open roles run each week when you only say "search for jobs". Name a search to get that one.
 - The daily search reads the sources over the last days, and the jobs that you added by hand. It gives only new roles.
 - The weekly search reads the sources over a longer time. It runs the expiry sweep: it closes each role whose deadline has passed or whose pages are all gone. It starts the agents search by itself, when one of your sources is on for an agent in a browser. The job sites of your pack for an agent are on by default, so with the Germany pack the agents search runs each week: nine sites, and the 3 sources of the leakage sample.
 - With `--senior`, a search keeps only the titles from the lowest level of your target titles up. Each job that you added by hand is kept.
@@ -21,16 +23,19 @@ Ask for a search in your words: "search for jobs", "run the weekly search". The 
 - A source that fails is recorded, and the search goes on. A source that is off is not read.
 - A search needs the scoring rules of setup. Without them no search starts: `/setup targets` makes them.
 
-After a search you are told, in this order: what failed, the warnings, the new job cards by horizon, the jobs that you must judge by hand, the sources to test again, the count of the sources that are off, the closed roles of a weekly search, and the tokens.
+After a search you are told, in this order: which search ran and why, what failed, the warnings, one block for each new job card, the cards that come back from the horizon "later" (a company spacing limit held them back, and their day "send after" has passed: `python3 scripts/job_cards.py send-after` moves them), the jobs that you must judge by hand, the sources to test again, the count of the sources that are off, the leakage sample of an agents search, the closed roles of a weekly search, and the tokens. The block of a card names the job title and the employer, the link of the ad, the page of the employer, the language of the ad, the contact person, a comment when one applies (the pay, a closing date, a date before which no application goes to this employer), the relocation, and the number, the horizon and the fit of the card. You do not open a card or a file to see them.
 
 Each search has its own folder below `my/search/runs/`. The file `pass.json` in it is the log of that search. The file `my/search/runs/runs.md` is the run list: one row of cost and quality numbers for each search.
+
+When you or your assistant find a mistake of a search later (a wrong score, a wrong employer on a card, one job in two cards), the assistant corrects the card and adds one line to the file `faults.jsonl` in the folder of that search. The run list then says "mistakes N" in the row of that search.
 
 ### A job that you add by hand
 
 Give the job in one of three ways: the employer and the title, the link of the employer, or the text of the ad. The next search scores it and makes its job card.
 
-- A link to a site of a job source that is not switched on is refused. It is not opened and not saved. Give the employer's own link or the text of the ad.
-- A job with no text of the ad gets no score.
+- For a link, the page reader reads the page, and your assistant takes the employer and the title from it. You are not asked for them. This holds for each link, also for a job board whose status is "unclear" or that you switched off: you chose the job.
+- When the page reader cannot read the page (the site refused it, its robots.txt does not permit it, or the page needs a login), the link is saved all the same, and your assistant asks you for the employer and the title or for the text of the ad.
+- A job with no link that can be read and no text of the ad gets no score.
 - The same job is saved one time.
 
 The commands behind it:
@@ -44,11 +49,13 @@ The saved jobs are the lines of `my/search/inbox.jsonl`.
 
 ### Job alert emails
 
-When you said yes to "May I read your job mail?", the alert reader takes the jobs from the alert emails that the sites send to you. It makes no request to a site, and it opens no link of an email. State: built, not tested.
+When you said yes to "May I read your job mail?", the alert reader takes the jobs from the alert emails that the sites send to you. It opens no link of an email: the search reads the ad page of each job with the page reader. State: built, not tested.
 
+- When you keep the alert emails under one mail label and setup saved its name, the reader reads each mail under that label, whatever its sender is. A new sender needs no step. With no label, it reads only the mails of the senders that setup saved.
+- The mails of six sites are read by a parser of their own. Each other mail goes to one model call.
 - With the script login, a search reads the alert emails by itself.
 - With the mail connection of the session, the agent reads the emails before each search and gives them to the tool.
-- `python3 scripts/job_alerts.py waiting` lists the roles of alert emails whose ad was not read, because the source of the link is off.
+- `python3 scripts/job_alerts.py waiting` lists the roles of alert emails whose ad was not read: the page reader did not read the page, or the page gave no ad.
 
 ### After the scoring rules changed
 
@@ -57,7 +64,7 @@ python3 scripts/job_rescore.py --dry
 python3 scripts/job_rescore.py
 ```
 
-The first command prints the number of roles and of model calls, and it changes nothing. The second scores each saved role again that has a saved ad and no application. No source is read. Exit 3: the run stopped at the token value, or the model gave no score.
+The first command prints the number of roles and of model calls, and it changes nothing. The second scores each saved role again that has a saved ad and no application. No source is read, and no token value stops the run. Exit 3: an error stopped the scoring, or the model gave no score for some roles.
 
 ### When a sweep closed open roles by a fault
 
@@ -75,8 +82,8 @@ python3 scripts/job_sweep.py undo
 | `python3 scripts/job_cards.py needs-check` | The roles that you must judge by hand |
 | `python3 scripts/job_outcomes.py` | By source and fit: how many job cards led to an application, and how many got a reply |
 | `python3 scripts/job_same.py dupes` | The job cards that are twins. With `--apply` it keeps one card of each group (a card that is done, if not a card in work, if not the oldest) and closes each other card of the group that is still `todo` |
-| `python3 scripts/job_aliases.py review` | A proposal of a model for the title list. `accept` applies it after you read it |
 | `python3 scripts/job_leakage.py` | The leakage sample of this week: 3 sources that the agents search reads in full. It starts no agent. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns the sample off |
+| `python3 scripts/job_aliases.py review` | A proposal of a model for the title list. `accept` applies it after you read it. With no title list yet, `build` writes the list at once |
 
 ## The board and its job cards
 
@@ -99,39 +106,42 @@ The board is the file `my/board.json`. It holds one job card for each job that a
 
 ## One application
 
-Type `/apply <number of a job card>`, or `/apply <the file of an ad>`. The command makes the CV and the letter, prepares the answers of the form, and stops before submission. It sends nothing.
+Type `/apply <number of a job card>`, or `/apply <the file of an ad>`. The command makes one application from the ad to the sent application: it makes the CV and the letter, fills the form of the employer in the form browser or sends the email, submits, and writes the tracker and the job card. It does not wait for you between its steps. State: the steps on a form of an employer are built, and no test of this version ran them on a real form.
 
 What happens, in this order:
 
-1. **The checks before any work.** Each one can end the work:
-   - the limit of applications of the week (`python3 scripts/limits.py application`, exit 3: the limit is reached);
+1. **The job.** The command reads the job card, the saved row of the job, and the live ad with the page reader (`python3 scripts/job_fetch.py read <address>`). A page that the reader refuses is opened with no other tool: then the saved ad is used.
+2. **The checks before any work.** Each one can end the work:
+   - the limit of applications of the week, only when you set one (`python3 scripts/limits.py application`, exit 3: your limit is reached; with no limit it always ends with exit 0);
    - never twice (`python3 scripts/job_applied.py check`, exit 3: the application was sent before);
    - the company limit, from the table "Application limits" in `my/search/open-processes.md`;
    - a closed role;
    - the pay floor of your profile.
-2. **The channel.** The command reads in the ad how the employer takes applications: a form, an email address for the documents, or another way.
-3. **The documents.** The skill `application-tailor` makes the folder `my/applications/<folder>/` with the ad, the CV and the letter. It compares the ad with your facts, asks you about each gap, and waits for your yes to its plan. Each sentence comes from your facts.
-4. **The check.** The verifier checks both documents against your facts and the region file. A document that fails is not finished.
-5. **The answers of the form.** An answer that your profile does not hold stops the form: you are asked at that field. A sensitive answer is never guessed. It is saved only when you say "remember this".
-6. **The form.**
-   - With no word `test`, the application ends as "forms by hand": the file `my/applications/<folder>/form-answers.md` holds the answers and the files to upload, and you fill the form.
-   - With the word `test` (`/apply <number> test`), the agent fills the local test form of the system in the form browser. That page is on your computer only.
-7. **The state.** The row of the tracker has the stage "prepared, not sent". The job card is blocked with the one step that you do next.
-8. **After you sent the application,** say so. The row of the tracker gets the date of today, and the card moves to `applied`.
+3. **The channel.** The command reads in the live ad how the employer takes applications: a form, an email address for the documents, or another way.
+4. **The documents.** The skill `application-tailor` makes the folder `my/applications/<folder>/` with the ad, the CV and the letter. It compares the ad with your facts and goes on with no stop: a gap stays out of the documents. For a senior role, the skill `positioning` gives the line of the documents first. The letter is written with the skill `writing-process:cover-letter`, when the plugin is installed. Each sentence is one of your facts.
+5. **The check.** The verifier checks both documents against your facts and the region file. A document that fails is not finished.
+6. **The answers of the form.** They are in your profile: setup asks for them one time. For a field with no saved answer, the command uses a file of yours that shows it, or it leaves the field empty when the form does not require it. For a required field that no file answers, the job card is blocked with that one question, and your answer is saved for the later forms. No answer is guessed.
+7. **The form.** The agent opens the apply page in the form browser, fills each field, and uploads the files. A login goes through the login helper when your computer file names a password manager; if not, you sign in. A puzzle that tests for a person is your step: the card is blocked with it.
+   - "Forms by hand" is the fallback, when no form browser answers: the file `my/applications/<folder>/form-answers.md` holds the answers and the files to upload, and you fill the form.
+   - With the word `test` (`/apply <number> test`), the agent fills the local test form of the system only. That page is on your computer, and nothing is submitted.
+8. **The submission.** The command checks the pay floor and "never twice" one more time, and that each required field holds its answer. It ticks a required box of the data and privacy policy. Then it presses the button that submits, one time.
+9. **The state.** The row of the tracker gets the date of today, the card moves to `applied`, and the receipt email gets its label when a mail connection is there. A card that the command cannot finish is blocked with the one step that you do next. After you did a step yourself and sent the application, say so.
 
-What the command never does: press a button that submits, tick a declaration or a consent box, solve a puzzle that tests for a person, make an account with no yes of yours, type or read a password.
+You switch four parts off with values of your profile: `profile.apply.submit` (the agent stops before the last button), `profile.apply.consent` (the agent ticks no consent box), `profile.apply.accounts` (the agent asks before each new account) and `profile.email.send`. Setup asks for them one time. To change one: `python3 scripts/settings.py set profile.apply.submit off`.
+
+What the command never does: solve a puzzle that tests for a person, tick a box that the form does not require, tick a declaration that is no data and privacy policy and no terms of a portal, type or read a password, change to another channel than the channel of the ad.
 
 ### An application by email
 
-Type `/apply-email <folder of the application>` when the ad says that the documents go to an email address. State: built, not tested.
+The application command does this part by itself when the ad says that the documents go to an email address. `/apply-email <folder of the application>` runs it alone. State: built, not tested.
 
-- The default: the email is prepared and not sent. The file `my/applications/<folder>/email.txt` holds it, and you send it from your own mailbox. Then type `/apply-email sent <folder>`.
-- The agent sends an email only when you switched sending on (`profile.email.send`) and said yes to this one email. A change of the address, the subject, the text or an attachment removes the yes.
+- The default: the agent sends the email with the mail connection of the session, with no question for each email. One email is given to the mail connection one time.
+- With `profile.email.send` set to `off`, or with no mail connection that can send, the email is prepared and not sent. The file `my/applications/<folder>/email.txt` holds it, and you send it from your own mailbox. Then type `/apply-email sent <folder>`.
 - After the email went out, the tool refuses each new email for this folder.
 
-### Automatic submission
+### A form that was filled and not submitted
 
-`/apply-submit <numbers of job cards>` is the only part of the system that submits a form. Only you start it. It shows one warning with each declaration, word for word, and it waits for the words `yes, submit`. State: built, and not tested on a form of an employer. In this version the application command fills only the local test form, so only that form can be submitted with it.
+`/apply-submit <numbers of job cards>` submits the forms that the application command filled and left open, because you switched its submission or its consent off. Only you start it. It shows one warning with each declaration, word for word, and it waits for the words `yes, submit`. State: built, and not tested on a form of an employer.
 
 ### More than one application at a time
 
@@ -141,8 +151,7 @@ python3 scripts/batch.py sent <card> <card> ...
 python3 scripts/batch.py loop
 ```
 
-`start` opens one session of Claude Code for each job card, side by side in tmux. Each session runs `/apply` for its card and stops before submission. `sent` tells each session that you submitted its form. The limit of applications of the week stops each start: exit 3. A user who works in Herdr sets `computer.batch.program` to `herdr`: `scripts/batch_herdr.py` has the same commands (built, not tested by a user).
-
+`start` opens one session of Claude Code for each job card, side by side in tmux. Each session runs `/apply` for its card: it fills the form, submits it and moves the card. A session runs in the automatic permission mode, because no user sits at its screen; `python3 scripts/settings.py set computer.batch.permissions ask` changes that. `sent` closes the sessions of the named cards, and it tells a session whose card waits for you that you submitted its form. `loop` starts 5 cards of the horizon "now" in each cycle, 5 cycles, with a wait of 480 seconds. The applications of one week have no limit by default. When you set a limit, it stops each start: exit 3. A user who works in Herdr sets `computer.batch.program` to `herdr`: `scripts/batch_herdr.py` has the same commands (built, not tested by a user). Its loop starts 9 cards of each horizon in a cycle, in the order of the board, and waits 600 seconds.
 ### Your documents
 
 Certificates and references are your files in `my/documents/`.
@@ -180,9 +189,9 @@ A Google Sheet can be the second storage of the tracker (built, not tested). The
 
 ## The timer
 
-`/setup timer` turns the scheduled tracker update on: one run each week, with no session open. It reads the replies in your job mail with four tools that only read, and it writes the stages into the tracker. Linux and WSL only. State: built, not tested.
+The scheduled tracker update is one run each week, with no session open. It reads the replies in your job mail with four tools that only read, and it writes the stages into the tracker. Linux and WSL only. State: built, not tested. The accounts step of setup offers it, with "on" as the proposal, and `/setup timer` offers it at a later time.
 
-- It asks for the day and the hour, and for one clear yes.
+- The proposed time is friday at 18. You answer the proposal: ok, another day and hour, or later.
 - The run uses tokens of your plan. Its lines go to the file `tracker-update.log` in the folder `my/logs/`.
 - `/setup timer off` removes it. `python3 scripts/tracker_timer.py status` says on or off.
 

@@ -238,18 +238,30 @@ class Stops(Case):
         self.keys = [self.role(n, fit=90) for n in range(6)]
         self.rules("Each ad: 62")
 
-    def test_the_run_stops_at_the_token_value_and_the_other_roles_keep_their_score(self):
-        settings.set(rescore.LIMIT, 2 * TOKENS)
-        self.assertEqual(self.run_command(), limits.STOP, self.out)
-        self.assertEqual(self.calls, 2)
-        self.assertEqual([self.row(key)[1] for key in self.keys], [62, 62, 62, 62, 90, 90])
-        self.assertIn("The token value of one run by scripts is reached", self.out)
-        self.assertIn("roles that keep their old score: 2", self.out)
-        self.assertEqual(self.log()["scored"], sorted(self.keys[:4]))
+    def stopped_after(self, count):
+        """One run that an error stops after the first `count` roles. Returns its exit code."""
+        batches = job_pass._batches
 
-    def test_the_next_run_with_the_same_rules_goes_on_after_the_stop(self):
-        settings.set(rescore.LIMIT, 2 * TOKENS)
-        self.assertEqual(self.run_command(), limits.STOP, self.out)
+        def breaks(con, scorer, waiting):
+            batches(con, scorer, waiting[:count])
+            raise OSError("the disk is full")
+        with mock.patch.object(job_pass, "_batches", breaks):
+            return self.run_command()
+
+    def test_no_token_value_stops_the_run(self):
+        settings.set("profile.limits.daily_search_tokens", 2 * TOKENS)  # the tokens of two of the three calls
+        self.assertEqual(self.run_command(), 0, self.out)
+        self.assertEqual(self.calls, 3)
+        self.assertEqual([self.row(key)[1] for key in self.keys], [62] * 6)
+        self.assertNotIn("token value", self.out)
+        self.assertNotIn("keep their old score", self.out)
+        self.assertEqual((self.log()["scored"], self.log()["tokens"]), (sorted(self.keys), 3 * TOKENS))
+        self.assertFalse(hasattr(rescore, "LIMIT") or hasattr(rescore, "_capped"))
+
+    def test_the_next_run_with_the_same_rules_goes_on_after_a_stop(self):
+        self.assertEqual(self.stopped_after(4), limits.STOP, self.out)
+        self.assertEqual([self.row(key)[1] for key in self.keys], [62, 62, 62, 62, 90, 90])
+        self.assertIn("roles that keep their old score: 2", self.out)
         self.assertEqual(self.run_command("--dry"), 0, self.out)
         self.assertIn("roles to score again: 2 (jobs: 2)", self.out)
         self.assertEqual(self.run_command(), 0, self.out)
@@ -257,10 +269,8 @@ class Stops(Case):
         self.assertEqual([self.row(key)[1] for key in self.keys], [62] * 6)
 
     def test_new_rules_after_a_stop_score_each_role(self):
-        settings.set(rescore.LIMIT, 2 * TOKENS)
-        self.assertEqual(self.run_command(), limits.STOP, self.out)
+        self.assertEqual(self.stopped_after(4), limits.STOP, self.out)
         self.rules("Each ad: 55")
-        settings.set(rescore.LIMIT, 0)  # the value 0 never stops the run
         self.assertEqual(self.run_command(), 0, self.out)
         self.assertEqual([self.row(key)[1] for key in self.keys], [55] * 6)
 

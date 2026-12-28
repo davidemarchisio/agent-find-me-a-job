@@ -168,10 +168,40 @@ class Parsers(Case):
             ("Lagerleiter", "Musterlager GmbH", "Musterstadt", "https://de.indeed.example/viewjob?jk=abc123"),
             ("Teamleiter Lager", "Kranwerk", "", "https://de.indeed.example/pagead/clk/dl?mo=r&ad=zzz")])
 
-    def test_only_two_sites_have_a_named_parser(self):
-        self.assertEqual(sorted(job_alerts.PARSERS), ["indeed", "linkedin"])
+    def test_six_sites_have_a_named_parser(self):
+        self.assertEqual(sorted(job_alerts.PARSERS), ["arbeitsagentur", "indeed", "interamt", "linkedin", "stepstone", "xing"])
         self.assertIsNone(job_alerts.parser(OTHER))
         self.assertIsNone(job_alerts.parser("alerts@notlinkedin.example"))  # a part of the host, not a part of a word
+
+    def test_the_parser_for_the_mail_of_the_employment_agency_reads_three_lines_and_the_job_page(self):
+        text = ("Neue Stellenangebote zu Ihrer Suche:\nLagerleiter (m/w/d)\nMusterlager GmbH\nMusterstadt\n"
+                "https://www.arbeitsagentur.example/jobsuche/jobdetail/10000-1111-S?kampagne=x\n"
+                "-----------------------------\nTeamleiter Lager\nKranwerk\nNordhafen\n"
+                "Zum Stellenangebot: https://www.arbeitsagentur.example/jobsuche/jobdetail/10000-2222-S\n"
+                "Alle Ergebnisse: https://www.arbeitsagentur.example/jobsuche/suche?was=x\n")
+        site = "https://www.arbeitsagentur.example/jobsuche/jobdetail/"
+        self.assertEqual(job_alerts.parser("suche@mail.arbeitsagentur.example")(text), [
+            ("Lagerleiter (m/w/d)", "Musterlager GmbH", "Musterstadt", site + "10000-1111-S"),
+            ("Teamleiter Lager", "Kranwerk", "Nordhafen", site + "10000-2222-S")])  # the link of the list is no job
+
+    def test_the_parser_for_a_title_then_its_address_reads_the_two_lines_after_and_no_link_of_the_foot(self):
+        site = "https://www.stepstone.example/"
+        text = ("Ihre neuen Jobs:\nLagerleiter (m/w/d)\n" + site + "job/1\n"
+                "Musterlager GmbH\nMusterstadt\nLeiter Lagerlogistik und ...\n" + site + "job/2\n"
+                "Kranwerk\nNordhafen\nSie erhalten diese E-Mail, weil Sie einen Suchauftrag haben.\n"
+                + site + "abmelden\nImpressum\nKontakt\nEinstellungen\n" + site + "einstellungen\n")
+        self.assertEqual(job_alerts.parser("info@jobagent.stepstone.example")(text), [
+            ("Lagerleiter (m/w/d)", "Musterlager GmbH", "Musterstadt", site + "job/1"),
+            ("Leiter Lagerlogistik und ...", "Kranwerk", "Nordhafen", site + "job/2")])  # a cut title counts; a sentence does not
+        mail = ("Lagerleiter\nhttps://www.xing.example/m/abc123\nMusterlager GmbH\nMusterstadt\n"
+                "Profil\nhttps://www.xing.example/profile/x\nEins\nZwei\n")
+        self.assertEqual(job_alerts.parser("jobs@mail.xing.example")(mail),
+                         [("Lagerleiter", "Musterlager GmbH", "Musterstadt", "https://www.xing.example/m/abc123")])  # only a link of a job
+
+    def test_a_mail_that_links_only_a_result_list_gives_no_lead_and_costs_no_model_call(self):
+        self.person({**ON, "alerts.senders": ["suche@interamt.example"]})
+        mails = [{"from": "suche@interamt.example", "text": "Neue Treffer: https://www.interamt.example/suche?id=1"}]
+        self.assertEqual(job_alerts.leads(mails, ["suche@interamt.example"], self.log, no_model), [])
 
     def test_a_mail_with_html_only_keeps_the_address_of_each_link_as_a_line(self):
         page = ('<style>.x{}</style><table><tr><td><a href="https://stellen.amt.example/1">Lagerleiter</a></td></tr>'
@@ -224,7 +254,7 @@ class TheYes(Case):
         self.assertIsNone(job_alerts.source(3))
         self.assertEqual(self.command("permit", "maybe")[0], 2)
 
-    def test_a_mail_of_a_sender_that_is_not_on_the_list_is_dropped_unread(self):
+    def test_with_no_label_a_mail_of_a_sender_that_is_not_on_the_list_is_dropped_unread(self):
         self.person(ON)
         mail = Mail({"one": (STRANGER, "Lagerleiter\nKranwerk\nhttps://werbung.example/1")})
         with mock.patch("sys.stderr", io.StringIO()) as err:
@@ -240,11 +270,36 @@ class TheYes(Case):
         self.assertEqual(self.command("senders", FIRST.upper(), FIRST, OTHER), (0, "saved: 2 senders\n", ""))
         self.assertEqual(job_alerts.senders(), sorted([FIRST, OTHER]))
 
-    def test_the_label_of_the_user_narrows_the_search(self):
+    def test_with_the_label_of_the_user_each_mail_under_the_label_is_read_whatever_its_sender_is(self):
+        """The user puts the job alert emails under one label. A new sender needs no step: its mail is read,
+        by its named parser or by one model call."""
+        self.person({**ON, "alerts.senders": [], "alerts.label": 'Job "Ads"'})
+        self.assertEqual(job_alerts.source(3)["enabled"], True)  # no sender is saved: the label is enough
+        mail = Mail({"one": (STRANGER, "Lagerleiter\nKranwerk\nhttps://werbung.example/1"), "two": (FIRST, ALERT)})
+        model = lambda s, u, m: ('[{"title": "Lagerleiter", "company": "Kranwerk", "location": "", "link": "L0"}]', {})  # noqa: E731
+        found = job_alerts.read(3, self.log, model, mail)
+        self.assertEqual([lead["url"] for lead in found], ["https://werbung.example/1", "https://www.linkedin.example/jobs/view/111/",
+                                                          "https://www.linkedin.example/jobs/view/222/"])
+        self.assertIn(urllib.parse.quote_plus('label:"Job Ads" newer_than:3d'), mail.asked[1])
+        self.assertNotIn("from", mail.asked[1])
+        code, out, _ = self.command("take", stdin=json.dumps({"from": STRANGER, "text": "x"}) + "\nno json\n")
+        self.assertEqual((code, out.strip()), (0, "kept: 1 mails. Dropped unread: 1 (another sender, or no text)"))
+
+    def test_the_label_cannot_widen_the_search_and_with_no_label_only_the_saved_senders_are_asked_for(self):
         self.person({**ON, "alerts.label": 'Job "Ads"'})
-        self.assertEqual(job_alerts.query([FIRST], 8), f'from:({FIRST}) label:"Job Ads" newer_than:8d')
+        self.assertEqual(job_alerts.query(None, 8), 'label:"Job Ads" newer_than:8d')
         settings.set("profile.alerts.label", "x) OR (in:anywhere")  # a label cannot widen the search
-        self.assertEqual(job_alerts.query([FIRST], 8), f'from:({FIRST}) label:"x OR in:anywhere" newer_than:8d')
+        self.assertEqual(job_alerts.query(None, 8), 'label:"x OR in:anywhere" newer_than:8d')
+        settings.clear("profile.alerts.label")
+        self.assertEqual(job_alerts.query(job_alerts._allowed(), 8), f"from:({FIRST} OR {SECOND} OR {OTHER}) newer_than:8d")
+
+    def test_with_no_label_and_no_sender_no_mail_is_read(self):
+        self.person({**ON, "alerts.senders": []})
+        mail = Mail({"one": (FIRST, ALERT)})
+        self.assertEqual(job_alerts.source(3)["enabled"], False)
+        with self.assertRaises(job_alerts.AlertsError):
+            job_alerts.read(3, self.log, no_model, mail)
+        self.assertEqual(mail.asked, [])  # the reader never reads the whole mailbox
 
     def test_the_fixed_text_is_shown_one_time(self):
         self.person()
@@ -353,11 +408,20 @@ class Links(Case):
     def setUp(self):
         robots.SEEN.clear()
 
-    def test_a_link_to_a_source_that_is_off_is_not_opened(self):
-        """The lead keeps the link. The search asks the page reader for the ad, and the page reader makes no
-        request to a host that is off: a source of the user with no switch, and one of the five sources."""
+    def test_the_page_reader_reads_the_ad_of_a_lead_and_makes_no_request_to_a_host_that_it_does_not_read(self):
+        """The lead keeps the link, and the reader of the mails opens none. The search asks the page reader for
+        the ad. It reads the page of a job on a source that is off, and it makes no request to a host that is
+        blocked for pages or to one of the five sources with no reader that is on."""
         self.person(ON)
-        items = [source("https://stellen.gesperrt.example/", "forbidden")]
+        open_ = "https://stellen.amt.example/stelle/7"
+        check = job_fetch.make_check([source("https://stellen.amt.example/", "unclear")],
+                                     Net({"https://stellen.amt.example/robots.txt": (404, b""), open_: (200, b"<p>" + b"Lager " * 200 + b"</p>")}),
+                                     PUBLIC)
+        text, flag, why = job_pass._fetch_jd(check, open_)
+        self.assertIn("Lager", text)
+        self.assertIsNone(why)
+        robots.SEEN.clear()
+        items = [source("https://stellen.gesperrt.example/", "blocked")]
         mail = Mail({"one": (OTHER, "Lagerleiter https://stellen.gesperrt.example/stelle/1"), "two": (FIRST, ALERT)})
         model = lambda s, u, m: ('[{"title": "Lagerleiter", "company": "Kranwerk", "location": "", "link": "L0"}]', {})  # noqa: E731
         found = job_alerts.read(3, self.log, model, mail)
@@ -369,7 +433,7 @@ class Links(Case):
         for lead in found[:2]:
             text, flag, why = job_pass._fetch_jd(check, lead["url"])
             self.assertIsNone(text)
-            self.assertIn("the host is on the list of hosts that are not read", why)
+            self.assertIn("the page reader does not read this host", why)
         self.assertEqual(net.asked, [])  # no request, also not for a robots.txt
 
     def test_a_role_whose_ad_was_not_read_waits_for_the_page_of_the_employer(self):

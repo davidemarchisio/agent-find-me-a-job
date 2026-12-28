@@ -18,6 +18,8 @@ Read `AGENTS.md` in full before you start. Its rules hold here. Read `my/rules.m
 
 When the user has an ad and wants a CV or a letter, stop and use the skill `application-tailor`.
 
+One case with an ad uses this skill: the application command (`.claude/commands/apply.md`) calls it for a senior role, before the documents. Then the role and the employer of the ad are the target. Ask the user nothing, do the steps 2 and 3 only, do not stop after step 3, and go back to that command with the assessment.
+
 ## Step 1: Find the target
 
 Do not ask the user for a thing that a file holds.

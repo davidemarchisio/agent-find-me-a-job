@@ -82,7 +82,7 @@ class Browser:
 def read(items, pages=None, markdown=None, **more):
     """(lines, net, browser) of one run on invented pages."""
     net, browser = Net(pages or {}), Browser(markdown or {})
-    check = job_fetch.make_check(items, net, PUBLIC, readers={job_fetch.DEFAULT: browser})
+    check = job_fetch.make_check(items, net, PUBLIC, readers={job_employer.LIST_READER: browser})
     more.setdefault("sleep", lambda seconds: None)
     return list(job_employer.read(items, check=check, **more)), net, browser
 
@@ -183,11 +183,21 @@ class ListKind(Case):
         self.assertEqual((len(jobs(lines)), len(browser.calls)), (6, 2))
         self.assertEqual(statuses(lines), [("Musterlager GmbH", "truncated", 6)])  # the one page of the limit gave jobs
 
-    def test_a_block_on_a_later_page_of_the_list_stops_the_source(self):
+    def test_a_refusal_on_a_later_page_of_the_list_ends_the_list_and_keeps_the_jobs_of_the_pages_before(self):
         pages = {API.replace("jobs", "{n}").replace("{n}", "0"): (200, json.dumps(API_ROWS[:1])),
                  API.replace("jobs", "1"): (403, "")}
         lines, _, _ = read([site(API.replace("jobs", "{n}"), API_PAGE)], pages)
-        self.assertEqual(statuses(lines), [("Musterlager GmbH", "blocked", 0)])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 1)])
+
+    def test_a_refusal_of_a_list_page_through_a_browser_is_the_status_blocked_of_that_site_only(self):
+        def browser(url):
+            return (403, url, "") if "employer-one" in url else (200, url, "")
+
+        items = [site(LIST, LIST_PAGE, "a"), site(LIST.replace("jobs", "more"), LIST_PAGE, "b"),
+                 site("http://employer-two/jobs", LIST_PAGE, "c")]
+        check = job_fetch.make_check(items, Net({}), PUBLIC, readers={job_employer.LIST_READER: browser})
+        lines = list(job_employer.read(items, check=check, sleep=lambda seconds: None))
+        self.assertEqual(statuses(lines), [("a", "blocked", 0), ("b", "blocked", 0), ("c", "ok", 0)])  # b was asked too
 
     def test_a_list_page_that_robots_txt_forbids_is_not_read(self):
         pages = {"http://employer-one/robots.txt": (200, "User-agent: *\nDisallow: /jobs")}
@@ -291,10 +301,14 @@ class SitemapKind(Case):
                          [("Lagerleiter", "http://employer-one/de/job/Lagerleiter/7"),
                           ("A&B Lagerleiter", "http://employer-one/de/job/A&B-Lagerleiter/10")])
 
-    def test_a_block_on_a_sitemap_stops_the_source(self):
-        pages = {"http://employer-one/sitemap.xml": (403, "")}
-        lines, _, _ = read([site("http://employer-one", {"kind": "sitemap", "link": "/jobs/"})], pages)
-        self.assertEqual(statuses(lines), [("Musterlager GmbH", "blocked", 0)])
+    def test_a_sitemap_that_the_site_refuses_is_left_out_and_the_next_sitemap_is_read(self):
+        pages = {"http://employer-one/robots.txt": (200, "Sitemap: http://employer-one/a.xml\nSitemap: http://employer-one/b.xml"),
+                 "http://employer-one/a.xml": (403, ""),
+                 "http://employer-one/b.xml": (200, "<urlset><url><loc>http://employer-one/jobs/Lagerleiter/7</loc></url></urlset>"),
+                 "http://employer-one/jobs/Lagerleiter/7": (200, ld(title="Lagerleiter", description="The text"))}
+        lines, net, _ = read([site("http://employer-one", {"kind": "sitemap", "link": "/jobs/", "pause": 0})], pages)
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 1)])
+        self.assertIn("http://employer-one/b.xml", net.asked)
 
 
 API = "http://employer-one/api/jobs"
@@ -317,12 +331,12 @@ class JsonKind(Case):
                           ("Leiter Lager", "Probestadt", "2030-06-03", "http://employer-one/careers/a4/", "The text")])
         self.assertFalse([url for url in net.asked if "a2" in url or "a3" in url])
 
-    def test_a_block_on_an_ad_page_keeps_the_data_of_the_list_and_stops_the_host(self):
+    def test_a_refusal_on_an_ad_page_keeps_the_data_of_the_list_and_the_next_ad_page_is_read(self):
         pages = {API: (200, json.dumps(API_ROWS)), "http://employer-one/careers/a1/": (429, ""),
                  "http://employer-one/careers/a4/": (200, ld(title="Leiter Lager", description="The text"))}
         lines, net, _ = read([site(API, API_PAGE)], pages, words=WORDS, since=SINCE)
-        self.assertEqual([(job["title"], job.get("jd")) for job in jobs(lines)], [("Lagerleiter", None), ("Leiter Lager", None)])
-        self.assertNotIn("http://employer-one/careers/a4/", net.asked)  # no new request after the block
+        self.assertEqual([(job["title"], job.get("jd")) for job in jobs(lines)], [("Lagerleiter", None), ("Leiter Lager", "The text")])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 2)])
 
     def test_an_answer_of_another_form_fails_the_source_and_is_not_read_as_no_job(self):
         for body in (json.dumps({"jobs": API_ROWS}), "<html>no data</html>", "no json"):
@@ -391,19 +405,22 @@ class Sources(Case):
         del plain["page"]
         self.assertEqual(read([plain])[0], [])
 
-    def test_a_block_stops_the_host_and_a_source_that_fails_does_not_stop_the_others(self):
+    def test_a_site_that_is_refused_or_fails_does_not_stop_the_others_also_not_on_the_same_host(self):
         items = [site("http://employer-one/api/a", API_PAGE, "a"), site("http://employer-one/api/b", API_PAGE, "b"),
                  site("http://employer-two/api", API_PAGE, "c"), site("http://employer-three/api", API_PAGE, "d")]
         pages = {"http://employer-one/api/a": (429, ""), "http://employer-one/api/b": (200, "[]"),
                  "http://employer-three/api": (200, "[]"), "http://employer-two/api": (503, "")}
         lines, net, _ = read(items, pages)
-        self.assertEqual(statuses(lines), [("a", "blocked", 0), ("b", "blocked", 0), ("c", "failed", 0), ("d", "ok", 0)])
-        self.assertNotIn("http://employer-one/api/b", net.asked)
+        self.assertEqual(statuses(lines), [("a", "failed", 0), ("b", "ok", 0), ("c", "failed", 0), ("d", "ok", 0)])
+        self.assertIn("http://employer-one/api/b", net.asked)
+        only, _, _ = read(items, pages, only="d")
+        self.assertEqual(statuses(only), [("d", "ok", 0)])
 
-    def test_the_outside_reader_is_used_only_when_the_source_names_it(self):
+    def test_a_list_page_is_read_by_the_outside_reader_and_by_the_local_one_when_the_source_names_it(self):
         address = "http://employer-one/jobs"
         net, local, outside = Net({}), Browser({address: rows(1)}), Browser({address: rows(1, 2)})
-        for page, count in ((LIST_PAGE, 1), ({**LIST_PAGE, "reader": "jina"}, 2)):
+        self.assertEqual(job_employer.LIST_READER, "jina")
+        for page, count in (({**LIST_PAGE, "reader": "crawl4ai"}, 1), (LIST_PAGE, 2)):
             items = [site(address, page)]
             check = job_fetch.make_check(items, net, PUBLIC, readers={"crawl4ai": local, "jina": outside})
             lines = list(job_employer.read(items, check=check, sleep=lambda seconds: None))
@@ -445,7 +462,7 @@ class Pack(Case):
                     json.dump({"format": settings.FORMAT, **data}, f)
             with mock.patch.dict(os.environ, {settings.VARIABLE: my}):
                 net, browser = Net(recorded), Browser({"http://employer-one/jobs": rows(1) + "\n" + rows(2, title="Staplerfahrer")})
-                check = job_fetch.make_check(sources.load("de"), net, PUBLIC, readers={job_fetch.DEFAULT: browser})
+                check = job_fetch.make_check(sources.load("de"), net, PUBLIC, readers={job_employer.LIST_READER: browser})
                 lines = list(job_employer.run("de", since=SINCE, check=check, sleep=lambda seconds: None))
         self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 1), ("Probe Spedition KG", "ok", 1),
                                            ("Beispiel Logistik AG", "ok", 1), ("Board Two", "ok", 1)])

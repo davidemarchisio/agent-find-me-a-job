@@ -172,7 +172,7 @@ class Case(ExamplePerson):
                 raise OSError("no answer")
             return pages[url]
         return job_pass.run_pass(self.db, [src("s", leads or [])], FakeScorer(), set(applied), NOW, sweep=check,
-                                 fetch=no_page, limits={}, off=more.pop("off", lambda url: False), **more)
+                                 fetch=no_page, limits={}, **more)
 
 
 class Intake(Case):
@@ -285,16 +285,29 @@ class Intake(Case):
         for error in errors:
             self.assertTrue(error.startswith("1 leads refused: the ad is mainly in a script that is switched off (CYRILLIC)"), error)
 
-    def test_a_place_abroad_and_an_old_ad_are_not_taken_in_from_a_source(self):
-        leads = [lead(title="Lagerleiter Nord", location="Paris, France"), lead(title="Lagerleiter Ost", posted="2026-01-01"),
-                 lead(title="Lagerleiter West")]
-        cards = self.run_pass([src("feed:a", leads)], FakeScorer())
-        self.assertEqual((titles(cards), len(self.rows())), (["Lagerleiter West"], 1))
+    LEADS = (("Lagerleiter Nord", {"location": "Paris, France"}), ("Lagerleiter Ost", {"posted": "2026-01-01"}),
+             ("Lagerleiter West", {}))
 
-    def test_a_lead_by_hand_is_kept_with_a_place_abroad_and_an_old_date(self):
-        leads = [lead(title="Lagerleiter Nord", location="Paris, France"), lead(title="Lagerleiter Ost", posted="2026-01-01")]
-        cards = self.run_pass([src(job_pass.HAND, leads)], FakeScorer())
-        self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter Ost"])
+    def test_a_place_abroad_is_not_taken_in_from_a_source_with_the_place_filter_and_an_old_ad_stays(self):
+        leads = [lead(title=title, **more) for title, more in self.LEADS]
+        cards = self.run_pass([{**src("feed:a", leads), "place_filter": True}], FakeScorer())
+        self.assertEqual((sorted(titles(cards)), len(self.rows())), (["Lagerleiter Ost", "Lagerleiter West"], 2))  # no age limit by default
+
+    def test_each_other_kind_of_source_keeps_a_lead_with_a_place_abroad(self):
+        for name in ("feed:a", "ats:Musterlager", "site:a", "part:a", "agent:a", "alerts", job_pass.HAND):
+            self.db.unlink(missing_ok=True)
+            cards = self.run_pass([src(name, [lead(title=title, **more) for title, more in self.LEADS])], FakeScorer())
+            self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter Ost", "Lagerleiter West"], name)
+
+    def test_an_age_limit_of_the_user_drops_an_old_ad_of_a_source_and_keeps_a_lead_by_hand(self):
+        get = job_pass.settings.get
+        leads = [lead(title=title, **more) for title, more in self.LEADS]
+        with mock.patch.object(job_pass.settings, "get", lambda key: 90 if key == "profile.search.max_ad_days" else get(key)):
+            cards = self.run_pass([src("feed:a", leads)], FakeScorer())
+            self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter West"])
+            self.db.unlink(missing_ok=True)
+            cards = self.run_pass([src(job_pass.HAND, leads)], FakeScorer())
+        self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter Ost", "Lagerleiter West"])
 
     def test_the_sources_are_read_at_the_same_time_and_logged_in_their_order(self):
         both = threading.Barrier(2, timeout=5)  # one after the other: the first read waits and breaks the barrier
@@ -352,31 +365,27 @@ class Ads(Case):
         row = self.rows()[0]
         self.assertEqual((asked, row["status"]), ([lead()["url"]], "open"))
         self.assertIn("We lead the warehouse", sc.seen[0])
-        self.assertNotIn("Menu", sc.seen[0])  # the main part of the page: the ad
+        self.assertTrue(sc.seen[0].startswith("Menu"), sc.seen[0][:40])  # the whole page, also the text outside its main part
         self.assertNotIn("<h1>", sc.seen[0])  # the clean text, with no tag
         self.assertEqual(Path(row["jd_path"]).read_text(encoding="utf-8"), sc.seen[0])
         self.assertEqual(Path(row["jd_path"]).parent, (self.tmp / "ads").resolve())
 
-    def test_the_saved_ad_holds_the_ad_of_the_page_and_not_the_other_jobs_of_the_page(self):
+    def test_the_saved_ad_is_the_whole_text_of_the_page_with_or_without_job_data_and_a_main_part(self):
         other = "<aside><h2>More jobs</h2><p>Staplerfahrer, 13 EUR for each hour</p></aside>"
         body = "We lead the warehouse with two shifts. " * 20 + "The pay is 52.000 EUR in a year."
         post = {"@type": "JobPosting", "title": "Lagerleiter", "hiringOrganization": {"name": "Musterlager GmbH"},
-                "jobLocation": {"address": {"addressLocality": "Stuttgart"}}, "description": f"<p>{body}</p>"}
+                "jobLocation": {"address": {"addressLocality": "Stuttgart"}}, "description": "<p>Only in the job data.</p>"}
         pages = {"job data": f'<html><script type="application/ld+json">{json.dumps(post)}</script><div>{other}'
-                             f"<p>The page shows the ad a second time, with other words.</p></div></html>",
+                             f"<p>{body}</p></div></html>",
                  "one main part": f"<html><main><h1>Lagerleiter</h1><p>{body}</p></main>{other}</html>",
-                 "neither": f"<html><div><p>{body}</p></div>{other}</html>",
-                 "a short main part": f"<html><main><p>Menu</p></main><div><p>{body}</p></div>{other}</html>"}
-        saved = {}
+                 "neither": f"<html><div><p>{body}</p></div>{other}</html>"}
         for name, page in pages.items():
             self.db.unlink(missing_ok=True)
             self.run_pass([src("s", [lead(jd=None)])], FakeScorer(), fetch=lambda u, page=page: (200, page))
-            saved[name] = Path(self.rows()[0]["jd_path"]).read_text(encoding="utf-8")
-            self.assertIn("52.000 EUR in a year", saved[name], name)
-        self.assertEqual({name: "13 EUR" in text for name, text in saved.items()},
-                         {"job data": False, "one main part": False, "neither": True, "a short main part": True})
-        self.assertTrue(saved["job data"].startswith("Lagerleiter"), saved["job data"][:80])
-        self.assertIn("Musterlager GmbH", saved["job data"])
+            saved = Path(self.rows()[0]["jd_path"]).read_text(encoding="utf-8")
+            self.assertIn("52.000 EUR in a year", saved, name)
+            self.assertIn("13 EUR", saved, name)  # the text beside the ad is a part of the page
+            self.assertNotIn("Only in the job data", saved, name)  # the visible text, not the data in a script
 
     def test_a_lead_with_an_ad_is_not_read_and_its_ad_is_saved(self):
         sc = FakeScorer()
@@ -706,7 +715,7 @@ class Scoring(Case):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_a_failed_model_call_gets_one_more_try_and_its_role_waits(self):
+    def test_a_failed_model_call_gets_one_more_try_and_then_its_role_is_score_failed(self):
         self.one_at_a_time()
 
         class Flaky(FakeScorer):
@@ -719,9 +728,13 @@ class Scoring(Case):
         leads = [lead(title="Lagerleiter Nord"), lead(title="Lagerleiter Ost"), lead(title="Lagerleiter West")]
         self.assertEqual(titles(self.run_pass([src("s", leads)], sc)), ["Lagerleiter Nord", "Lagerleiter West"])
         failed = next(r for r in self.rows() if r["title"] == "Lagerleiter Ost")
-        self.assertEqual(failed["status"], "new")  # no answer is no judgement: the next pass scores it
+        self.assertEqual(failed["status"], "score_failed")  # two calls with no answer: as two answers of no use
+        self.assertIn("model call failed", failed["drop_reason"])
         self.assertIn("overloaded", failed["drop_reason"])
         self.assertEqual(len(sc.calls), 5)  # Nord two times, Ost two times, West one time
+        again = FakeScorer()
+        self.run_pass([src("s", leads)], again)  # no pass scores it again: the user judges it
+        self.assertEqual((again.calls, self.status()["Lagerleiter Ost"]), ([], "score_failed"))
 
     def test_a_dead_model_stops_the_scoring_not_the_pass_and_the_other_roles_wait(self):
         self.one_at_a_time()
@@ -734,17 +747,21 @@ class Scoring(Case):
         leads = [lead(title=f"Lagerleiter Halle {i}") for i in range(5)]
         self.assertEqual(self.run_pass([src("s", leads)], sc), [])
         self.assertEqual(len(sc.calls), 2 * job_pass.DEAD_AFTER)
-        self.assertEqual([r["status"] for r in self.rows()], ["new"] * 5)
+        # the roles of the batches that were sent two times failed; the roles that were not sent wait
+        self.assertEqual([r["status"] for r in self.rows()], ["score_failed"] * job_pass.DEAD_AFTER + ["new"] * 3)
         good = FakeScorer()
-        self.run_pass([src("s", leads)], good)  # the next pass scores each role
-        self.assertEqual((len(good.calls), set(self.status().values())), (5, {"open"}))
+        self.run_pass([src("s", leads)], good)  # the next pass scores each role that waits
+        self.assertEqual(len(good.calls), 3)
+        self.assertEqual(sorted(self.status().values()), ["open"] * 3 + ["score_failed"] * job_pass.DEAD_AFTER)
 
-    def test_a_dead_model_closes_no_role_with_the_default_sizes(self):
+    def test_a_dead_model_fails_the_roles_of_its_first_window_with_the_default_sizes(self):
         def dead(jds):
             raise RuntimeError("quota")
         leads = [lead(title=f"Lagerleiter Halle {i}") for i in range(job_pass.BATCH * (job_pass.WORKERS + 1))]
         self.assertEqual(self.run_pass([src("s", leads)], dead), [])
-        self.assertEqual({r["status"] for r in self.rows()}, {"new"})
+        found = [r["status"] for r in self.rows()]
+        self.assertEqual((found.count("score_failed"), found.count("new")),
+                         (job_pass.BATCH * job_pass.WORKERS, job_pass.BATCH))  # the calls of one window ran before the stop
 
     def test_the_model_calls_run_at_the_same_time(self):
         patch = mock.patch.object(job_pass, "BATCH", 1)
@@ -801,11 +818,20 @@ class Pay(Case):
         self.assertEqual((cards, row["status"], row["fit"]), ([], "dropped", None))
         self.assertEqual(row["drop_reason"], "pay: Die Aufgabe ist unbezahlt | unpaid")
 
-    def test_a_pay_under_the_floor_of_the_profile_drops_the_role(self):
+    def test_a_stated_amount_under_the_floor_is_not_dropped_by_code(self):
+        jd = "Lagerleiter. Gehalt: 30.000 EUR im Jahr."  # under the floor of the example person
+        cards = self.run_pass([src("s", [lead(jd=jd)])], PayScorer("30.000 EUR im Jahr"))
+        row = self.rows()[0]  # the scorer gave a score and no hard requirement: the code keeps its answer
+        self.assertEqual((titles(cards), row["status"], row["drop_reason"], row["pay"]),
+                         (["Lagerleiter"], "open", None, "30.000 EUR im Jahr"))
+
+    def test_the_scorer_drops_a_low_pay_as_a_hard_requirement(self):
         jd = "Lagerleiter. Gehalt: 30.000 EUR im Jahr."
-        self.run_pass([src("s", [lead(jd=jd)])], PayScorer("30.000 EUR im Jahr"))
+        hard = {"hard_requirement": {"quote": "Gehalt: 30.000 EUR im Jahr", "why": "the stated pay is under the pay floor"}}
+        self.assertEqual(self.run_pass([src("s", [lead(jd=jd)])], each(lambda jd: dict(hard))), [])
         row = self.rows()[0]
-        self.assertEqual((row["status"], row["drop_reason"]), ("dropped", "pay: 30.000 EUR im Jahr | under the pay floor"))
+        self.assertEqual(row["status"], "dropped")
+        self.assertIn("under the pay floor", row["drop_reason"])
 
     def test_a_pay_over_the_floor_and_no_stated_pay_keep_the_card(self):
         jd = "Lagerleiter. Gehalt: 52.000 EUR im Jahr."
@@ -912,7 +938,7 @@ class Sweep(Case):
         def check(url):
             seen.append(url)
             return (200, "Apply now") if url == leads[0]["url"] and seen.count(url) == 2 else (404, "")
-        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={}, off=lambda u: False)
+        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={})
         self.assertEqual(self.status(), {"Fault": "open", "Gone": "expired", "Old": "expired"})
         self.assertEqual(sorted(seen), sorted([leads[0]["url"]] * 2 + [leads[1]["url"]] * 2))  # a passed deadline needs no page
 
@@ -923,7 +949,7 @@ class Sweep(Case):
         def check(url):
             both.wait()  # one page after the other breaks the barrier: the check raises and both roles stay open
             return 404, ""
-        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={}, off=lambda u: False)
+        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={})
         self.assertEqual([r["status"] for r in self.rows()], ["expired", "expired"])
 
     def test_a_row_whose_card_is_done_or_off_the_board_is_not_read(self):
@@ -932,7 +958,12 @@ class Sweep(Case):
         for i, title in enumerate(names[:4]):
             self.set("update jobs set card_id=? where title=?", str(i + 1), title)
         seen = []
-        self.swept({}, cards={"1": "done", "3": "todo", "4": "applied", "9": "todo"}, off=lambda u: seen.append(u))
+
+        def check(url):
+            seen.append(url)
+            raise OSError("no answer")
+        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={},
+                          cards={"1": "done", "3": "todo", "4": "applied", "9": "todo"})
         self.assertEqual({urllib.parse.unquote(u).rsplit("/", 1)[1] for u in seen}, {"Todo", "Applied", "Cardless"})
         self.set("update jobs set deadline='2026-11-01' where title='Done'")
         self.swept({}, cards={"1": "done"})
@@ -964,30 +995,32 @@ class Sweep(Case):
         self.assertEqual(sorted(got.values()), ["deadline passed 2026-11-07", "url gone: 404"])
         self.assertEqual(self.rows(), before)
 
-    def test_a_lead_of_a_source_that_is_off_is_checked_at_the_page_of_the_employer(self):
-        own, gone = "https://www.kranwerk.example/stellen/7", "https://www.probe-spedition.example/stellen/3"
-        leads = [lead(title="Own page live", url=OFF_SITE + "1", company_url=own),
-                 lead(title="Own page gone", url=OFF_SITE + "2", company_url=gone),
-                 lead(title="No own page", url=OFF_SITE + "3"), lead(title="Source on")]
+    def test_the_page_of_a_role_of_a_source_that_is_off_is_read_as_each_other_page(self):
+        own = "https://www.kranwerk.example/stellen/7"
+        leads = [lead(title="Gone", url=OFF_SITE + "1", company_url=own), lead(title="Closed", url=OFF_SITE + "2"),
+                 lead(title="Live", url=OFF_SITE + "3"), lead(title="Refused", url=OFF_SITE + "4"), lead(title="Source on")]
         self.run_pass([src("s", leads)], FakeScorer())
         asked = []
 
         def check(url):
             asked.append(url)
-            return {own: (200, "Apply now"), gone: (404, ""), leads[3]["url"]: (200, "Apply now")}[url]
-        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={},
-                          off=lambda url: url.startswith(OFF_SITE))
-        got = {r["title"]: (r["status"], r["open_check"]) for r in self.rows()}
-        self.assertFalse([u for u in asked if u.startswith(OFF_SITE)])  # no page of the source that is off is read
-        self.assertEqual(got, {"Own page live": ("open", None), "Own page gone": ("expired", None),
-                               "No own page": ("open", job_pass.NOT_CONFIRMED), "Source on": ("open", None)})
-        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={}, off=lambda url: False)
-        self.assertIsNone({r["title"]: r["open_check"] for r in self.rows()}["No own page"])  # the source is on again
+            if url == OFF_SITE + "4":
+                raise PermissionError("the page reader does not read this host")
+            return {OFF_SITE + "1": (404, ""), OFF_SITE + "2": (200, "This job is no longer available"),
+                    OFF_SITE + "3": (200, "Apply now"), leads[4]["url"]: (200, "Apply now")}[url]
+        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={})
+        self.assertEqual({u for u in asked if u.startswith(OFF_SITE)}, {OFF_SITE + n for n in "1234"})  # each address goes to the reader
+        self.assertNotIn(own, asked)  # the page of the employer does not stand for the ad
+        self.assertEqual(self.status(), {"Gone": "expired", "Closed": "expired", "Live": "open", "Refused": "open", "Source on": "open"})
+        self.assertEqual({r["open_check"] for r in self.rows()}, {None})  # no mark, and no card for the user to close by hand
 
-    def test_the_default_of_off_is_the_list_of_the_sources_of_the_user(self):
-        self.run_pass([src("s", [lead(title="Restricted", url=f"https://www.{sources.RESTRICTED[0]}.example/jobs/1")])], FakeScorer())
-        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=lambda url: 1 / 0, fetch=no_page, limits={})
-        self.assertEqual([(r["status"], r["open_check"]) for r in self.rows()], [("open", job_pass.NOT_CONFIRMED)])
+    def test_the_sweep_asks_no_list_of_sources_and_sends_the_address_of_each_host_to_the_page_check(self):
+        url = f"https://www.{sources.RESTRICTED[0]}.example/jobs/1"
+        self.run_pass([src("s", [lead(title="Restricted", url=url)])], FakeScorer())
+        asked = []
+        with mock.patch.object(job_pass.sources, "off", side_effect=AssertionError("the sweep asks the page check only")):
+            job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=lambda u: asked.append(u) or (410, ""), fetch=no_page, limits={})
+        self.assertEqual((set(asked), self.status()), ({url}, {"Restricted": "expired"}))
 
 
 if __name__ == "__main__":

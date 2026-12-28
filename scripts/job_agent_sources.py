@@ -10,8 +10,11 @@ Python:  sources(today, days, agent, meter, first, sample)   the sources of one 
          parse(reply)                                         the leads of a reply
          Meter(allowance, min_start)                          the tokens of one agents search
 
-The sources are the sources of the packs of the user with the reader type "browser" (sources.json).
-A new portal is a new entry there: this file holds no host, no address and no country value.
+The sources are the sources of the packs of the user with the reader type "browser" (sources.json):
+a job site, and the career site of an employer that no script can read (no employer board with a
+public list, and no entry for the page reader). Setup saves such an employer with this reader type
+and with the switch on, so the weekly agents search reads its career site by itself.
+A new portal or employer is a new entry there: this file holds no host, no address and no country value.
 Each one is the source "agent:<name>" with "enabled", "fetch", "cut_reason" and "pack".
 
 The rules:
@@ -113,7 +116,7 @@ class Meter:
 def refusal(items, source):
     """The reason why no agent reads a source, or None. No agent is started for a refused source."""
     if not status.on(source.get("status", {}).get(READER)):
-        return "the status of this source is not allowed, and the user did not switch it on"
+        return "this source is off: its status has no switch that is on"
     if not status.may_open(items, source["address"], READER):
         return "the host is on the list of hosts that are not read"
     return None

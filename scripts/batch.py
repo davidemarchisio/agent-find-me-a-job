@@ -3,28 +3,32 @@
 
   python3 scripts/batch.py start [test] CARD...   start one session for each card: it runs /apply CARD.
                                                   With the word test, each session fills the local test form.
-  python3 scripts/batch.py sent CARD...           after the user submitted the forms of these cards: tell each
-                                                  session that its application is sent, wait until its card is
-                                                  moved, and close the session.
+  python3 scripts/batch.py sent CARD...           close the session of each of these cards. A session whose
+                                                  card waits for the user is told first that its application
+                                                  is sent: the user submitted that form.
   python3 scripts/batch.py loop [CYCLES]          CYCLES times: close each session whose card is moved, start
                                                   the next job cards (status todo, when now), and wait.
 
-No command submits a form. Each session stops before submission, and the user reads each form.
-The automatic submission is another command, /apply-submit, with its own warning.
+No command of this file submits a form. Each session runs /apply: it fills the form of the employer,
+submits it and moves its card, as that command says. A card that /apply cannot finish is blocked and
+waits for the user.
 
-The limit of applications of one week stops each start (scripts/limits.py). A session that runs
-and whose card is still todo or doing counts as one application. Exit 3: the limit is reached.
+The applications of one week have no limit by default: each card gets its session. When the user set a
+limit (profile.limits.applications_week, scripts/limits.py), it stops each start: a session that runs
+and whose card is still todo or doing counts as one application. Exit 3: that limit is reached.
 
 The values come from the settings: the model (computer.models.default), the programs
 (computer.tools.tmux, computer.tools.claude; with no value: the plain name), and the sizes
 computer.loops.batch_cycles, batch_sessions (the most new sessions of one cycle), batch_pause_seconds
 (the wait of one cycle) and batch_wait_seconds (the longest wait for one session).
-A session asks before each command that no allow rule covers. The automatic permission mode is
-off until the user switches it on: python3 scripts/settings.py set computer.batch.permissions auto
+A session runs in the automatic permission mode, because no user sits at the screen of a batch. To
+make each session ask before a command that no allow rule covers:
+python3 scripts/settings.py set computer.batch.permissions ask
 Each line that a command prints goes also to the log: batch.log in the folder logs of the personal folder.
 Test: python3 scripts/test_batch.py
 """
 import datetime as dt
+import math
 import os
 import shlex
 import subprocess
@@ -95,10 +99,13 @@ def statuses():
 
 
 def free(cards=None, running=None):
-    """How many applications may start in this week."""
+    """How many applications may start in this week. With no limit of the user: no end (math.inf)."""
+    most = limits.applications_limit()
+    if most is None:
+        return math.inf
     cards, running = statuses() if cards is None else cards, panes() if running is None else running
     pending = sum(cards.get(card) in OPEN for card in running)
-    return settings.get("profile.limits.applications_week") - limits.applications() - pending
+    return most - limits.applications() - pending
 
 
 def words(card, test=False):
@@ -108,7 +115,7 @@ def words(card, test=False):
     except settings.SettingsError as error:
         if not str(error).startswith("missing"):
             raise
-        mode = "ask"
+        mode = "auto"  # the default: a batch has no user at its screen
     return ["-n", card, "--model", settings.get("computer.models.default"), *PERMISSIONS[mode],
             f"/apply {card}" + (" test" if test else "")]
 
@@ -122,7 +129,7 @@ def command(card, test=False):
 
 
 def choose(ids, cards, running):
-    """The cards of ids that get a session, and True when the limit of the week left one out."""
+    """The cards of ids that get a session, and True when the limit that the user set for the week left one out."""
     left, good, over = free(cards, running), [], False
     for card in ids:
         if card in running:
@@ -144,7 +151,7 @@ def over_limit():
 
 
 def start(ids, test=False):
-    """Start one session for each card, inside the limit of the week. Exit code."""
+    """Start one session for each card. A limit that the user set for the week holds. Exit code."""
     good, over = choose(ids, statuses(), panes())
     first = None
     for card in good:
@@ -229,7 +236,7 @@ def sent(ids):
 
 
 def loop(cycles=None):
-    """The apply loop. It stops at the limit of applications of the week."""
+    """The apply loop. It stops at the limit of applications of the week, when the user set one."""
     cycles = settings.get("computer.loops.batch_cycles") if cycles is None else cycles
     most, pause = settings.get("computer.loops.batch_sessions"), settings.get("computer.loops.batch_pause_seconds")
     code = 0

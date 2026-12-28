@@ -3,7 +3,7 @@
 // one time in the form browser, and the session stays in the profile of that browser.
 //
 // Usage: node scripts/fill_login.js "<item title>" [--port N]
-//        node scripts/fill_login.js --create "<item title>" --url "<portal URL>" --email <address> --yes <host> [--port N]
+//        node scripts/fill_login.js --create "<item title>" --url "<portal URL>" --email <address> [--yes <host>] [--port N]
 //
 // The helper is on when the computer file names the password manager:
 //   computer.tools.password_manager   the command-line program of the password manager (pass-cli, of the maker Proton)
@@ -19,9 +19,11 @@
 // it filled and that is still on the page, and it checks that the field is empty. So a failed run leaves no
 // password where the browser tools of an agent can read it.
 //
-// --create is for a sign-up form whose other fields (name, terms) are filled. A new account needs the yes of the
-// user each time: the agent asks the user, and after the yes it passes --yes with the host of --url. With no
-// --yes, or with another host, the helper makes nothing and fills nothing. With the yes, the tab and its password
+// --create is for a sign-up form whose other fields (name, terms) are filled. The default: the helper makes the
+// account with no question. The user changes that with one value of the profile, which setup asks for one time:
+// with profile.apply.accounts off, a new account needs the yes of the user each time. Then the agent asks the
+// user, and after the yes it passes --yes with the host of --url; with no --yes the helper makes nothing and
+// fills nothing. A --yes with another host than the host of --url is refused in each case. The tab and its password
 // field are found first. Only then, if the password manager says that the item does not exist, the helper makes
 // the item with a generated password, the --email and the --url. An item that exists is used as it is. The
 // sign-up form (the one with a password field and a confirm field) gets the password in both fields, each empty
@@ -36,7 +38,8 @@
 // Output: "ok" (exit 0) or "failed: <code>" (exit 1; usage: exit 2). Codes:
 //   usage        no item title; --port without a number; --url, --email or --yes without --create; --create
 //                without a valid --url and --email
-//   ask-user     --create without the yes of the user for this host: ask the user, nothing was made
+//   ask-user     --create with the switch of the new accounts off and without the yes of the user for this host,
+//                or with a --yes for another host: ask the user, nothing was made
 //   no-manager   the computer file names no password manager or no vault: the user signs in by hand
 //   no-playwright  the package playwright is not installed
 //   pass-login   the session of the password manager ended, and the login with the token of the agent failed
@@ -268,8 +271,12 @@ async function main() {
   const title = args[0];
   if (!title || portArg !== undefined && !/^\d+$/.test(portArg) || (regUrl !== undefined || regEmail !== undefined || yes !== undefined) && !create ||
     create && !(regUrl && parse(regUrl) && /^[^@\s]+@[^@\s]+$/.test(regEmail || ''))) return finish('usage');
-  // A new account needs the yes of the user for this site, each time. Before this line no login was read and nothing was made.
-  if (create && (yes || '').toLowerCase() !== parse(regUrl).hostname.toLowerCase()) return finish('ask-user');
+  // A new account is for one host: the host of --url. With the switch of the new accounts off, it needs the yes of
+  // the user for that host, each time. A --yes for another host is never a yes. Before this line no login was
+  // read and nothing was made.
+  const siteHost = create ? parse(regUrl).hostname.toLowerCase() : '';
+  const asks = create && setting('profile.apply.accounts') === 'off';
+  if (create && (asks || yes !== undefined) && (yes || '').toLowerCase() !== siteHost) return finish('ask-user');
   PASS_CLI = setting('computer.tools.password_manager');
   VAULT = setting('computer.tools.password_vault');
   if (!PASS_CLI || !VAULT) return finish('no-manager');
@@ -296,9 +303,9 @@ async function main() {
       const company = shared ? u.searchParams.get('company') : null;
       return { host, protocol: u.protocol, port: u.port, exact: exact || shared, company }; });
   if (!items.length) return finish('no-url');
-  // A new account: the yes of the user is for one host. Only a tab on that host is used, and only when the item
-  // is an item of that host: an item of another site never gets a sign-up there with this yes.
-  const sites = create ? items.filter(i => trusted(regUrl, [i])).map(i => ({ ...i, host: yes.toLowerCase(), exact: true })) : items;
+  // A new account is for one host. Only a tab on that host is used, and only when the item is an item of that
+  // host: an item of another site never gets a sign-up there.
+  const sites = create ? items.filter(i => trusted(regUrl, [i])).map(i => ({ ...i, host: siteHost, exact: true })) : items;
   if (!sites.length) return finish('no-tab');
 
   const remote = /^\d+$/.test(port) ? await engine.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10000 }).catch(() => null) : null;

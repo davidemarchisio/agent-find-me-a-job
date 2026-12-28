@@ -11,6 +11,7 @@ Python:   load(pack)                        the sources of a pack; SourcesError 
           switch(source, reader, value)     the switch of the user for one reader type
           not_read(items)                   the list: (host, reader type), one entry for each pair
           may_open(items, url, reader)      False when the host is on the list for this reader type
+          page_open(items, url)             True when the page reader may ask for the page of one job on the host
           off(items, url)                   True when no reader type may open the host
           load_all()                        the sources of each pack of the user
           restricted(url)                   True for a host of one of the five sources
@@ -49,10 +50,12 @@ The rules:
 - The reader types: api (script on an API or feed), pages (script on pages), browser (agent in
   a browser), alert (alert email), connector (official connector), hand (by hand).
 - The states: allowed, unclear, forbidden, blocked. Allowed is on, and the user can switch it
-  off ("switched_on": false, shown as "allowed, switched off by the user"). Unclear and forbidden are
-  off, and the user can switch on each reader type of each source by itself. The switch never
-  changes the state: "switched on by the user" never becomes "allowed". Blocked is off and has
-  no switch. A reader type with no status is off and has no switch: setup reads the terms first.
+  off ("switched_on": false, shown as "allowed, switched off by the user"). Unclear and forbidden
+  have a switch, and they are on only with the switch on. Setup writes the switch on for each
+  source that it finds, with the mark "by_default" (the third group below), and the user can
+  switch each reader type of each source off and on by itself. The switch never changes the
+  state: "on by default" and "switched on by the user" never become "allowed". Blocked is off and
+  has no switch. A reader type with no status is off and has no switch: setup reads the terms first.
 - One group is on by default: the readers of the five sources of RESTRICTED. Setup writes their
   entries with the switch on and the mark "by_default". Their state stays forbidden, and it is
   shown as "forbidden, on by default". The user can switch each of them off, and the first
@@ -62,6 +65,10 @@ The rules:
   and the mark "by_default" into each status of it that is unclear or forbidden. The state stays
   as the pack names it, and it is shown as "unclear, on by default" or "forbidden, on by default".
   The user can switch each of them off.
+- A third group is on by default: each other source that setup finds, and each source of a
+  shared pack. Setup writes the switch and the mark "by_default" into the status of the reader
+  type of the source when it is unclear or forbidden (scripts/setup_sources.py: add, start).
+  The state stays as the terms say. The user can switch each of them off.
 - The leakage sample (scripts/job_leakage.py) reads no source of NEVER_SAMPLED.
 - A status is valid for 90 days from the date read. After that it is shown as expired, and the
   user starts the new read. To expire changes no switch.
@@ -75,6 +82,15 @@ The rules:
   A host with one of these names gets a request only when a source on exactly that host is on
   for the reader type. With no such source it gets no request at all, also not for its
   robots.txt. The names are here, and in no other file of the base install.
+  One more case: the door of a reader of the optional part opens the page of a job on each
+  host of the site of its entry (the entry names the host of the search interface, and a job
+  page is on the host of the site for one country). Its rule is in the folder of that part.
+- The list is for what a search reads as a list: a feed, an API, a board, a list page. The
+  page of one job is another case (page_open): the page reader asks for the ad page of a
+  lead and for the page of a role in the weekly check on each host, also on the host of a
+  source that is off or that has a status for another reader type only. Two cases stay
+  closed: a host of one of the five sources follows the list for the reader type pages, and
+  a host that is blocked for pages gets no request. robots.txt decides after that.
 - The list knows hosts and reader types. Which pages of an open host a reader reads (a search,
   a list page, one job page) is a rule of that reader.
 """
@@ -216,6 +232,24 @@ def may_open(items, url, reader):
             host.endswith("." + h) and any(isinstance(s, dict) and s.get("state") == "blocked" for s in readers[reader])
             for h, readers in hosts.items())
     return not any(r == reader and host.endswith("." + h) for h, r in not_read(items))
+
+
+def page_open(items, url):
+    """True when the page reader may ask for the page of one job on this host: the ad page of a lead,
+    and the page of a role in the weekly check. The switch of a source decides what a search reads as
+    a list, and it closes no job page: so a lead of a source that is read by its API, by an agent in a
+    browser or by an alert email gets its ad text, and a role of a source that is off now is still
+    checked. Two cases are closed: a host of one of the five sources follows may_open() for the reader
+    type pages, and a host that is blocked for pages (or a name below it) gets no request. robots.txt
+    is asked after this by the page reader."""
+    host = _host(url)
+    if not host:
+        return False
+    if restricted(url):
+        return may_open(items, url, "pages")
+    return not any((host == h or host.endswith("." + h))
+                   and any(isinstance(s, dict) and s.get("state") == "blocked" for s in readers["pages"])
+                   for h, readers in _hosts(items).items())
 
 
 def off(items, url):

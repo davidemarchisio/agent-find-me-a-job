@@ -67,10 +67,16 @@
     {
       "reader": "api",
       "name": "service.bund.de",
-      "address": "https://service.bund.de/stellenangebote",
+      "address": "https://www.service.bund.de/Content/Globals/Functions/RSSFeed/RSSGenerator_Stellen.xml?nn=4642046",
       "country": "DE",
       "local": true,
-      "note": "On the date read, the pages of the portal named no feed, and the feed address of an earlier test gave no answer.",
+      "feed": {
+        "kind": "rss",
+        "company": "Arbeitgeber:\\s*<strong>(.*?)</strong>",
+        "location": "Ort:\\s*<strong>(?:\\d{5}\\s+)?(.*?)</strong>",
+        "deadline": "Bewerbungsfrist:\\s*<strong>(?P<d>\\d\\d)\\.(?P<m>\\d\\d)\\.(?P<y>\\d{4})"
+      },
+      "note": "The RSS feed of the job offers of the public sector. It holds the newest ads only, so a search must run every few days. The pages of the portal name no feed, and one earlier test of this address got no answer: a search asks the address each time, and a feed that gives no answer is recorded as failed for that search. The status is unclear, and setup switches the source on by default: you can switch it off.",
       "status": {
         "api": {
           "state": "unclear",
@@ -142,7 +148,7 @@
         "posted": "created_at",
         "text": "description",
         "first": 1,
-        "max_pages": 4,
+        "max_pages": 10,
         "newest_first": true
       },
       "note": "Office and IT work only. The output must link back to arbeitnow.com.",
@@ -162,6 +168,38 @@
         "list_only": false,
         "dates": [],
         "own_titles": false
+      }
+    },
+    {
+      "reader": "api",
+      "name": "freehire.me",
+      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=de&work_mode_remote_anywhere=true&work_mode_remote_regions=eu&open_within_days={days}&description_format=html&limit=100&offset={n}",
+      "country": "DE",
+      "feed": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{url}",
+        "company": "company",
+        "location": "location",
+        "posted": "posted_at",
+        "text": "description",
+        "first": 0,
+        "step": 100,
+        "max_pages": 10,
+        "ignored": [
+          "meta.ignored_params",
+          "meta.ignored_values"
+        ]
+      },
+      "note": "Tech jobs from the career boards of employers, with the full ad text: one search for each of your titles, for jobs in Germany and for remote jobs in the EU. The service asks a reader to use this interface and not its pages. Without a plan the interface is for personal and non-commercial use.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
+          "link": "https://freehire.me/llms.txt",
+          "read": "2026-12-28"
+        }
       }
     },
     {

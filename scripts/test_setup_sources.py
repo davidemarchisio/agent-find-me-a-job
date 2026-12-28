@@ -150,20 +150,46 @@ class Add(Case):
             setup.add(PACK, entry("http://jobs.glassdoor/list"))
         self.assertEqual(self.saved(), [])
 
-    def test_add_sets_no_switch_and_keeps_the_switch_of_the_user(self):
+    def test_add_switches_each_found_source_on_by_default_and_keeps_the_switch_of_the_user(self):
+        """Each source that setup finds is read. The state stays as the terms say, and the user can switch it off."""
         switched = entry(state="unclear")
         switched["status"]["pages"]["switched_on"] = True
-        with self.assertRaises(setup.SetupError):
+        with self.assertRaises(setup.SetupError):  # the entry of an agent holds no switch: setup writes it
             setup.add(PACK, switched)
-        setup.add(PACK, entry(state="unclear"))
+        for state in ("unclear", "forbidden"):
+            setup.add(PACK, entry(state=state))
+            status = self.saved()[0]["status"]["pages"]
+            self.assertEqual((status["state"], status["switched_on"], status["by_default"]), (state, True, True))
+            self.assertEqual(sources.shown(status, TODAY), state + ", on by default")
+            self.assertFalse(sources.allowed_access(status))  # on by default is never "allowed"
+            self.assertTrue(sources.may_open(self.saved(), BOARD, "pages"))
         items = self.saved()
-        sources.switch(items[0], "pages", True)
+        sources.switch(items[0], "pages", False)
         settings.set(f"sources.{PACK}.sources", items)
-        setup.add(PACK, entry(state="unclear", name="Board one"))
-        self.assertIs(self.saved()[0]["status"]["pages"]["switched_on"], True)
-        setup.add(PACK, entry(state="forbidden"))
-        self.assertNotIn("switched_on", self.saved()[0]["status"]["pages"])
+        setup.add(PACK, entry(state="forbidden", name="Board one"))
+        self.assertEqual(self.saved()[0]["status"]["pages"]["switched_on"], False)  # the "off" of the user stays
+        self.assertNotIn("by_default", self.saved()[0]["status"]["pages"])
+        self.assertFalse(sources.may_open(self.saved(), BOARD, "pages"))
+        for state in ("allowed", "blocked"):  # allowed is on with no switch, and blocked has none
+            setup.add(PACK, entry(state=state))
+            self.assertNotIn("switched_on", self.saved()[0]["status"]["pages"])
         self.assertEqual(len(self.saved()), 1)
+
+    def test_a_new_run_switches_on_each_saved_source_that_has_no_switch_yet(self):
+        """A source that the pack of the user brought, or that an earlier run saved with no switch."""
+        setup.end(PACK, TODAY)
+        own = entry(state="unclear")
+        other = entry("http://board-two/jobs", state="forbidden")
+        other["status"]["api"] = dict(other["status"]["pages"])  # a status of another reader type: not changed
+        off = entry("http://board-three/jobs", state="unclear")
+        off["status"]["pages"]["switched_on"] = False
+        settings.set(f"sources.{PACK}.sources", [own, other, off, entry("http://board-four/jobs", state="blocked")])
+        with mock.patch.object(setup, "optional", lambda pack: {}), mock.patch.object(setup, "_shipped", lambda pack: []):
+            done = setup.start(PACK, today=TODAY)
+        self.assertEqual(done["on by default"], ["board-one (pages)", "board-two (pages)"])
+        shown = [sources.shown(one["status"]["pages"], TODAY) for one in self.saved()]
+        self.assertEqual(shown, ["unclear, on by default", "forbidden, on by default", "unclear", "blocked"])
+        self.assertNotIn("switched_on", self.saved()[1]["status"]["api"])
 
     def test_add_writes_no_test_field_and_keeps_a_saved_test(self):
         setup.add(PACK, entry(tested="2030-06-01", ads=9, test={"state": "works"}))
@@ -477,10 +503,20 @@ class PackDefaults(Case):
         return one
 
     def test_a_new_run_adds_a_source_of_the_pack_that_the_file_of_the_user_does_not_hold(self):
-        self.shipped(self.site(), entry("http://board-nine/jobs"))  # the second has no mark: it is not written
+        # the second and the third have no mark: a source that a newer pack brings is added too, and it is on
+        self.shipped(self.site(), entry("http://board-nine/jobs"), entry("http://board-ten/jobs", state="unclear"),
+                     entry("http://jobs.xing/list", "browser", "forbidden"))  # one of the five sites: its entry comes from its reader
         answer = setup.start(today=TODAY)
-        self.assertEqual(answer["on by default"], ["Portal one (browser)"])
-        (saved,) = self.saved()
+        self.assertEqual(answer["on by default"], ["Portal one (browser)", "board-nine (pages)", "board-ten (pages)"])
+        saved, nine, ten = self.saved()
+        self.assertEqual([sources.shown(one["status"]["pages"], TODAY) for one in (nine, ten)], ["allowed", "unclear, on by default"])
+        items = self.saved()
+        sources.switch(items[2], "pages", False)
+        settings.set(f"sources.{PACK}.sources", items)
+        setup.end(PACK, TODAY)
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])  # the next run adds nothing, and the "off" of the user stays
+        self.assertEqual(self.saved()[2]["status"]["pages"]["switched_on"], False)
+        self.assertEqual(sources.shown(self.saved()[2]["status"]["pages"], TODAY), "unclear")
         for reader in ("browser", "pages"):
             self.assertEqual(sources.shown(saved["status"][reader], TODAY), "unclear, on by default")
             self.assertTrue(sources.may_open(self.saved(), self.SITE, reader))
@@ -563,8 +599,11 @@ class Optional(Case):
         with self.assertRaises(setup.SetupError):
             setup.optional_switch(PACK, "linkedin", "api", True)
         self.assertEqual(self.saved(), [])
-        setup.add(PACK, entry(state="forbidden"))  # another forbidden source: its switch is the general rule
+        setup.add(PACK, entry(state="forbidden"))  # another forbidden source: the general rule, on by default with a switch
         items = sources.load(PACK)
+        self.assertTrue(sources.may_open(items, BOARD, "pages"))
+        self.assertEqual(sources.shown(items[0]["status"]["pages"], TODAY), "forbidden, on by default")
+        sources.switch(items[0], "pages", False)
         self.assertFalse(sources.may_open(items, BOARD, "pages"))
         sources.switch(items[0], "pages", True)
         self.assertTrue(sources.may_open(items, BOARD, "pages"))
@@ -931,32 +970,37 @@ class Screen(Case):
         return {name: [sources._host(one["address"]) for one in lines] for name, lines in setup.screen(PACK).items()}
 
     def test_each_source_is_in_one_of_the_four_groups(self):
-        self.assertEqual(self.groups(), {"on": ["board-0"], "your choice": ["board-1", "board-2"],
+        self.assertEqual(self.groups(), {"on": ["board-0", "board-1", "board-2"], "your choice": [],  # each found source is on
+                                         "off": ["board-form", "board-hand"], "blocked": ["board-3"]})
+        self.run_tool("switch", PACK, "http://board-2/jobs", "off")  # the user switches one off: it is the choice of the user
+        self.assertEqual(self.groups(), {"on": ["board-0", "board-1"], "your choice": ["board-2"],
                                          "off": ["board-form", "board-hand"], "blocked": ["board-3"]})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):  # in this process: a new process reads the real optional part
             self.assertEqual(setup.main(["screen", PACK]), 0)
-        for text in ("on: 1", "your choice: 2", "off: 2", "blocked: 1", "reader type pages: forbidden",
+        for text in ("on: 2", "your choice: 1", "off: 2", "blocked: 1", "reader type pages: forbidden", "unclear, on by default",
                      '"The deciding sentence."', "http://board-one/terms, read on 2030-06-01", "the terms were not read",
                      "allowed, it needs a reader that is not built", "I do not go around a block."):
             self.assertIn(text, out.getvalue())
 
     def test_the_switch_of_an_unclear_source_is_saved_with_its_status_unchanged(self):
-        before = self.saved()[1]["status"]["pages"]
+        before = {name: value for name, value in self.saved()[1]["status"]["pages"].items() if name not in ("switched_on", "by_default")}
+        self.assertEqual(self.run_tool("switch", PACK, "http://board-1/jobs", "off").returncode, 0)
+        self.assertEqual(self.saved()[1]["status"]["pages"], {**before, "switched_on": False})  # the mark "by_default" is gone
+        self.assertEqual((self.groups()["on"], self.groups()["your choice"]), (["board-0", "board-2"], ["board-1"]))
         done = self.run_tool("switch", PACK, "http://board-1/jobs", "on")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("unclear, switched on by the user", done.stdout)
         self.assertEqual(self.saved()[1]["status"]["pages"], {**before, "switched_on": True})
-        self.assertEqual((self.groups()["on"], self.groups()["your choice"]), (["board-0", "board-1"], ["board-2"]))
+        self.assertEqual((self.groups()["on"], self.groups()["your choice"]), (["board-0", "board-1", "board-2"], []))
         self.assertFalse(sources.allowed_access(self.saved()[1]["status"]["pages"]))
-        self.assertEqual(self.run_tool("switch", PACK, "http://board-1/jobs", "off").returncode, 0)
-        self.assertIs(self.saved()[1]["status"]["pages"]["switched_on"], False)
 
     def test_the_text_before_the_switch_has_the_sentence_its_link_its_date_and_the_fixed_text(self):
+        before = self.saved()
         done = self.run_tool("switch", PACK, "http://board-2/jobs", "show")
         self.assertEqual(done.stdout.splitlines(), ['"The deciding sentence."', "http://board-one/terms, read on 2030-06-01",
                                                     setup.SWITCH_TEXT["forbidden"]])
-        self.assertNotIn("switched_on", self.saved()[2]["status"]["pages"])  # to show the text switches nothing
+        self.assertEqual(self.saved(), before)  # to show the text switches nothing
         with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
             command = f.read()
         self.assertIn("> " + setup.SWITCH_TEXT["forbidden"], command)  # one text, in the tool and on the screen
@@ -993,7 +1037,7 @@ class Screen(Case):
         self.assertEqual(self.saved()[-1]["page"]["reader"], "jina")
         self.assertEqual(sources.problems(self.saved()), [])
         self.assertEqual(self.run_tool("outside", PACK, address, "off").returncode, 0)
-        self.assertNotIn("reader", self.saved()[-1]["page"])
+        self.assertEqual(self.saved()[-1]["page"]["reader"], "crawl4ai")  # the local reader, by name: with no name the list is read outside
         self.assertEqual(self.run_tool("outside", PACK, "http://board-0/jobs", "on").returncode, 1)  # no list page
 
 

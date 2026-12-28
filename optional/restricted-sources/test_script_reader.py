@@ -45,7 +45,7 @@ def job(key, title, company, **more):
     return {"id": "in-" + key, "site": "indeed", "job_url": "https://de.indeed.com/viewjob?jk=" + key, "title": title,
             "company": company, "location": "Musterstadt, Germany", "date_posted": datetime.date(2030, 6, 28),
             "description": "<p>Sie leiten das Lager.</p>", "emails": ["invented-mail"], "company_url": "https://kranwerk.example",
-            "job_url_direct": "https://kranwerk.example/jobs/1", **more}
+            "job_url_direct": None, **more}
 
 
 class Answer:
@@ -314,9 +314,21 @@ class Command(Case):
             self.assertEqual((search.call_args.args[0], search.call_args.args[3]), (module.SOURCE, 3))
             self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)])
 
-    def test_the_read_of_one_page_is_always_refused_with_no_request(self):
-        with mock.patch.object(script_reader, "search", side_effect=AssertionError):
-            self.assertEqual(self.run_main(indeed, "page", VIEW)[0], 3)  # exit 3: the search of the system reads "refused"
+    def test_the_read_of_one_page_prints_the_page_waits_and_does_not_use_the_library(self):
+        with mock.patch.object(script_reader, "search", side_effect=AssertionError), \
+                mock.patch.object(script_reader.sources, "load_all", return_value=self.items), \
+                mock.patch.object(script_reader.time, "sleep") as sleep, \
+                mock.patch.object(script_reader, "page", return_value=(404, "")) as page:
+            code, out, _ = self.run_main(indeed, "page", VIEW)
+        self.assertEqual((code, json.loads(out)), (0, {"status": 404, "text": ""}))
+        self.assertEqual(page.call_args.args, ("indeed", self.items, VIEW))
+        self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)])
+
+    def test_a_refused_read_of_one_page_is_exit_3(self):
+        for error in (conditions.Refused("this reader is off"), conditions.Blocked("the site refused the request")):
+            with mock.patch.object(script_reader.sources, "load_all", return_value=self.items), \
+                    mock.patch.object(script_reader.time, "sleep"), mock.patch.object(script_reader, "page", side_effect=error):
+                self.assertEqual(self.run_main(indeed, "page", VIEW)[0], 3)  # exit 3: the search of the system reads "refused"
 
     def test_a_wrong_call_prints_the_help(self):
         for args in ((), ("search", "de"), ("search", "de", "0"), ("page",), ("other", "x")):
@@ -326,6 +338,102 @@ class Command(Case):
         for name in script_reader.SOURCES:
             self.assertTrue(os.path.isfile(os.path.join(HERE, name + ".py")))
             self.assertIn(name, sources.RESTRICTED)
+
+
+class Page(Case):
+    """The read of the job page of the site, for the expiry check of a lead with no link to the employer."""
+
+    def site(self, pages):
+        asked = []
+
+        def get(url, headers):
+            asked.append((url, headers))
+            return pages.get(url, (404, b""))
+
+        get.asked = asked
+        return get
+
+    JOB = "https://www.glassdoor.de/job-listing/lagerleiter?jl=1"  # on the host of the entry of the source
+    RULES = "https://www.glassdoor.de/robots.txt"
+
+    def page(self, get, url=JOB, source="glassdoor"):
+        robots.SEEN.clear()
+        return script_reader.page(source, self.items, url, get=get, sleep=self.waits.append, clock=lambda: 100.0)
+
+    def test_a_page_that_is_gone_and_a_page_that_is_open_give_their_status(self):
+        for answer, result in (((404, b""), (404, "")), ((410, b""), (410, "")), ((200, b"<h1>Lagerleiter</h1>"), (200, "<h1>Lagerleiter</h1>"))):
+            get = self.site({self.JOB: answer})
+            self.assertEqual(self.page(get), result)
+            self.assertEqual([url for url, _ in get.asked], [self.RULES, self.JOB])  # one plain request for the page
+            for _, headers in get.asked:
+                self.assertEqual(headers, {robots.HEADER: robots.USER_AGENT})  # the client name of the system
+
+    def test_a_page_that_robots_txt_does_not_permit_gets_no_request(self):
+        get = self.site({self.RULES: (200, b"User-agent: *\nDisallow: /job-listing"), self.JOB: (200, b"x")})
+        self.assertRaises(conditions.Refused, self.page, get)
+        self.assertEqual([url for url, _ in get.asked], [self.RULES])
+
+    def test_a_refusal_of_the_site_raises_and_is_not_read_as_gone(self):
+        get = self.site({self.JOB: (403, b"")})
+        self.assertRaises(conditions.Blocked, self.page, get)
+
+    def test_an_address_on_another_host_and_a_reader_that_is_off_get_no_request(self):
+        get = self.site({})
+        self.assertRaises(conditions.Refused, self.page, get, "https://kranwerk.example/jobs/1")
+        self.assertRaises(conditions.Refused, self.page, get, "https://de.linkedin.com/jobs/view/1")
+        self.assertRaises(conditions.Refused, self.page, get, VIEW, "glassdoor")  # a host of another site
+        self.items = [entry("glassdoor", on=False), entry("indeed", on=False)]
+        self.assertRaises(conditions.Refused, self.page, get)
+        self.assertRaises(conditions.Refused, self.page, get, VIEW, "indeed")
+        self.assertEqual(get.asked, [])
+
+    def test_a_job_page_on_another_host_of_the_site_than_the_host_of_its_entry_is_read(self):
+        """The entry of a reader names the host of the search interface. A job page is on the host of
+        the site for one country: the reader of that site reads it for the expiry check."""
+        self.items = [entry("indeed")]
+        self.assertNotEqual(sources._host(self.items[0]["address"]), sources._host(VIEW))
+        for answer, result in (((404, b""), (404, "")), ((200, b"<h1>Lagerleiter</h1>"), (200, "<h1>Lagerleiter</h1>"))):
+            get = self.site({VIEW: answer})
+            self.assertEqual(self.page(get, VIEW, "indeed"), result)
+            self.assertEqual([url for url, _ in get.asked], ["https://de.indeed.com/robots.txt", VIEW])
+
+
+class Links(Case):
+    def test_a_lead_of_indeed_or_glassdoor_takes_the_link_to_the_ad_at_the_employer_first(self):
+        direct = "https://kranwerk.example/jobs/1?ref=7&utm_source=portal&utm_medium=feed"
+        for source, portal in (("indeed", VIEW), ("glassdoor", "https://www.glassdoor.de/job-listing/j?jl=1")):
+            records = [job("a", "Lagerleiter", "Kranwerk", job_url=portal, job_url_direct=direct),
+                       job("b", "Lagerleiter", "Kranwerk", job_url=portal, job_url_direct=None),
+                       job("c", "Lagerleiter", "Kranwerk", job_url=portal, job_url_direct="javascript:1"),
+                       job("d", "Lagerleiter", "Kranwerk", job_url="https://other.example/1", job_url_direct=direct),
+                       job("e", "Lagerleiter", "Kranwerk", job_url="https://other.example/1", job_url_direct=float("nan"))]
+            links = [lead["url"] for lead in script_reader.rows(source, records)]
+            self.assertEqual(links, ["https://kranwerk.example/jobs/1?ref=7", portal, portal, "https://kranwerk.example/jobs/1?ref=7"], source)
+
+    def test_a_lead_of_the_third_site_takes_the_link_to_the_employer_first_too(self):
+        portal = "https://www.linkedin.com/jobs/view/4001"
+        records = [job("a", "Lagerleiter", "Kranwerk", job_url=portal, job_url_direct="https://kranwerk.example/jobs/1?utm_source=x"),
+                   job("b", "Lagerleiter", "Kranwerk", job_url=portal, job_url_direct=None)]
+        self.assertEqual([lead["url"] for lead in script_reader.rows("linkedin", records)], ["https://kranwerk.example/jobs/1", portal])
+        self.assertEqual(script_reader.DIRECT, script_reader.SOURCES)  # each of the three sites
+
+    def test_the_search_gives_the_link_to_the_employer(self):
+        answer = Answer(job("inv0001", "Lagerleiter", "Kranwerk", job_url_direct="https://kranwerk.example/jobs/1"))
+        _, _, leads = self.search(library(answer), titles=TITLES[:1])
+        self.assertEqual([lead["url"] for lead in leads], ["https://kranwerk.example/jobs/1"])
+
+    def test_the_place_of_a_glassdoor_job_with_work_at_home_gets_the_country_of_the_search(self):
+        portal = "https://www.glassdoor.de/job-listing/j?jl=%d"
+        places = ("Home Office, Portugal", "Heimarbeit", "Trabalho remoto, BR", "Musterstadt, Germany", "Home Office Town, Portugal", None)
+        records = [job(str(n), "Lagerleiter", "Kranwerk", job_url=portal % n, location=place) for n, place in enumerate(places)]
+        self.assertEqual([lead["location"] for lead in script_reader.rows("glassdoor", records, "Germany")],
+                         ["Home Office, Germany", "Heimarbeit, Germany", "Trabalho remoto, Germany", "Musterstadt, Germany",
+                          "Home Office Town, Portugal", ""])
+        indeed_places = [lead["location"] for lead in script_reader.rows("indeed", [job("x", "Lagerleiter", "Kranwerk", location=places[0])], "Germany")]
+        self.assertEqual(indeed_places, ["Home Office, Portugal"])  # the repair is for the one site
+        answer = Answer(job("1", "Lagerleiter", "Kranwerk", site="glassdoor", job_url=portal % 1, location=places[0]), source="glassdoor")
+        _, _, leads = self.search(library(answer), source="glassdoor", titles=TITLES[:1])
+        self.assertEqual([lead["location"] for lead in leads], ["Home Office, Germany"])  # the place of the call of the library
 
 
 class Install(Case):

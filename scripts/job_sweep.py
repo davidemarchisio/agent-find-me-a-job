@@ -22,8 +22,8 @@ sweep: its status is not "expired", its reason is not the reason of the sweep, o
 it too. The command names each role that it left. A card moves back only when the sweep saved its
 column and the card has the "role closed" note of the search; then it gets one note. A card with no
 saved column is named, and the user moves it by hand. The cards change before the rows, so an undo
-that stopped at the board can run again. The date of the last check of a role and its mark "not
-confirmed open" are not saved by the sweep: they stay.
+that stopped at the board can run again. The date of the last check of a role is not saved by the
+sweep: it stays.
 
 Exit 0: done. Exit 1: no state file, no sweep, or no sweep with the stamp RUN.
 Test: python3 scripts/test_job_sweep.py
@@ -62,9 +62,9 @@ def _cards(board):
     return {str(t["id"]): t for t in tasks} if isinstance(tasks, list) else {}
 
 
-def dry(db, now, check, board=None, off=None):
+def dry(db, now, check, board=None):
     """The roles that a sweep at now would close: [{key, company, title, card_id, why}]. The state file is
-    opened for reading only. check and off are the ones of job_pass.expiry_sweep. board gives the card
+    opened for reading only. check is the one of job_pass.expiry_sweep. board gives the card
     list, so that no page of a done card is read; None, or a board that fails, reads for each row."""
     _state(db)
     cards = None
@@ -76,7 +76,7 @@ def dry(db, now, check, board=None, off=None):
     con = sqlite3.connect(Path(db).resolve().as_uri() + "?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     try:
-        closed = job_pass.expiry_sweep(con, now, check, cards, dry=True, off=off)
+        closed = job_pass.expiry_sweep(con, now, check, cards, dry=True)
         rows = {r["key"]: dict(r) for r in con.execute("select key, company, title, card_id from jobs")}
     finally:
         con.close()
@@ -138,8 +138,8 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
-def main(argv=None, board=None, check=None, off=None):
-    """board, check and off are stand-ins in tests."""
+def main(argv=None, board=None, check=None):
+    """board and check are stand-ins in tests."""
     args = parse(argv)
     board = board or job_cards.board_cli
     db, runs = Path(settings.path("database")), Path(settings.path("runs"))
@@ -156,12 +156,11 @@ def main(argv=None, board=None, check=None, off=None):
                 print(f"card {card}: its column from before the sweep is not saved, move it by hand")
             return 0
         if check is None:
-            items = sources.load_all()
-            check, off = job_sources.page_check(items), lambda url: sources.off(items, url)  # noqa: E731
+            check = job_sources.page_check(sources.load_all())
         (runs / DRY_FOLDER).mkdir(parents=True, exist_ok=True)
         print(f"reading the pages; a page that is gone is read again after {job_pass.RECHECK_GAP} seconds", file=sys.stderr)
         with job_run.fetch_log(runs / DRY_FOLDER):
-            closing = dry(db, dt.datetime.now(), check, board, off)
+            closing = dry(db, dt.datetime.now(), check, board)
         for r in closing:
             print(f"{r['company']} | {r['title']} | card {r['card_id'] or '-'} | {r['why']}")
         print(f"the next sweep would close {len(closing)} roles; no row and no card was changed")

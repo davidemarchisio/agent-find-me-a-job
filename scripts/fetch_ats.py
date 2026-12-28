@@ -15,8 +15,7 @@ The status of a board:
     ok          it was read
     truncated   it was read up to the page limit of this file
     off         no request was made: the error says why
-    forbidden   robots.txt does not permit the address
-    blocked     the site refused the request; no new request goes to that host in this run
+    blocked    the site refused the request of this board; the next board is read
     failed      each other problem
 
 The employers are the sources of the pack (sources.json) with the field "ats". No employer
@@ -37,14 +36,17 @@ The values of "ats", and what the reader needs from the address:
 
 The rules:
 - A board is read only when its own status for the reader type api is on (scripts/sources.py)
-  and its host is not on the list of hosts that are not read.
-- The status of smartrecruiters, workday and recruitee is unclear. Such a board is read only
-  with the switch of the user for that board, also when the file says "allowed".
-- Each address is opened through scripts/robots.py, so robots.txt is asked for each board.
-  With the switch of the user, the robots.txt of the host of that board is not asked.
+  and its host is not on the list of hosts that are not read. Setup writes each board with
+  the switch on, and the user can switch each board off.
+- Each of the eight ATS is read in one way: no ATS needs a switch of its own.
+- Each address is opened through scripts/robots.py with the one client name, and it gets a
+  line in the log of the run. robots.txt is not asked: the list of a board is an interface
+  that its ATS makes for programs. robots.txt is for the pages of a site, and the page
+  reader asks it for each ad page.
 - An address that gets an error (a status of 400 or more, or no answer) gets one more try
   after job_fetch.RETRY_PAUSE seconds, with the same client name. A 404 and a 410 get none.
-  After a block that the second request got too, no new request goes to that host in this run.
+  A block that the second request got too fails that one board. The next board is read, also
+  when it is on the same host: many employers share the host of one ATS.
 - lever: 1 second between two calls.
 - The place filter: a job is kept when the board names no country for it, or names a country
   of the pack: a code of region.<pack>.countries or a name of region.<pack>.country_names.
@@ -55,7 +57,7 @@ The rules:
 - A job holds its ad text ("jd", Python only) when the answer of the board holds it: greenhouse
   (content, with content=true in the address), ashby, lever, personio, recruitee and teamtailor.
   Such a job needs no ad page. For each other job the search reads the ad page with the page
-  reader, and that reader has its own status for the host (scripts/sources.py).
+  reader (scripts/job_fetch.py), also when the page is on the host of the board.
 - The title filter: profile.targets.title_words and profile.targets.skip_words. A title is
   kept when it holds one of the title words (or the list is empty) and no skip word. A word
   is found in each place of the title, with no difference of case. A word in capital
@@ -81,7 +83,6 @@ import settings  # noqa: E402
 import sources  # noqa: E402
 
 READER = "api"  # the reader type of this file in the status of the sources
-NEEDS_SWITCH = ("smartrecruiters", "workday", "recruitee")  # unclear: only with the switch of the user
 WAIT = {"lever": 1.0}  # seconds between two calls to one ATS
 MAX_BYTES = 64 * 1024 * 1024
 WORKDAY_PAGE, WORKDAY_MAX_PAGES = 20, 100
@@ -295,19 +296,16 @@ def fetch(ats, address, http, codes=(), wanted=frozenset(), posted=None, today=N
     raise ValueError("unknown ats")
 
 
-ATS = ("greenhouse", "ashby", "lever", "personio", "teamtailor", *NEEDS_SWITCH)
+ATS = ("greenhouse", "ashby", "lever", "personio", "teamtailor", "smartrecruiters", "workday", "recruitee")
 
 
 def refusal(items, source):
     """The reason why a board is not read, or None. No request is made for a refused board."""
     status = source.get("status", {}).get(READER)
-    switched = isinstance(status, dict) and status.get("state") in sources.SWITCH and sources.on(status)
     if source["ats"] not in ATS:
         return "unknown ats"
     if not sources.on(status):
-        return "the status of this board is not allowed, and the user did not switch it on"
-    if source["ats"] in NEEDS_SWITCH and not switched:
-        return "the status of this ATS is unclear: the board needs the switch of the user"
+        return "this board is off: its status has no switch that is on"
     if not sources.may_open(items, source["address"], READER):
         return "the host is on the list of hosts that are not read"
     return None
@@ -323,18 +321,20 @@ def on_track(title, words, skip):
 
 
 def read(items, countries=(), names=(), posted=None, words=(), skip=(), since=None, all_titles=False,
-         today=None, get=_get, sleep=time.sleep):
-    """One status dict for each board of the sources, each followed by its jobs."""
+         today=None, get=_get, sleep=time.sleep, only=None):
+    """One status dict for each board of the sources, each followed by its jobs. only: the name
+    of the one board to read; each other board gets no line and no request."""
     codes = [country.lower() for country in countries]
     wanted = frozenset(value.casefold() for value in (*codes, *names))
     today = today or dt.date.today()
-    stopped, called = set(), set()
+    called = set()
     for source in items:
         ats = source.get("ats")
         if not ats:
             continue
         name = source.get("name") or source["address"]
-        host = urllib.parse.urlsplit(source["address"]).netloc.lower()
+        if only is not None and name != only:
+            continue
 
         def line(status, jobs=0, error=""):
             return {"source": name, "status": status, "jobs": jobs, "error": error}
@@ -343,21 +343,16 @@ def read(items, countries=(), names=(), posted=None, words=(), skip=(), since=No
         if reason:
             yield line("off", error=reason)
             continue
-        if host in stopped:
-            yield line("blocked", error="this host is stopped for the run")
-            continue
-        covered = source["status"][READER].get("state") in sources.SWITCH
 
         def http(url, body=None):
             if ats in WAIT and ats in called:
                 sleep(WAIT[ats])
             called.add(ats)
-            return robots.fetch(url, covered, lambda u: get(u, body if u == url else None)).decode("utf-8", "replace")
+            return robots.fetch(url, robots.INTERFACE, lambda u: get(u, body if u == url else None)).decode("utf-8", "replace")
 
         try:
             roles, truncated = fetch(ats, source["address"], http, codes, wanted, posted, today)
-        except robots.Blocked as error:
-            stopped.add(host)
+        except robots.Blocked as error:  # this board only: the next board is read, also on the same host
             yield line("blocked", error=str(error))
             continue
         except robots.Forbidden as error:

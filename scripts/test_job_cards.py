@@ -404,6 +404,60 @@ class Read(Rows):
         self.assertIn("needs-check", r.stderr)
 
 
+class SendAfter(Rows):
+    """A card that a company spacing limit held back comes back after its day."""
+
+    def card(self, number, fit, text, when="later", status="todo"):
+        return {"id": number, "status": status, "when": when,
+                "title": f"Musterlager GmbH application: Rolle {number} (English) {fit}%",
+                "history": [{"type": "note", "text": f"Ad: {SITE}rolle (job-search 01.11.2026). {text}"}]}
+
+    def test_a_card_whose_day_has_passed_moves_to_now_or_to_next_by_its_fit(self):
+        held = "Blocked by a company spacing limit: send after {}."
+        fake = FakeBoard(tasks=[
+            self.card(1, 80, held.format("07.11.2026")),  # the day passed: now
+            self.card(2, 65, held.format("2026-11-01")),  # the day passed: next
+            self.card(3, 55, held.format("07.11.2026")),  # its fit gives later: it stays
+            self.card(4, 80, held.format("08.11.2026")),  # the day is today: not passed
+            self.card(5, 80, held.format("20.11.2026")),  # the day is not reached
+            self.card(6, 80, "Blocked by a company spacing limit."),  # no day
+            self.card(7, 80, "No posting date."),  # a card in later for another reason
+            self.card(8, 80, held.format("07.11.2026"), status="blocked"),  # not a todo card
+            self.card(9, 80, held.format("07.11.2026"), when="next")])  # the user moved it
+        moved = job_cards.send_after(fake, NOW.date())
+        self.assertEqual(moved, ["card 1: from later to now", "card 2: from later to next"])
+        self.assertEqual(fake.calls, [("edit", "1", "--when", "now"), ("edit", "2", "--when", "next")])
+
+    def test_the_newest_day_of_the_notes_holds_and_a_card_with_no_fit_stays(self):
+        card = self.card(1, 80, "Blocked by a company spacing limit: send after 01.11.2026.")
+        card["history"].append({"type": "note", "text": "send after 30.11.2026"})
+        by_hand = {"id": 2, "status": "todo", "when": "later", "title": "A task of the user",
+                   "history": [{"type": "note", "text": "send after 01.11.2026"}]}
+        fake = FakeBoard(tasks=[card, by_hand])
+        self.assertEqual(job_cards.send_after(fake, NOW.date()), [])
+        self.assertEqual(fake.calls, [])
+
+    def test_the_search_skill_runs_the_command_after_each_search(self):
+        with open(os.path.join(ROOT, ".claude", "skills", "job-search", "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("After each search, run `python3 scripts/job_cards.py send-after`", text)
+        self.assertIn("Ask no question for this change", text)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_the_command_moves_the_card_on_the_board_of_the_personal_folder(self):
+        settings.set("computer.tools.node", shutil.which("node"))
+        real_board.cli("add", "Musterlager GmbH application: Lagerleiter (English) 80%", "--initiative", "application",
+                       "--when", "later")
+        real_board.cli("note", "1", "Blocked by a company spacing limit: send after 01.01.2020.")
+        r = subprocess.run([sys.executable, "-B", job_cards.__file__, "send-after"], capture_output=True, text=True,
+                           env={**os.environ, settings.VARIABLE: self.my})
+        self.assertEqual((r.returncode, r.stdout), (0, "card 1: from later to now\n"), r.stderr)
+        self.assertEqual(real_board.cli("list", "--when", "now")[0]["id"], 1)
+        r = subprocess.run([sys.executable, "-B", job_cards.__file__, "send-after"], capture_output=True, text=True,
+                           env={**os.environ, settings.VARIABLE: self.my})
+        self.assertEqual(r.stdout, "no card to move\n")
+
+
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
 class OnTheBoard(Rows):
     def test_the_cards_of_a_search_are_on_the_board_of_the_personal_folder(self):

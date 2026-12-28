@@ -53,6 +53,7 @@ FIRST = listing((VIEW, "Lagerleiter (m/w/d)", "Kranwerk"),
                 ("https://de.linkedin.com/company/kranwerk", "Lagerleiter", "No job page"))
 SECOND = listing((VIEW, "Lagerleiter (m/w/d)", "Kranwerk"),
                  ("https://de.linkedin.com/jobs/view/teamleiter-lager-4003", "Teamleiter Lager", "Nordhafen Umschlag Betrieb"))
+END = (200, b"")  # a page of the search with no card: the end of a title
 
 
 def entry(on=True):
@@ -128,7 +129,7 @@ class Case(unittest.TestCase):
 
 class Search(Case):
     def test_the_search_gives_the_jobs_that_pass_the_title_filter_with_their_ad_text(self):
-        get = site(FIRST, SECOND)
+        get = site(FIRST, END, SECOND, END)
         status, error, leads = self.search(get)
         self.assertEqual(status, "ok")
         self.assertIn("the guest search read 2 of 2 titles", error)  # the library is not installed here
@@ -141,20 +142,32 @@ class Search(Case):
              "url": "https://www.linkedin.com/jobs/view/4003", "posted": "2030-06-28",
              "jd": "<p>Sie leiten das Lager in Musterstadt.</p>"}])
 
-    def test_one_request_for_each_title_and_one_for_each_job_that_passed(self):
-        get = site(FIRST, SECOND)
-        self.search(get)
+    def test_each_title_is_read_page_by_page_and_each_job_that_passed_gets_one_request(self):
+        third = listing(("https://de.linkedin.com/jobs/view/4005", "Lagerleiter Nord", "Kranwerk"))
+        get = site(FIRST, third, END, SECOND, END)
+        _, _, leads = self.search(get)
         asked = [url for url, _ in get.asked]
         self.assertEqual([url.split("?")[0] for url in asked],
-                         ["%s/seeMoreJobPostings/search" % linkedin.GUEST] * 2
-                         + ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
-        self.assertIn("keywords=Teamleiter+Lager&location=Germany&f_TPR=r259200&start=0", asked[1])
+                         ["%s/seeMoreJobPostings/search" % linkedin.GUEST] * 5
+                         + ["%s/jobPosting/%d" % (linkedin.GUEST, number) for number in (4001, 4005, 4003)])
+        starts = [(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["keywords"][0], url.rsplit("start=", 1)[1]) for url in asked[:5]]
+        self.assertEqual(starts, [("Lagerleiter", "0"), ("Lagerleiter", "3"), ("Lagerleiter", "4"),  # after the 3 cards, also the one with no job
+                                  ("Teamleiter Lager", "0"), ("Teamleiter Lager", "2")])
+        self.assertIn("keywords=Teamleiter+Lager&location=Germany&f_TPR=r259200&start=0", asked[3])
+        self.assertEqual([lead["url"][-4:] for lead in leads], ["4001", "4005", "4003"])  # the job of the second page is a lead
         self.assertFalse([url for url in asked if "4002" in url])  # the job that did not pass gets no request
+
+    def test_a_title_ends_after_the_page_limit(self):
+        self.assertEqual(linkedin.MAX_PAGES, 10)
+        pages = [listing(("https://de.linkedin.com/jobs/view/%d" % (5000 + n), "Buchhalter", "Kranwerk")) for n in range(12)]
+        get = site(*pages)
+        status, _, leads = self.search(get, titles=TITLES[:1])
+        self.assertEqual((status, leads, len(get.asked)), ("ok", [], linkedin.MAX_PAGES))
 
     def test_the_search_asks_with_each_country_name_until_the_site_knows_one_and_keeps_that_name(self):
         there = lambda answer: (answer[0], answer[1].replace(b"Musterstadt", b"Musterstadt, Germany"))  # noqa: E731
         abroad = listing(("https://de.linkedin.com/jobs/view/4009", "Lagerleiter", "Kranwerk"))  # the site did not know the name
-        get = site(abroad, there(FIRST), there(SECOND))
+        get = site(abroad, there(FIRST), END, there(SECOND), END)
         status, _, leads = linkedin.search(self.items, TITLES, 3, place=["Deutschland", "Germany"], **self.more(get))
         places = [urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("location") for url, _ in get.asked[:3]]
         self.assertEqual((status, places), ("ok", [["Deutschland"], ["Germany"], ["Germany"]]))
@@ -163,30 +176,32 @@ class Search(Case):
     def test_with_no_answer_for_a_country_of_the_pack_the_jobs_of_the_first_name_are_taken(self):
         get = site(FIRST, (200, b""))
         status, _, leads = linkedin.search(self.items, TITLES[:1], 3, place=["Germany", "Deutschland"], **self.more(get))
-        self.assertEqual((status, [lead["url"][-4:] for lead in leads], len(get.asked)), ("ok", ["4001"], 3))
+        self.assertEqual((status, [lead["url"][-4:] for lead in leads], len(get.asked)), ("ok", ["4001"], 4))  # two names, the next page, the ad text
+        self.assertIn("location=Germany", get.asked[2][0])  # the next page is asked with the first name
 
     def test_each_request_waits_and_carries_the_one_client_name_and_no_cookie(self):
-        get = site(FIRST, SECOND)
+        get = site(FIRST, END, SECOND, END)
         self.search(get)
-        self.assertEqual(self.waits, [conditions.SLOW] * 4)  # one wait before the first request of the door, then slower than its least wait
+        self.assertEqual(self.waits, [conditions.SLOW] * 6)  # one wait before the first request of the door, then slower than its least wait
         for _, headers in get.asked:
             self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
 
     def test_the_skip_words_of_the_user_hold(self):
         get = site(FIRST)
         status, _, leads = self.search(get, titles=TITLES[:1], skip=["m/w/d"])
-        self.assertEqual((status, leads, len(get.asked)), ("ok", [], 1))
+        self.assertEqual((status, leads, len(get.asked)), ("ok", [], 2))  # the first page and the page with no card
 
     def test_a_job_with_no_ad_text_on_its_page_stays_a_lead(self):
-        get = site(FIRST, (200, b"<p>Another page.</p>"))
+        get = site(FIRST, END, (200, b"<p>Another page.</p>"))
         status, _, leads = self.search(get, titles=TITLES[:1])
         self.assertEqual((status, [lead["jd"] for lead in leads]), ("ok", [None]))
 
     def test_a_search_has_no_limit_of_the_day(self):
-        self.search(site(FIRST, SECOND))
-        get = site(FIRST, SECOND)
+        self.search(site(FIRST, END, SECOND, END))
+        get = site(FIRST, END, SECOND, END)
         self.assertEqual(self.search(get)[0], "ok")
-        self.assertEqual(len(get.asked), 4)  # the same day: the site is asked again
+        self.assertEqual(len(get.asked), 6)  # the same day: the site is asked again
+
     def test_a_reader_that_is_off_makes_no_request_and_takes_no_search(self):
         self.items = [entry(on=False)]
         get = site(FIRST)
@@ -195,16 +210,22 @@ class Search(Case):
         self.items = [entry()]
         self.assertEqual(self.search(get)[0], "ok")
 
-    def test_an_error_of_the_guest_search_gets_one_more_try_and_two_errors_fail(self):
-        get = site((500, b""), FIRST, SECOND)
+    def test_an_error_of_the_guest_search_gets_one_more_try_and_two_errors_end_that_title_only(self):
+        get = site((500, b""), FIRST, END, SECOND, END)
         status, _, leads = self.search(get)
         self.assertEqual((status, len(leads), get.asked[0]), ("ok", 2, get.asked[1]))  # the same address a second time
         self.assertEqual(self.waits[:2], [conditions.SLOW, job_fetch.RETRY_PAUSE])
-        get = site((500, b""), (500, b""))
+        get = site((500, b""), (500, b""), SECOND, END)
         status, error, leads = self.search(get)
-        self.assertEqual((status, leads), ("failed", []))
+        self.assertEqual((status, [lead["url"][-4:] for lead in leads]), ("ok", ["4001", "4003"]))  # the next title was asked
+        self.assertIn("the guest search read 1 of 2 titles", error)
+        self.assertIn("the guest search left out 1 titles (status 500)", error)
+        self.assertEqual(len(get.asked), 6)  # no third request for the first title; two pages and two ad texts
+        get = site(*[(500, b"")] * 4)
+        status, error, leads = self.search(get)
+        self.assertEqual((status, leads, len(get.asked)), ("failed", [], 4))
         self.assertIn("status 500", error)
-        self.assertEqual(len(get.asked), 2)  # no third request
+
 
 class Library(Case):
     """The first part of a search: the library, as for the other two sites of the script reader."""
@@ -233,34 +254,43 @@ class Library(Case):
         for _, headers in get.asked:
             self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
 
-    def test_a_refusal_for_an_ad_text_at_the_door_ends_the_ad_texts_and_keeps_the_jobs(self):
-        get = site((200, AD.encode()), (403, b""), (403, b""))
-        load = library(Table(("4001", "Lagerleiter"), ("4003", "Lagerleiter"), ("4004", "Lagerleiter"), text=None))
-        status, error, leads = self.search(get, titles=TITLES[:1], library=load)
-        self.assertEqual((status, len(get.asked)), ("ok", 3))  # the second ad text two times, and no request for the third
-        self.assertIn("status 403", error)
-        self.assertEqual([lead["jd"] for lead in leads], ["<p>Sie leiten das Lager in Musterstadt.</p>", None, None])
+    def test_a_refusal_for_one_ad_text_at_the_door_leaves_that_job_with_no_ad_text_and_the_next_job_is_read(self):
+        text = "<p>Sie leiten das Lager in Musterstadt.</p>"
+        for refusal in (((403, b""), (403, b"")), ((401, b""), (401, b"")), ((429, b""), (429, b"")),
+                        ((302, b"https://www.linkedin.com/authwall?x=1"),), ((200, b"<p>Verify you are human</p>"),),
+                        ((500, b""), (500, b""))):
+            with self.subTest(refusal=refusal):
+                self.setUp()
+                get = site((200, AD.encode()), *refusal)
+                load = library(Table(("4001", "Lagerleiter"), ("4003", "Lagerleiter"), ("4004", "Lagerleiter"), text=None))
+                status, error, leads = self.search(get, titles=TITLES[:1], library=load)
+                self.assertEqual((status, error), ("ok", ""))
+                self.assertEqual([lead["jd"] for lead in leads], [text, None, text])  # the third job was asked after the refusal
+                self.assertEqual([url for url, _ in get.asked][-1], "%s/jobPosting/4004" % linkedin.GUEST)
+                self.assertEqual(len(get.asked), 2 + len(refusal))
+                self.assertFalse(os.path.exists(conditions._record()))
+
     def test_the_ad_texts_come_for_the_jobs_of_the_library_and_of_the_guest_search(self):
-        get = site(SECOND)
+        get = site(SECOND, END)
         load = library(Table(("4001", "Lagerleiter"), text=None), Table(error="an answer that is no list"))
         status, error, leads = self.search(get, library=load)
         self.assertEqual(status, "ok")
         self.assertIn("the guest search read 1 of 2 titles", error)
         asked = [url for url, _ in get.asked]
         self.assertIn("keywords=Teamleiter+Lager", asked[0])  # the list of the title that the library did not reach
-        self.assertEqual(asked[1:], ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
+        self.assertEqual(asked[2:], ["%s/jobPosting/4001" % linkedin.GUEST, "%s/jobPosting/4003" % linkedin.GUEST])
         self.assertEqual([lead["jd"] for lead in leads], ["<p>Sie leiten das Lager in Musterstadt.</p>"] * 2)
-        self.assertEqual(self.waits, [conditions.WAIT] + [conditions.SLOW] * 3)  # the two calls, the first request of the door, the two ad texts
+        self.assertEqual(self.waits, [conditions.WAIT] + [conditions.SLOW] * 4)  # the two calls, the first request of the door, the next page, the two ad texts
 
     def test_the_guest_search_reads_only_the_titles_that_the_library_did_not_reach(self):
-        get, load = site(SECOND), library(Table(("4001", "Lagerleiter")), Table(error="an answer that is no list"))
+        get, load = site(SECOND, END), library(Table(("4001", "Lagerleiter")), Table(error="an answer that is no list"))
         status, error, leads = self.search(get, library=load)
         self.assertEqual(status, "ok")
         self.assertIn("the guest search read 1 of 2 titles", error)
         asked = [url for url, _ in get.asked]
-        self.assertEqual(len(asked), 2)  # the list of the second title, and the ad text of the one new job
+        self.assertEqual(len(asked), 3)  # the two pages of the second title, and the ad text of the one new job
         self.assertIn("keywords=Teamleiter+Lager", asked[0])
-        self.assertEqual(asked[1], "%s/jobPosting/4003" % linkedin.GUEST)  # the job of the library keeps its ad text: no request
+        self.assertEqual(asked[2], "%s/jobPosting/4003" % linkedin.GUEST)  # the job of the library keeps its ad text: no request
         self.assertEqual([(lead["url"][-4:], lead["jd"]) for lead in leads],
                          [("4001", "<p>Aus der Bibliothek.</p>"), ("4003", "<p>Sie leiten das Lager in Musterstadt.</p>")])
 
@@ -269,7 +299,7 @@ class Library(Case):
             with self.subTest(code=code):
                 self.setUp()
                 refused = Table(error=f"response status code {code} (blocked: use a proxy)")
-                get, load = site(SECOND), library(Table(("4001", "Lagerleiter")), refused)
+                get, load = site(SECOND, END), library(Table(("4001", "Lagerleiter")), refused)
                 status, error, leads = self.search(get, library=load)
                 self.assertEqual((status, len(load.calls)), ("ok", 2))  # the refusal ended no search
                 self.assertIn("the guest search read 1 of 2 titles", error)
@@ -286,6 +316,7 @@ class Library(Case):
         self.assertEqual((status, error, len(load.calls)), ("ok", "", 2))
         self.assertEqual([url for url, _ in get.asked], ["%s/jobPosting/4001" % linkedin.GUEST])  # the reader asks for that ad text itself
         self.assertEqual([lead["jd"] is not None for lead in leads], [True, True])
+
     def test_a_pack_with_no_country_of_the_library_is_read_by_the_guest_search(self):
         get, load = site(FIRST), library()
         status, error, leads = linkedin.search(self.items, TITLES[:1], 3, place="Atlantis", **{**self.more(get), "library": load})
@@ -294,35 +325,38 @@ class Library(Case):
 
 
 class Block(Case):
-    def test_a_refusal_at_the_door_ends_the_parts_of_the_door_for_this_run_and_keeps_the_jobs(self):
+    def test_a_refusal_for_a_page_of_the_guest_search_ends_its_title_and_the_next_title_and_the_ad_texts_are_asked(self):
         for answers in (((401, b""), (401, b"")), ((403, b""), (403, b"")), ((302, b"https://www.linkedin.com/authwall?x=1"),),
                         ((200, b"<p>Verify you are human</p>"),)):
             with self.subTest(answers=answers):
                 self.setUp()
-                get = site(FIRST, *answers)
+                get = site(FIRST, *answers, SECOND, END)  # the second page of the first title is refused
                 status, error, leads = self.search(get)
-                self.assertEqual(status, "ok")  # the job of the first title stays a lead
-                self.assertIn("the site refused the request", error)
-                self.assertIn("for the run", error)
-                self.assertEqual(len(get.asked), 1 + len(answers))  # no request after the refusal: not for the ad texts
-                self.assertEqual([lead["jd"] for lead in leads], [None])
+                self.assertEqual(status, "ok")
+                self.assertIn("the guest search read 1 of 2 titles", error)
+                self.assertIn("the guest search left out 1 titles (the site refused the request", error)
+                self.assertNotIn("for the run", error)
+                self.assertEqual([lead["url"][-4:] for lead in leads], ["4001", "4003"])  # the job of the page before the refusal stays
+                self.assertEqual([lead["jd"] is not None for lead in leads], [True, True])  # the door is not closed for the ad texts
+                self.assertEqual(len(get.asked), 1 + len(answers) + 2 + 2)
                 self.assertFalse(os.path.exists(conditions._record()))  # nothing is kept for the day
                 self.assertEqual(self.page(VIEW, get)[0], 200)  # the read of one page on the same day asks the site
 
     def test_after_a_refusal_at_the_door_the_next_search_of_the_day_asks_each_part_again(self):
         self.search(site(FIRST, (403, b""), (403, b"")))
         self.assertFalse(conditions.blocked_today("linkedin", TODAY))
-        get = site(FIRST, SECOND)
-        status, _, leads = self.search(get)  # the guest search and the ad texts: the door is open again
-        self.assertEqual((status, [lead["jd"] is not None for lead in leads], len(get.asked)), ("ok", [True, True], 4))
+        get = site(FIRST, END, SECOND, END)
+        status, _, leads = self.search(get)  # the guest search and the ad texts
+        self.assertEqual((status, [lead["jd"] is not None for lead in leads], len(get.asked)), ("ok", [True, True], 6))
         get, load = site(), library(Table(("4001", "Lagerleiter")), Table(("4003", "Teamleiter Lager")))
         status, _, leads = self.search(get, library=load)
         self.assertEqual((status, len(load.calls), len(leads), get.asked), ("ok", 2, 2, []))
 
-    def test_a_refusal_at_the_first_request_with_no_job_gives_the_status_blocked(self):
-        get = site((403, b""), (403, b""))
-        status, _, leads = self.search(get)
-        self.assertEqual((status, leads, len(get.asked)), ("blocked", [], 2))  # the one more try, and no third request
+    def test_a_refusal_for_each_title_with_no_job_gives_the_status_blocked(self):
+        get = site(*[(403, b"")] * 4)
+        status, error, leads = self.search(get)
+        self.assertEqual((status, leads, len(get.asked)), ("blocked", [], 4))  # each title: the one more try, and no third request
+        self.assertIn("the guest search left out 2 titles", error)
 
     def test_a_refusal_at_the_read_of_one_page_does_not_stop_the_next_search(self):
         get = site((403, b""), (403, b""))

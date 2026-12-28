@@ -225,8 +225,8 @@ class Block(Case):
                 get = site(FIRST, *answers)
                 status, error, leads = self.search(get)
                 self.assertEqual(status, "blocked")
-                self.assertIn("for the run", error)
-                self.assertEqual(len(get.asked), 1 + len(answers))
+                self.assertIn("the site refused the request", error)
+                self.assertEqual(len(get.asked), 1 + len(answers))  # the reader ends its search itself: the door stays open
                 self.assertEqual([lead["url"] for lead in leads], [VIEW])  # the lead that was found before stays
                 self.assertFalse(os.path.exists(conditions._record()))  # nothing is kept for the day
                 again = site(FIRST, SECOND)

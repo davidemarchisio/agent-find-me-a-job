@@ -34,7 +34,7 @@ What follows from this:
 |---|---|
 | Windows with no WSL | Each command of the computer step stops with a fixed message |
 | The search, the CV and the letter in a script other than Latin | A fixed message in the start step. After your "ok", the search and the documents in that script are off |
-| A form of an employer that the agent fills | The application ends as "forms by hand": the agent prepares the answers and the files, and you fill the form. The agent fills only the local test form |
+| The solving of a puzzle that tests for a person | The job card is blocked, and you solve the puzzle in the form browser |
 | A reader for a search that needs a form | Such a source gets the state "needs a reader" |
 | A labour-law skill for a country other than Germany | None |
 | The timer on macOS | The tool stops with a message |
@@ -55,9 +55,10 @@ No run used these parts with a real account, a real service, or on that system.
 | All parts on macOS | The code has the macOS branches. `scripts/test_system.py` runs them with a simulated system |
 | Setup: the mail account, and the form browser with the browser extension | No run had a real mail account, and no run had the extension |
 | The alert reader (`scripts/job_alerts.py`) | No run had a real mail account. `scripts/test_job_alerts.py` uses invented mail |
-| An application by a form of an employer | Nothing went to a real employer |
-| An application by email (`/apply-email`, `scripts/apply_email.py`) | No run had a real mail account |
-| Automatic submission (`/apply-submit`) | Not tested on a form of an employer |
+| An application by a form of an employer: the agent fills the form in the form browser and submits it (`/apply`) | Nothing went to a real employer. No run of this version filled or submitted a form of an employer |
+| A new account on a portal with the login helper, with no question for each account | `scripts/test_fill_login.py` uses local pages and a simulated password manager |
+| An application by email, which the agent sends (`/apply-email`, `scripts/apply_email.py`) | No run had a real mail account |
+| The submission of a form that was left open (`/apply-submit`) | Not tested on a form of an employer |
 | The tracker update by mail and calendar (the skill `tracker-update`) | No run had a real mail account |
 | The scheduled tracker update (`scripts/tracker_timer.py`) | No run had a real mail account, and no timer ran |
 | The mail labels and the Spam list (the skill `label-job-emails`, `scripts/list_spam.py`) | No run had a real mail account |

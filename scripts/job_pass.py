@@ -10,15 +10,18 @@ seniority, spacing_blocked, stand_in (true: the company is the name of the sourc
 is another job), and the data of a card: employer_page or company_url, contact, pay or
 salary, relocation. A lead with "refused" (the reason) is not taken in: its source gets the reason.
 Intake, for each lead:
-- A lead from a source (not a lead by hand, the source HAND) with a place abroad (job_flags.foreign)
-  or with an ad that is older than the age limit of the profile (job_flags.too_old) is not taken in.
+- The place filter is for one kind of source only: a source with "place_filter": True
+  (job_sources.search_sources: a list of each job of a board, with no country field). A lead of
+  such a source with a place abroad (job_flags.foreign) is not taken in. A lead of each other
+  source is taken in with each place: a lead of an agent, of an alert email, of an employer board.
+- The profile has no age limit by default (profile.search.max_ad_days is 0). When the user sets a
+  number, a lead from a source (not a lead by hand, the source HAND) with an ad that is older
+  (job_flags.too_old) is not taken in.
 - The check for instructions in an ad (job_guard) removes hidden text and flags instructions. They
   are flagged, not cut.
 - A lead with no ad text gets its page read: fetch(url) -> (status, page), the page reader of
   job_fetch by default. A page that cannot be read leaves the role at no_jd with the reason. It is
-  not scored, and the next pass tries again. The ad is the job data of the page (JSON-LD, the type
-  JobPosting) or, with none, the one main part of the page: the rest of a page can list other jobs
-  with their pay. Only a page that marks neither of them is kept whole.
+  not scored, and the next pass tries again. The ad is the whole text of the page.
 - `applied` holds employer|title keys (job_applied.title_key), or {key: date or None}
   (job_applied.fetch), so that dated applications count for the company limit (job_spacing).
 
@@ -31,13 +34,14 @@ with a quote of 15 or more characters from the ad: the role is dropped and not s
 the roles that the user must judge (job_flags.hard_requirement). verify() checks the form of an
 answer, never the judgement. An answer of no use gets one more try in the same pass; after that the
 role is saved as score_failed, is listed with needs_check and is not scored again. A scorer call
-that raises gets one more try too; after two raised calls the roles of its batch wait as new for
-the next pass, with the error in drop_reason: a model that is down must not close a role. After
-DEAD_AFTER batches in a row with two raised calls each, the model is dead: scoring stops, and the
-pass goes on. flags, strengths and gaps of a good answer are kept in fit_reasons. An answer can add
+that raises counts as no answer: it gets one more try too, and after two raised calls the roles of
+its batch are saved as score_failed, with the error in drop_reason. After DEAD_AFTER batches in a
+row with two raised calls each, the model is dead: scoring stops, the roles that were not sent wait
+as new for the next pass, and the pass goes on. flags, strengths and gaps of a good answer are kept in fit_reasons. An answer can add
 "card": {"contact", "pay", "relocation"}; each value is kept only when the ad holds it word for
-word, and never in place of the value of the lead. A stated pay under the pay floor of the profile
-drops the role (job_flags.pay_reason).
+word, and never in place of the value of the lead. A stated pay that says "no pay" drops the role
+when the profile has a pay floor (job_flags.pay_reason): this is the one pay that code drops. Each
+other stated pay is judged by the scorer, against the pay floor, as a hard requirement.
 
 The cards are made by scripts/job_cards.py. Test: python3 scripts/test_job_pass.py
 """
@@ -53,7 +57,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import job_applied
-import job_employer
 import job_fetch
 import job_flags
 import job_guard
@@ -85,8 +88,8 @@ JD_MAX = 20_000  # characters of an ad that the scorer gets: BATCH of them fit i
 MIN_PAGE = 500  # visible characters of a page that was read for its ad: fewer is a cut page or a block
 CARD = ("contact", "pay", "relocation")
 REASONS = ("flags", "strengths", "gaps")  # kept in fit_reasons, up to 3 short texts each
-HAND = "inbox"  # the source name of the leads by hand: a person chose them, so the filters of place and age do not apply
-NOT_CONFIRMED = "not confirmed open"  # the mark of a role whose pages the expiry check must not read
+HAND = "inbox"  # the source name of the leads by hand: a person chose them, so an age limit of the profile does not apply
+NO_CALL = "model call failed:"  # the start of the reason of a scorer call that raised
 
 
 def gate(jd, fmt="html"):
@@ -202,33 +205,10 @@ def _fetch_jd(fetch, url):
         return None, None, f"ad page not read: {_plain(repr(e))[:REASON_MAX]}"
     if status != 200:
         return None, None, f"ad page answered {status}"
-    for part in (*_ad_parts(page), page):  # the ad alone when the page marks it, else the whole page
-        text, flag = gate(part, "html")
-        if len(_plain(text)) >= MIN_PAGE:
-            return text, flag, None
-    return None, None, f"ad page too short ({len(_plain(text))} characters)"
-
-
-MAIN = re.compile(r"<main\b[^>]*>(.*?)</main\s*>", re.S | re.I)
-
-
-def _ad_parts(page):
-    """The parts of a page that hold the ad and no other job, the best first: the job data of the page (JSON-LD,
-    the type JobPosting: title, employer, place and description), then the one main part of the page. A page
-    often lists other jobs with their pay beside the ad; that text must not be scored or saved as this ad."""
-    parts = []
-    if not isinstance(page, str):
-        return parts
-    post = job_employer.jobposting(page)
-    body = job_employer._text(post.get("description")) if post else ""
-    if body:
-        head = (job_employer._text(post.get("title")), job_employer._text(post.get("hiringOrganization")), job_employer._place(post))
-        body = html.unescape(body) if "<" not in body else body  # a description that is escaped as a whole
-        parts.append("".join(f"<p>{html.escape(line)}</p>" for line in head if line) + f"<div>{body}</div>")
-    main = MAIN.findall(page)
-    if len(main) == 1:
-        parts.append(main[0])
-    return parts
+    text, flag = gate(page, "html")  # the whole page
+    if len(_plain(text)) < MIN_PAGE:
+        return None, None, f"ad page too short ({len(_plain(text))} characters)"
+    return text, flag, None
 
 
 def _save_jd(jd_dir, key, jd):
@@ -376,9 +356,7 @@ def _batches(con, scorer, waiting):
                             err = call_error or verify(answer, jd)
                             if not err:
                                 _write_score(con, key, jd, flag, answer)
-                            elif last and call_error:  # no answer, two times: the role waits as new for the next pass
-                                con.execute("update jobs set drop_reason=? where key=?", (err, key))
-                            elif last:
+                            elif last:  # no good answer, two times: also when the call raised
                                 con.execute("update jobs set status='score_failed', drop_reason=? where key=?", (err, key))
                             else:
                                 retries.setdefault(j, []).append((key, jd, flag))
@@ -396,7 +374,17 @@ def _call(scorer, batch):
     try:
         return scorer([jd for _, jd, _ in batch]), None
     except Exception as e:
-        return None, f"model call failed: {_plain(repr(e))[:REASON_MAX]}"
+        return None, f"{NO_CALL} {_plain(repr(e))[:REASON_MAX]}"
+
+
+def wait_again(con, keys):
+    """Set each row of keys whose model call failed two times back to waiting (status new). For a run that scores
+    saved roles again outside a search: there a model that is down must not replace a saved score. A search
+    does not call it."""
+    marks = ",".join("?" * len(keys))
+    with con:
+        con.execute(f"update jobs set status='new' where status='score_failed' and drop_reason like '{NO_CALL}%'"
+                    f" and key in ({marks})", list(keys))
 
 
 def _write_score(con, key, jd, flag, score):
@@ -411,7 +399,7 @@ def _write_score(con, key, jd, flag, score):
     said = [v if v and _norm(v) in _norm(jd) else None for v in said]
     pay = said[CARD.index("pay")]
     low = job_flags.pay_reason(pay)
-    if low:  # the stated pay is under the pay floor: no card. The user judges it when the ad is flagged.
+    if low:  # the stated pay says "no pay": no card. The user judges it when the ad is flagged.
         con.execute("update jobs set status=?, drop_reason=?, pay=coalesce(pay,?) where key=?",
                     ("needs_check" if flag else "dropped", f"pay: {_plain(pay)[:REASON_MAX]} | {low}", pay, key))
         return
@@ -442,14 +430,13 @@ def _fetched(src, today):
     if refused:
         notes.append(f"{len(refused)} leads refused: {_plain(str(refused[0]['refused']))[:REASON_MAX]}")
     usable = [ln for ln in formed if not ln.get("refused")]
-    if src["name"] != HAND:
-        kept = [ln for ln in usable if not job_flags.foreign(ln.get("location"))
-                and not job_flags.too_old(ln.get("posted"), today)]
-        if len(kept) != len(usable):  # no mistake of the source: said on the screen, not in its note
-            print(f"{src['name']}: {len(usable) - len(kept)} leads not taken in (a place abroad, or older than the age limit)",
-                  file=sys.stderr)
-        usable = kept
-    return usable, "; ".join(notes) or None, False
+    kept = [ln for ln in usable
+            if not (src.get("place_filter") is True and job_flags.foreign(ln.get("location")))
+            and not (src["name"] != HAND and job_flags.too_old(ln.get("posted"), today))]
+    if len(kept) != len(usable):  # no mistake of the source: said on the screen, not in its note
+        print(f"{src['name']}: {len(usable) - len(kept)} leads not taken in (a place abroad, or older than the age limit)",
+              file=sys.stderr)
+    return kept, "; ".join(notes) or None, False
 
 
 def _closed_words():
@@ -469,7 +456,7 @@ def _gone(check, url, closed):
     return "page says closed" if status == 200 and any(word in text for word in closed) else None
 
 
-def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
+def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False):
     """Set expired, with the reason, on each open role and on each role with a card (a card counts as an
     application, sent or not) whose deadline has passed or whose pages are all gone. No model call. An
     expired role stays expired.
@@ -478,9 +465,10 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
     address that can be read and is open, stays. A page that is gone is read again RECHECK_GAP seconds
     after its first read, and the role expires only when the page is still gone. The words of a page
     that say "closed" come from the packs (closed_words).
-    off(url) is True for an address of a source that is off (sources.off): such a page is not read.
-    The page of the employer of the role is read in its place. With no such page the role gets the
-    mark NOT_CONFIRMED in open_check, and the user closes it by hand. No age limit closes a role.
+    Each address of a role goes to check, whatever its source is: also the address of a role whose
+    source is off now. The page reader behind check says for each address if it gets a request. An
+    address that it does not read, and a page that the site refused, is "not gone": the role stays
+    open. No age limit closes a role.
     cards is {card id: status} of the board: the page of a row whose card is done or not on the board
     is not read (a passed deadline still expires it); None reads for each row.
     Up to SWEEP_WORKERS roles are read at the same time: check must be safe for threads. Each write
@@ -490,21 +478,9 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
     the rows that it closes.
     """
     today, closed = now.date().isoformat(), _closed_words()
-    off = off or (lambda url: False)
-    unconfirmed = set()
-
-    def pages(r):
-        urls = json.loads(r["urls"] or "[]")
-        read = [u for u in urls if not off(u)]
-        if len(read) < len(urls):  # a source that is off: the page of the employer stands for its ad
-            own = r["employer_page"]
-            read += [own] if own and own not in read and not off(own) else []
-            if not read:
-                unconfirmed.add(r["key"])
-        return read
 
     def gone(r):
-        found = [_gone(check, u, closed) for u in r["read"]]
+        found = [_gone(check, u, closed) for u in json.loads(r["urls"] or "[]")]
         return f"url gone: {found[0]}" if found and all(found) else None
 
     def first(r):
@@ -514,10 +490,10 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
         r, at = look
         time.sleep(max(0.0, at + RECHECK_GAP - time.monotonic()))
         return gone(r)
-    swept = con.execute("select key, urls, deadline, card_id, status, drop_reason, employer_page, open_check from jobs"
+    swept = con.execute("select key, urls, deadline, card_id, status, drop_reason from jobs"
                         " where status='open' or (card_id is not null and status!='expired')").fetchall()
     expired = {r["key"]: f"deadline passed {r['deadline']}" for r in swept if r["deadline"] and r["deadline"] < today}
-    looked = [{**dict(r), "read": pages(r)} for r in swept if r["key"] not in expired  # a done card, or one off the board, needs no read
+    looked = [r for r in swept if r["key"] not in expired  # a done card, or one off the board, needs no read
               and (cards is None or not r["card_id"] or cards.get(str(r["card_id"]), "done") != "done")]
     with ThreadPoolExecutor(SWEEP_WORKERS) as pool:
         maybe = [(r, at) for r, (why, at) in zip(looked, pool.map(first, looked)) if why]
@@ -525,10 +501,6 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
     if dry:
         return expired
     before, at = {r["key"]: r for r in swept}, run_at or now.isoformat(timespec="seconds")
-    with con:  # the mark of this sweep: set for a role with no page to read, removed when a page was read
-        con.executemany("update jobs set open_check=? where key=? and open_check is not ?",
-                        [(mark, r["key"], mark) for r in looked
-                         for mark in [NOT_CONFIRMED if r["key"] in unconfirmed else None]])
     for key, why in expired.items():
         r = before[key]
         with con:
@@ -540,7 +512,7 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False, off=None):
 
 
 def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None, aliases=None, fetch=None,
-             jd_dir=None, limits=None, same_role=None, apps=(), cards=None, stamp=None, off=None):
+             jd_dir=None, limits=None, same_role=None, apps=(), cards=None, stamp=None):
     """Run one pass on the sources that are on. Returns the ranked open roles (fit THRESHOLD or more), each
     with its card_id or None, its horizon and its job (job_same).
     Each source is read at the same time, in its own thread. The leads are taken in on this thread, in
@@ -556,7 +528,7 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
     limit blocks goes to later with its date send_after; application number 4 to one company in 2
     weeks gets a spacing_note.
     sweep is the page check of the expiry sweep (url -> (status, text)); None leaves the sweep off.
-    cards and off are for the sweep (expiry_sweep); off is sources.off for the sources of the user by default.
+    cards is for the sweep (expiry_sweep).
     same_role(pair) answers if two ads that are almost the same are one role (job_same); None asks no model.
     apps is job_same.application_jds(): a row whose ad is the ad of an application goes to needs_check.
     stamp is the stamp of a stopped run (job_run.resumable): the new run logs under it and reads no
@@ -566,12 +538,7 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
     history = [(k, d) for k, d in applied.items() if d] if isinstance(applied, dict) else []
     aliases = job_flags.load_aliases() if aliases is None else aliases
     pack = settings.get("profile.regions")[0]
-    items = None
-    if fetch is None or (sweep and off is None):
-        items = sources.load_all()
-    fetch = fetch or job_fetch.make_check(items)
-    if sweep and off is None:
-        off = lambda url: sources.off(items, url)  # noqa: E731
+    fetch = fetch or job_fetch.make_check(sources.load_all())
     job_state.backup(db, backup_dir or Path(db).parent / "backups", now)
     jd_dir = jd_dir or Path(db).parent / "ads"
     con = job_state.connect(db)
@@ -602,7 +569,7 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
         job_same.mark_applied(con, job_same.jobs(con, same_role))  # before the scoring: an applied job is not scored
         _score(con, scorer, same_role)
         if sweep:
-            expiry_sweep(con, now, sweep, cards, stamp, off=off)
+            expiry_sweep(con, now, sweep, cards, stamp)
         job = job_same.jobs(con, same_role)
         job_same.mark_applied(con, job)
         rows = [dict(r) for r in con.execute("select * from jobs where status='open'")]

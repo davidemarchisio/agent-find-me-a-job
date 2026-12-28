@@ -16,12 +16,14 @@ Each source has three things:
   | Status | What it means | On or off |
   |---|---|---|
   | allowed | The service offers this access, or its terms have no ban and its robots.txt permits the paths | On. You can switch it off |
-  | unclear | The terms cannot be read, or two texts say different things | Off. You can switch it on. Two groups are on by default: see below |
-  | forbidden | The terms ban automated reading, or robots.txt disallows the path | Off. You can switch it on. Two groups are on by default: see below |
+  | unclear | The terms cannot be read, or two texts say different things | On by default, with a switch. You can switch it off |
+  | forbidden | The terms ban automated reading, or robots.txt disallows the path | On by default, with a switch. You can switch it off |
   | blocked | The site refused a request | Off, with no switch |
 
-- **A switch.** Only you set it. No agent sets it. The switch never changes the status: a forbidden source that you switched on is shown as "forbidden, switched on by the user", never as "allowed".
-- **On by default.** Setup writes the switch for two groups at the start of the sources step, with no question: the readers of the five large sites, and the job sites of the pack that an agent in a browser reads. Such a source is shown as "unclear, on by default" or "forbidden, on by default". You can switch each off, and your "off" stays.
+- **A switch.** Setup writes it with the value "on", and only you change it. No agent changes it. The switch never changes the status: a forbidden source that is on is shown as "forbidden, on by default" or "forbidden, switched on by the user", never as "allowed".
+- **On by default.** Each source that setup finds is read. Setup writes the switch with no question: for the readers of the five large sites, for the job sites of the pack that an agent in a browser reads, and for each other source whose terms are unclear or forbid automated reading. Such a source is shown as "unclear, on by default" or "forbidden, on by default", with the deciding sentence. You can switch each off, and your "off" stays. The use of such a source is your own choice.
+- **robots.txt.** The page reader asks it for each page of a site: a list page, the ad page of a job, the page of a role in the weekly check. It is not asked for a feed, a job API or the list of an employer board: a service makes these for programs.
+- **The page of one job.** The switch of a source is for its list. The search reads the ad page of a job that a source gave, and the page of an open role in the weekly check, on each host: also when the source of that host is off. A host that is blocked gets no request, and a host of one of the five large sites is read only by its own reader.
 
 Each status has the deciding sentence, quoted, its link and the date when it was read. A status is valid for 90 days from that date. After that it is shown as expired, and you start the new read with `/setup sources`.
 
@@ -38,8 +40,8 @@ The first command shows the sources in four groups: on, your choice, off, blocke
 
 The four groups, by what you can do:
 
-- **on:** allowed, or switched on by you, or on by default.
-- **your choice:** unclear or forbidden, with a switch.
+- **on:** allowed, or on by default, or switched on by you.
+- **your choice:** unclear or forbidden, and switched off by you. An allowed source that you switched off is here too.
 - **off:** the source has no status, or it needs a reader that is not built. It is on the list "sites to read yourself".
 - **blocked:** the site refused a request. The system does not go around a block.
 
@@ -53,12 +55,14 @@ ADDRESS is the address of the source as the `screen` command shows it.
 | Remove a source that you added | `python3 scripts/setup_sources.py remove PACK ADDRESS` |
 | Read the text before a switch | `python3 scripts/setup_sources.py switch PACK ADDRESS show` |
 | Switch a source on or off | `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off` |
-| Read one source through the outside reader | `python3 scripts/setup_sources.py outside PACK ADDRESS on` or `off` |
+| Read one list page through the local reader, or through the outside reader again | `python3 scripts/setup_sources.py outside PACK ADDRESS off` or `on` |
 
 - A source of the shared pack and a reader of the five sites are not removed: switch them off.
 - A blocked source and a source with no reader have no switch.
-- A source that you switched on still needs its test: run `/setup sources` again.
-- The page reader is local. The outside reader is a service of another company, and it sees the address of each page that it reads for that source. It is an option for one source that is read as a list page, and it needs your clear yes.
+- A new source still needs its test: run `/setup sources` again.
+- A source that is read as a list page is read through the outside reader when you picked no reader for it. The outside reader is a service of another company with no account, and it sees the address of each list page that it reads. `outside PACK ADDRESS off` reads that source with the local reader, which runs a browser on your computer. The ad page of a job and the pages of setup are read with a plain request or with the local reader.
+- An employer whose career site no script can read is saved with the reader type `browser`. The weekly agents search then reads its career site with one agent in a browser, with no login.
+- A new version of the pack can bring a new source. The start of the next run of `/setup sources` adds it to your file, and it names it.
 
 ## The job sites for an agent in a browser
 
@@ -66,8 +70,8 @@ Some job sites have no feed and no list that a script can read. The weekly searc
 
 - Each of them is on by default. In the pack file the source has the mark "default", and setup writes the switch into your sources file at the start of the sources step.
 - The status stays as the pack names it. The table of these sites in the section "Change your sources" of `README.md` names the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read.
-- The agent reads list pages only, with no login. The page reader then reads the ad page of each job that the agent found. So each of these sources has a second status, for the reader type `pages`, with the same switch.
-- Switch one of them off, or on again, with the `switch` command above. To switch off the ad pages only, use `python3 scripts/sources.py switch PACK ADDRESS pages off`.
+- The agent reads list pages only, with no login. The page reader then reads the ad page of each job that the agent found, when the robots.txt of the host permits it. Each of these sources has a second status, for the reader type `pages`: it says what the terms say about the pages.
+- Switch one of them off, or on again, with the `switch` command above. The switch is for the agent and its list. A job that is on your board keeps its weekly check.
 - A sources file from a run before gets these sources at the start of the next run of `/setup sources`. A source that you switched yourself stays as you set it.
 - The agents search reads the leakage sample too: 3 of the sources that are on for an agent in a browser, read in full, to find the jobs that the searches by title missed. LinkedIn is never in the sample. `python3 scripts/job_leakage.py` shows the sample of the week, and `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off.
 
@@ -77,7 +81,7 @@ The terms of five job sites forbid automated reading: LinkedIn, Indeed, Glassdoo
 
 - One reader for each site is on by default, for the packs where it applies. Setup writes it into your sources file with the switch on, and it shows you the text for that source.
 - The status of each stays "forbidden". It is shown as "forbidden, on by default".
-- Each reader uses no login and has no way around a refusal. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. The reader of the Bundesagentur für Arbeit and the other parts of the LinkedIn reader ask an address one more time after an error. A second refusal stops that source for the run only, and the next search asks again. The agent in a browser stops its source for that day after a block.
+- Each reader uses no login and has no way around a refusal. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. The reader of the Bundesagentur für Arbeit and the other parts of the LinkedIn reader ask an address one more time after an error. A second refusal counts for that one request. The LinkedIn reader leaves the request out: a refused ad text leaves its job with no ad text, a refused page of the guest search ends its title, and the next job or the next title is asked. The reader of the Bundesagentur für Arbeit ends its search with the jobs that it found, and the next search asks again. The agent in a browser stops its source for that day after a block.
 - The use is your own choice.
 
 See the readers, with the state and the fixed text of each:

@@ -2,9 +2,10 @@
 """The answers of a form of an application, the answer file of "forms by hand", and the local test form.
 
   python3 scripts/apply_form.py answer KEY...        print the answers of these fields as JSON. Exit 3: the
-                                                     profile holds no answer for a field. Then nothing is
-                                                     printed: the form stops, and the user is asked.
-  python3 scripts/apply_form.py remember KEY VALUE   save an answer. Only after the user said "remember this".
+                                                     profile holds no answer for one field or more. The
+                                                     answers that it holds are printed, and each other field
+                                                     is named: the application command says what follows.
+  python3 scripts/apply_form.py remember KEY VALUE   save an answer that the user gave for each later form.
   python3 scripts/apply_form.py by-hand FOLDER [KEY...]   forms by hand: write the answers and the files of the
                                                      application my/applications/FOLDER to its file
                                                      ANSWER_FILE. The user fills the form with it.
@@ -15,7 +16,8 @@
 
 A KEY is the name of one answer, in small letters with "_" between words. A key of PERSON is a
 contact value of the profile. Each other key is an entry of the block form_answers of the profile.
-A key of SENSITIVE is never asked in setup and never guessed: the user gives it at its field.
+Setup asks one time for the answers that many forms want (the forms step). A key of SENSITIVE is
+never asked in setup and never guessed: the user gives it one time, when a form requires it.
 No command sends a thing: the test form is a page of this computer, and it keeps nothing.
 Test: python3 scripts/test_apply_form.py
 """
@@ -30,8 +32,8 @@ sys.dont_write_bytecode = True
 import settings  # noqa: E402
 
 PERSON = ("name", "email", "phone", "street", "postcode", "city", "country")
-SENSITIVE = ("gender", "disability", "health", "birth_date", "nationality", "marital_status", "religion",
-             "criminal_record", "current_pay", "past_pay")
+SENSITIVE = ("health", "birth_date", "nationality", "marital_status", "religion", "criminal_record",
+             "current_pay", "past_pay")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 SECRET = re.compile(r"pass(word|code|phrase)?|pin|token|secret|login_code|(api_|access_)?key|otp|tan")  # never an answer of a form
 ANSWER_FILE = "form-answers.md"
@@ -168,14 +170,15 @@ def main(args):
             print(by_hand(rest[0], keys))
         else:
             found, unknown = answers(keys)
+            print(json.dumps(found, ensure_ascii=False, indent=2))
             if unknown:
                 for key in unknown:
-                    kind = "a sensitive answer, saved only when the user says \"remember this\"" \
-                        if key in SENSITIVE else "the profile holds no answer"
+                    kind = "a sensitive answer: only the user gives it" if key in SENSITIVE \
+                        else "the profile holds no answer"
                     print(f"unknown answer: {key} ({kind})", file=sys.stderr)
-                print("Stop the form. Ask the user at each of these fields. Guess nothing.", file=sys.stderr)
+                print("Guess no answer. Take one only from a file of the user that shows it. A field that the form "
+                      "requires and that no file answers: the user gives it.", file=sys.stderr)
                 return STOP
-            print(json.dumps(found, ensure_ascii=False, indent=2))
     except settings.SettingsError as error:
         print(f"apply_form: {error}", file=sys.stderr)
         return 1

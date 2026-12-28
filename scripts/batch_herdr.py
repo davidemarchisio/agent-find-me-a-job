@@ -8,27 +8,32 @@ The default is tmux (scripts/batch.py). State: built, not tested by a user.
   python3 scripts/batch_herdr.py start [test] CARD...  one new tab in the workspace "apply", with one pane and one
                                                        session for each card: it runs /apply CARD.
                                                        With the word test, each session fills the local test form.
-  python3 scripts/batch_herdr.py sent CARD...          after the user submitted the forms of these cards: tell each
-                                                       session that its application is sent, wait until its card is
-                                                       moved, and close the session.
+  python3 scripts/batch_herdr.py sent CARD...          close the session of each of these cards. A session whose
+                                                       card waits for the user is told first that its application
+                                                       is sent: the user submitted that form.
   python3 scripts/batch_herdr.py waiting CARD...       close the session of each card that waits for the user, when
                                                        the session is idle on two looks. The card is not changed.
   python3 scripts/batch_herdr.py loop [CYCLES]         CYCLES times: close each session whose card is moved or waits
-                                                       for the user, start the next job cards (status todo, when
-                                                       now), and wait. Then up to three more looks at the sessions.
+                                                       for the user, start the next job cards (status todo, each
+                                                       horizon, in the order of the board), and wait. Then up to
+                                                       three more looks at the sessions.
 
-No command submits a form. Each session stops before submission, and the user reads each form.
-A session that is closed while its card waits frees its memory. After the user submitted that form,
-the user tells a new session that the application of the card is sent.
+No command of this file submits a form. Each session runs /apply: it fills the form of the employer,
+submits it and moves its card, as that command says. A card that /apply cannot finish is blocked and
+waits for the user. A session that is closed while its card waits frees its memory. After the user did
+the step of that card, the user starts the card again or tells a new session that its application is sent.
 
 A session is found by its name, the number of its card, in the list of sessions of the agent program,
 and by its pane in the list of Herdr. So a session that the user started by hand in Herdr with that
 name is found too. A pane of the workspace "apply" is closed after its session. A pane of another
 workspace stays.
 
-The limit of applications of one week stops each start, as in scripts/batch.py. Exit 3: the limit is reached.
-The values come from the settings: the model, the permission mode and the sizes of scripts/batch.py, and the
-program computer.tools.herdr (with no value: the plain name). Herdr starts the agent program by its plain name.
+The applications of one week have no limit by default. A limit that the user set stops each start, as in
+scripts/batch.py. Exit 3: that limit is reached.
+The values come from the settings: the model, the permission mode, the cycles and the longest wait of
+scripts/batch.py, and the program computer.tools.herdr (with no value: the plain name). The loop of Herdr has
+two sizes of its own: computer.loops.herdr_sessions (the most new sessions of one cycle) and
+computer.loops.herdr_pause_seconds (the wait of one cycle). Herdr starts the agent program by its plain name.
 Each line that a command prints goes also to the log: batch.log in the folder logs of the personal folder.
 Test: python3 scripts/test_batch_herdr.py
 """
@@ -170,7 +175,7 @@ def grid(pane, count, place):
 
 
 def start(ids, test=False):
-    """Start one session for each card, inside the limit of the week. Exit code."""
+    """Start one session for each card. A limit that the user set for the week holds. Exit code."""
     good, over = batch.choose(ids, batch.statuses(), sessions())
     if good:
         place = ["--cwd", settings.path("repo"), "--no-focus"]
@@ -341,9 +346,9 @@ def tidy():
 
 
 def loop(cycles=None):
-    """The apply loop. It stops at the limit of applications of the week."""
+    """The apply loop. It stops at the limit of applications of the week, when the user set one."""
     cycles = settings.get("computer.loops.batch_cycles") if cycles is None else cycles
-    most, pause = settings.get("computer.loops.batch_sessions"), settings.get("computer.loops.batch_pause_seconds")
+    most, pause = settings.get("computer.loops.herdr_sessions"), settings.get("computer.loops.herdr_pause_seconds")
     code = 0
     batch.say(f"run started, {cycles} cycles")
     for cycle in range(1, cycles + 1):
@@ -353,7 +358,8 @@ def loop(cycles=None):
             code = batch.over_limit()
             batch.say("The loop stops.")
             break
-        ready = [str(task["id"]) for task in board.cli("list", "--status", "todo", "--when", "now", "--initiative", "application")]
+        # each horizon: the list has the order of the board, and that order is the priority
+        ready = [str(task["id"]) for task in board.cli("list", "--status", "todo", "--initiative", "application")]
         batch.say(f"cycle {cycle} of {cycles}: {' '.join(ready[:most]) or 'no card'} to start")
         code = start(ready[:most])
         if code:

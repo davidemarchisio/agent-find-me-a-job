@@ -10,6 +10,9 @@ with no such field it is year-month-day. The language in a card title is a langu
                                                        In fit_reasons a strength is shown only with its origin
                                                        in the scoring rules; not_shown counts the others
   python3 scripts/job_cards.py needs-check [database]  print the roles that the user must judge by hand
+  python3 scripts/job_cards.py send-after              move each card that a company spacing limit held back in
+                                                       the horizon "later", and whose day "send after" has
+                                                       passed, to "now" or "next", as its fit says; print each move
 Test: python3 scripts/test_job_cards.py
 """
 import datetime as dt
@@ -265,6 +268,31 @@ def row_for_card(db, card_id, rules=None):
     return row
 
 
+def send_after(board=board_cli, today=None, horizon=None):
+    """The cards that a company spacing limit held back and whose day has come: each todo card in the
+    horizon "later" whose notes name a day "send after" that is before today moves to the horizon that its
+    fit gives, "now" or "next". A card whose fit gives "later" stays. Returns one line for each card that moved.
+
+    The fit is the number in the title of the card. horizon gives the horizon of a fit; the default is
+    the one of the search pass (job_pass.horizon)."""
+    if horizon is None:
+        import job_pass  # here: only this command needs the search pass
+        horizon = job_pass.horizon
+    today, fmt, moved = today or dt.date.today(), None, []
+    for t in board("list"):
+        p = parse_title(t.get("title"))
+        if t.get("status") != "todo" or (t.get("when") or "later") != "later" or not p or p.fit is None:
+            continue
+        fmt = fmt or date_format()
+        marks = (_date(h.get("text", ""), "send after", fmt) for h in t.get("history", []) if h.get("type") == "note")
+        last = max((mark for mark in marks if mark), default=None)  # the newest day of the notes holds
+        new = horizon(p.fit, False)
+        if last and last < today.isoformat() and new != "later":
+            board("edit", str(t["id"]), "--when", new)
+            moved.append(f"card {t['id']}: from later to {new}")
+    return moved
+
+
 def needs_check(db):
     """The roles that the user must judge by hand: a hard requirement in an ad that the guard flagged (it can
     be a false alarm), and the roles whose answer was of no use two times (score_failed: no pass scores them again)."""
@@ -282,6 +310,9 @@ if __name__ == "__main__":
         print(__doc__.strip(), file=sys.stderr)
         sys.exit(2)
     db = sys.argv[2] if len(sys.argv) > 2 else settings.path("database")
+    if sys.argv[1] == "send-after":
+        print("\n".join(send_after()) or "no card to move")
+        sys.exit(0)
     if sys.argv[1] == "needs-check":
         print(json.dumps(needs_check(db), indent=1, ensure_ascii=False))
         sys.exit(0)

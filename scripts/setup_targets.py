@@ -22,7 +22,7 @@ A level is a number, and a higher number is more senior. The words are in the la
 
 The rules:
 - `propose` writes the proposal file only. The profile and the title list change with `accept`:
-  the first build of the title list is a proposal too.
+  in setup, the user reads the titles and the title list on one screen.
 - Each target title holds one of the title words, so no reader drops a title that the user wants.
 - The scoring rules are text with these parts: "## The person", "## High fit", "## Medium fit",
   "## Low fit", "## Hard requirements", "## The user must judge". They are saved after the accept of the titles, with the

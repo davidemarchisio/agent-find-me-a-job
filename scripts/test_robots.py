@@ -100,9 +100,19 @@ class Wildcards(unittest.TestCase):
 
 
 class Agents(unittest.TestCase):
-    def test_the_named_rule_and_the_rule_for_all_are_both_read(self):
+    def test_the_group_for_the_name_of_the_tool_counts_alone_when_the_file_has_one(self):
+        """The rule of the robots.txt standard: the group for all agents is for an agent with no group of its own."""
         text = NAMED + "Disallow: /named\n\n" + ALL + "Disallow: /all\n"
         self.assertFalse(robots.allowed(text, "http://board-one/named"))
+        self.assertTrue(robots.allowed(text, "http://board-one/all"))
+        self.assertTrue(robots.allowed(text, "http://board-one/jobs"))
+
+    def test_a_named_group_that_forbids_nothing_permits_each_address(self):
+        text = NAMED + "Disallow:\n\n" + ALL + "Disallow: /\n"
+        self.assertTrue(robots.allowed(text, "http://board-one/jobs"))
+
+    def test_with_no_group_for_the_name_of_the_tool_the_group_for_all_agents_counts(self):
+        text = "User-agent: otherbot\nAllow: /\n\n" + ALL + "Disallow: /all\n"
         self.assertFalse(robots.allowed(text, "http://board-one/all"))
         self.assertTrue(robots.allowed(text, "http://board-one/jobs"))
 
@@ -137,8 +147,10 @@ class Run(unittest.TestCase):
         self.assertFalse(robots.permitted("http://board-one/jobs?q=nurse", get=host))
         self.assertEqual(len(host.asked), 1)
 
-    def test_no_file_permits_and_a_file_that_cannot_be_read_forbids(self):
-        for status, expected in ((404, True), (410, True), (403, False), (429, False), (500, False)):
+    def test_no_file_permits_and_a_file_that_the_site_refuses_or_that_cannot_be_read_forbids(self):
+        """A status from 400 to 499 says that the host has no robots.txt for this reader: each address is
+        permitted. 401 and 403 are a refusal, and a server error is no answer: both forbid."""
+        for status, expected in ((404, True), (410, True), (400, True), (429, True), (401, False), (403, False), (500, False), (503, False)):
             robots.SEEN.clear()
             host = Host({"board-one": (status, b"")})
             self.assertIs(robots.permitted("http://board-one/jobs", get=host), expected, status)

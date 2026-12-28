@@ -117,12 +117,12 @@ def defaults():
     missing = [key for key in helper if not helper[key]]
     portals = ("the login helper types the login" if not missing else "you sign in yourself, in the job browser"
                + (f" (the login helper is off: computer.tools.{missing[0]} is not set)" if len(missing) == 1 else ""))
-    send = value("profile.email.send") == "on"
+    send = value("profile.email.send") != "off"  # with no value, the email of an application is sent
     return [
         f"the tracker: {'a local CSV file' if storage == 'csv' else storage}",
         "the portals: " + portals,
-        "the emails: " + ("sent after your yes" if send else "prepared and not sent"),
-        "the timer: setup does not turn it on (/setup timer does, after your yes)",
+        "the emails: " + ("sent with your mail connection" if send else "prepared and not sent"),
+        "the timer: this step offers the scheduled tracker update, and it is on after your ok",
     ]
 
 

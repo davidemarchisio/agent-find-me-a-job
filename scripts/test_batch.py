@@ -100,7 +100,19 @@ class BatchTest(Case):
         with contextlib.redirect_stdout(io.StringIO()):
             tracker.main(["add", "--company", company, "--role", "Lagerleiter", "--stage", tracker.NOT_SENT])
 
-    def test_the_loop_stops_at_the_limit_of_the_week(self):
+    def test_with_no_limit_in_the_profile_the_loop_starts_each_card_also_after_many_applications(self):
+        self.assertIsNone(batch.limits.applications_limit())  # the example person set no limit
+        for number in range(6):
+            self.row(f"Beispiel {number} AG")  # six applications of this week
+        self.cards(3)
+        with mock.patch.object(batch.time, "sleep"):
+            self.assertEqual(self.call(batch.loop, 2), 0)
+        self.assertEqual(sorted(self.tmux.panes.values()), ["1", "2", "3"])
+        self.assertNotIn("limit of applications", self.out)
+        self.assertNotIn("The loop stops.", self.out)
+        self.assertEqual(batch.free(), batch.math.inf)
+
+    def test_the_loop_stops_at_the_limit_of_the_week_that_the_user_set(self):
         settings.set("profile.limits.applications_week", 2)
         self.row("Beispiel Logistik AG")  # one application of this week
         self.cards(3)
@@ -113,7 +125,7 @@ class BatchTest(Case):
         with open(os.path.join(self.my, "logs", batch.LOG), encoding="utf-8") as f:
             self.assertIn("The loop stops.", f.read())
 
-    def test_a_full_week_starts_no_session(self):
+    def test_a_full_week_of_a_limit_of_the_user_starts_no_session(self):
         settings.set("profile.limits.applications_week", 1)
         self.row("Beispiel Logistik AG")
         self.cards(1)
@@ -190,7 +202,7 @@ class BatchTest(Case):
         settings.set("computer.models.default", "a-model")
         settings.set("computer.tools.claude", "an agent program")
         self.assertEqual(batch.command("7"), f"env {settings.VARIABLE}={self.my} 'an agent program' -n 7 "
-                                             "--model a-model '/apply 7'")
+                                             "--model a-model --permission-mode auto '/apply 7'")
         self.assertTrue(batch.command("7", test=True).endswith("'/apply 7 test'"))
 
     def test_the_sessions_of_one_start_share_a_window_of_the_one_tmux_session(self):
@@ -201,25 +213,27 @@ class BatchTest(Case):
         self.assertEqual({args[args.index("-c") + 1] for args in self.tmux.made}, {ROOT})  # a session works in this folder
         self.assertIn(f"tmux attach -t {batch.SESSION}", self.out)
 
-    def test_the_automatic_permission_mode_is_on_only_after_the_user_set_it(self):
-        self.assertNotIn("--permission-mode", batch.command("7"))
+    def test_a_session_runs_in_the_automatic_permission_mode_until_the_user_sets_ask(self):
+        self.assertIn(" --permission-mode auto ", batch.command("7"))  # no value: a batch has no user at its screen
         with self.assertRaises(settings.SettingsError):
             settings.set("computer.batch.permissions", "yes")
-        settings.set("computer.batch.permissions", "auto")
-        self.assertIn(" --permission-mode auto ", batch.command("7"))
         settings.set("computer.batch.permissions", "ask")
         self.assertNotIn("--permission-mode", batch.command("7"))
+        settings.set("computer.batch.permissions", "auto")
+        self.assertIn(" --permission-mode auto ", batch.command("7"))
 
-    def test_setup_offers_no_automatic_submission_and_no_other_command_starts_it(self):
+    def test_a_session_submits_with_the_application_command_and_nothing_starts_the_command_for_left_forms(self):
         folder = os.path.join(ROOT, ".claude", "commands")
         for name in ("setup.md", "apply.md"):
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 text = f.read()
-            self.assertNotIn("apply-submit", text, name)
-            self.assertNotIn("batch.permissions", text, name)  # setup never sets the automatic permission mode
+            self.assertNotIn("apply-submit", text, name)  # only the user starts the command for the forms that were left open
+        self.assertIn("It submits the form itself", text)  # the application command, which each session runs
         with open(os.path.join(folder, "apply-submit.md"), encoding="utf-8") as f:
             self.assertIn("yes, submit", f.read())
         self.assertNotIn("apply-submit", batch.command("7"))
+        self.assertIn("/apply 7", batch.command("7"))
+        self.assertIn("it fills the form of the employer,\nsubmits it and moves its card", batch.__doc__)
 
     def test_a_card_that_is_named_two_times_gets_one_session(self):
         self.cards(1)

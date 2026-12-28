@@ -32,7 +32,7 @@ create table if not exists jobs (
   low_competition integer not null default 0, seniority integer not null default 0,
   spacing_blocked integer not null default 0,
   source text, language text, card_id text, jd_path text, employer_page text, fit_reasons text, contact text, pay text, relocation text,
-  open_check text  -- "not confirmed open": the expiry check could read no page of the job (job_pass.expiry_sweep)
+  open_check text  -- not written: a state file of an older version holds a mark of the expiry check here
 );
 create table if not exists source_runs (
   run_at text, source text, ok integer, leads integer, error text

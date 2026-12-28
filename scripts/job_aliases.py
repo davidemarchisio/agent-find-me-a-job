@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Builds and reviews the title list (job_flags.is_alias) with a model.
 
-  python3 scripts/job_aliases.py build    ask the model for the unusual titles of each track; saved as a proposal
+  python3 scripts/job_aliases.py build    ask the model for the unusual titles of each track. With no title list
+                                          yet, the list is written at once. With a list, the answer is a proposal
   python3 scripts/job_aliases.py review   ask the model what to add or to remove; saved as a proposal
   python3 scripts/job_aliases.py accept   apply the proposal that the user has read
   python3 scripts/job_aliases.py check    print a warning when the list is older than MAX_AGE_DAYS days
 
 The title list is the file settings.path("titles"): {"tracks": {track: [titles]}} with the dates
-"built" and "reviewed". A proposal is the file PROPOSAL beside it. No command changes the list but
-accept: the first build is a proposal too.
+"built" and "reviewed". A proposal is the file PROPOSAL beside it. The first build writes the list
+with no accept step: a search needs the list. After that, no command changes the list but accept.
 
 Exit 0: the command did its work. Exit 1: it did not (no proposal for accept, no list for review, no
 usable answer of the model, a file that cannot be read), and one line on stderr says why; a call
@@ -87,7 +88,8 @@ def _write(path, tracks, now, built=False):
 
 def build(ask, now, path=None):
     """One model call for each track of the profile. Nothing is written unless each track gets a list of titles.
-    The result is a proposal: the list changes with accept()."""
+    With no title list yet, the result is written as the list. With a list, it is a proposal: the list
+    changes with accept()."""
     languages = ", ".join(job_flags._optional("profile.languages", {})) or "the language of the plain titles"
     plain = ", ".join(settings.get("profile.targets.titles"))
     levels = ", ".join(job_levels.words_from(job_levels.floor()))
@@ -101,7 +103,12 @@ def build(ask, now, path=None):
             + "Answer with a JSON list of title strings only, 8 to 15 items."), list))
         tracks[track] = [t for t in titles if t.casefold() not in taken]  # the first track that names a title keeps it
         taken.update(t.casefold() for t in titles)
-    _dump(proposal_path(path), {"tracks": tracks})
+    if _list(path).exists():
+        _dump(proposal_path(path), {"tracks": tracks})
+    else:
+        _list(path).parent.mkdir(parents=True, exist_ok=True)
+        proposal_path(path).unlink(missing_ok=True)  # a proposal with no list belongs to no list
+        _write(_list(path), tracks, now, built=True)
     return tracks
 
 
@@ -165,8 +172,9 @@ def _run(cmd, now, ask, path):
     if cmd == "accept" and not proposal_path(path).exists():
         raise ValueError(f"there is no proposal to apply: run {COMMAND} build or {COMMAND} review first")
     if cmd in ("build", "review"):
+        first = cmd == "build" and not _list(path).exists()
         print(json.dumps((build if cmd == "build" else review)(ask, now, path), ensure_ascii=False, indent=2))
-        print(f"Read it, then run: {COMMAND} accept")
+        print("The title list is written." if first else f"Read it, then run: {COMMAND} accept")
     elif cmd == "accept":
         accept(now, path)
         print("Applied.")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The email of an application: the text and the list of attachments, and the gate before a send.
+"""The email of an application: the text and the list of attachments, and the checks before a send.
 
 Built, not tested: no run of this file had a real mail account. The tests use an invented person.
 
@@ -9,26 +9,25 @@ Commands (the command /apply-email runs them, see .claude/commands/apply-email.m
                                 the text of the email comes on standard input, with no sign-off. It writes
                                 email.txt (for the user) and email.json (the record) into the folder of the
                                 application, and the row of the tracker with the stage "prepared, not sent".
-  apply_email.py show FOLDER    print email.txt: this is what the user reads before the yes
-  apply_email.py yes FOLDER     the yes of the user to "Send this email?", for this email as it is now
-  apply_email.py send FOLDER    print the approved email as one JSON line for the mail connection of the agent
+  apply_email.py show FOLDER    print email.txt: the email as it goes out
+  apply_email.py send FOLDER    print the email as one JSON line for the mail connection of the agent
   apply_email.py sent FOLDER    the email went out: the row of the tracker gets the date of today
-Python:   send(folder, call)    call gets the approved email. No yes: no call.
+Python:   send(folder, call)    call gets the email, one time for the email as it is.
 
 FOLDER is the name of a folder below settings.path("applications"). Exit 3: the tool refuses, and its
 line says why.
 
 The rules:
-- The default: an email is prepared and not sent. The user sends it, and then says that it went out.
-  Only the field profile.email.send with the value "on" permits a send, and only the user sets it.
-- Nothing is sent without a yes. The yes is for one email: for its address, its subject, its text and
-  the content of its attachments. A change of one of them removes the yes. One yes permits one send.
+- The default: the mail connection of the agent sends the email, with no question for each email.
+  The field profile.email.send with the value "off" changes that: then an email is prepared and not
+  sent, the user sends it, and then says that it went out. Setup asks for the value one time.
+- One email is given to the mail connection one time. A second `send` of the same email is refused:
+  after a send call that failed, run `prepare` again, and then `send`.
 - An application is never sent twice: after `sent`, each command but show refuses this folder, and
   `prepare` refuses a role that has a row of a sent application in the tracker.
 - An attachment is a file of the folder of the application, and no other file: no path, and no link
   to a file of another folder.
-- The record email.json is checked again before each yes and each send. The yes in it is no secret:
-  it is as safe as the agent that runs `yes`, and that agent runs it only after the answer of the user.
+- The record email.json is checked again before each send.
 - This tool sends nothing itself and makes no request. `send` gives the email to the mail connection
   of the agent program. The script login of the alert reader is read-only: it cannot send.
 - The sign-off and the signature are values of the profile:
@@ -151,7 +150,7 @@ def prepare(name, to, subject, language, company, role, attachments, text):
     if os.path.exists(os.path.join(folder, RECORD)) and _load(folder).get("state") == SENT:
         raise Refused("the email of this application went out: an application is never sent twice")
     record = {"to": to, "subject": " ".join(subject.split()), "body": text.strip(), "attachments": list(attachments),
-              "company": company.strip(), "role": role.strip(), "state": PREPARED, "yes": None}
+              "company": company.strip(), "role": role.strip(), "state": PREPARED, "given": None}
     _check(folder, record)
     if not re.fullmatch(r"[a-z]{2,3}", language):
         raise Refused("the language is not a code of two or three small letters")
@@ -178,29 +177,20 @@ def _open(name):
 
 
 def _send_is_on():
-    if _setting("profile.email.send") != "on":
-        raise Refused("emails are prepared and not sent (the field profile.email.send is not on): "
+    if _setting("profile.email.send") == "off":
+        raise Refused("emails are prepared and not sent (the field profile.email.send is off): "
                       "the user sends this email, and then says that it went out")
 
 
-def yes(name):
-    """Record the yes of the user for the email as it is now."""
-    folder, record = _open(name)
-    _send_is_on()
-    record["yes"] = digest(folder, record)
-    _save(folder, record)
-
-
 def send(name, call):
-    """Give the approved email to call, one time. With no yes for the email as it is now, call is not run."""
+    """Give the email to call, one time for the email as it is now."""
     folder, record = _open(name)
     _send_is_on()
-    if not record.get("yes") or record["yes"] != digest(folder, record):
-        record["yes"] = None
-        _save(folder, record)
-        raise Refused("no yes of the user for this email as it is now. Show the email, ask \"Send this email?\", "
-                      "and run yes only after that answer")
-    record["yes"] = None  # one yes, one send: a second send needs a new yes
+    mark = digest(folder, record)
+    if record.get("given") == mark:
+        raise Refused("this email was given to the mail connection before. When it went out, run sent. "
+                      "After a send call that failed, run prepare again, and then send")
+    record["given"] = mark  # saved before the call: a second send of the same email makes no second call
     _save(folder, record)
     call({"to": record["to"], "subject": record["subject"], "body": record["body"],
           "attachments": [os.path.join(folder, file) for file in record["attachments"]],
@@ -211,14 +201,14 @@ def sent(name):
     """The email went out: the record says so, and the row of the tracker gets the date of today."""
     folder, record = _open(name)
     _tracker("add", "--company", record["company"], "--role", record["role"], "--method", "Email")
-    record.update(state=SENT, yes=None, sent_on=datetime.date.today().isoformat())
+    record.update(state=SENT, sent_on=datetime.date.today().isoformat())
     _save(folder, record)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The email of an application: prepare it, and send it only after a yes.")
+    parser = argparse.ArgumentParser(description="The email of an application: prepare it, and give it to the mail connection.")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("prepare", "show", "yes", "send", "sent"):
+    for name in ("prepare", "show", "send", "sent"):
         sub.add_parser(name).add_argument("folder")
     new = sub.choices["prepare"]
     for flag in ("--to", "--subject", "--language", "--company", "--role"):
@@ -232,9 +222,6 @@ def main(argv=None):
             print(f"Prepared, not sent: {TEXT} and {RECORD} are in the folder of the application.")
         elif args.cmd == "show":
             print(as_text(_load(_folder(args.folder))), end="")
-        elif args.cmd == "yes":
-            yes(args.folder)
-            print("The yes is recorded for this email as it is now. It permits one send.")
         elif args.cmd == "send":
             send(args.folder, lambda email: print(json.dumps(email, ensure_ascii=False)))
         elif args.cmd == "sent":

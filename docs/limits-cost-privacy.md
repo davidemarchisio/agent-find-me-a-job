@@ -2,9 +2,9 @@
 
 This file is for the user. It says what stops work, what the system costs, where your data is, and what leaves your computer.
 
-## The four limits
+## The limits
 
-The limits are four values of your profile. Two stop work, and two only warn.
+The limits are values of your profile. One stops work. One stops work only when you set it. Three only warn.
 
 ```
 python3 scripts/limits.py status
@@ -12,18 +12,21 @@ python3 scripts/limits.py status
 
 | Limit | Field of the profile | Start value | What it does |
 |---|---|---|---|
-| The applications of one week | `profile.limits.applications_week` | 5 | It stops work. The application command asks before it starts work on one application |
 | The tokens of the agents in one week | `profile.limits.agents_week_tokens` | 60 million | It stops work. The agents search with its leakage sample and the agent steps of setup count against it. The value holds 12 agents, each up to its ceiling: the 9 job sites of the Germany pack and the 3 sources of the sample |
-| The tokens of one search by scripts | `profile.limits.daily_search_tokens` | 4 million | It only warns. The search prints the warning and keeps it in its log |
-| The tokens of all searches of one week | `profile.limits.week_tokens` | 90 million | It only warns. The run list shows it |
+| The applications of one week | `profile.limits.applications_week` | no value: no limit | With no value, no application is stopped. When you set a number, it stops work: the application command asks before it starts work on one application |
+| The tokens of one search by scripts | `profile.limits.daily_search_tokens` | 0: no warning | It only warns, when you set a number. The search prints the warning and keeps it in its log |
+| The tokens of all searches of one week: the aim | `profile.limits.week_tokens` | 0: no warning | It only warns, from 80% of the number that you set. The run list shows it |
+| The tokens of all searches of one week: the most | `profile.limits.week_max_tokens` | 0: no warning | It only warns, from 80% of the number that you set. The run list shows it |
 
-- The count of applications is the number of rows of the tracker with a date in the week, in each stage. A row that is prepared and not sent counts, because its documents are made.
-- The value 0: a limit that stops work permits nothing, and a limit that warns gives no warning.
+- The three values that warn start at 0, so no search and no week gets a warning until you set a number: how many tokens you plan for a week is your own value.
+- The system sets no limit for the applications of one week. Only you set one. Remove it with `python3 scripts/settings.py clear profile.limits.applications_week`.
+- With a limit, the count of applications is the number of rows of the tracker with a date in the week, in each stage. A row that is prepared and not sent counts, because its documents are made.
+- The value 0: a limit that stops work permits nothing, and a value that warns gives no warning.
 - The first search of a new user is not held to the value of one search.
-- One run is held to the value of one search: the run that scores the saved roles again stops when its tokens reach it.
+- The run that scores the saved roles again is held to no token value: it scores each role.
 - The week starts on the day that your region pack names. With no such day it starts on Monday.
 
-Two commands ask a limit. Exit 0: the work may go on. Exit 3: the limit is reached.
+Two commands ask a limit. Exit 0: the work may go on. Exit 3: the limit is reached. With no limit of applications, the first command always ends with exit 0.
 
 ```
 python3 scripts/limits.py application
@@ -51,7 +54,7 @@ This version states no cost figure for a user. The section "What it costs" of `R
 Where you see what was used:
 
 - The trial of setup shows the tokens of setup, of one search and of one application, and the share of your plan that you read with `/usage`.
-- `my/search/runs/runs.md` is the run list: one row for each search with its tokens, then the tokens of each week against the week limit, then one row for each source of each search.
+- `my/search/runs/runs.md` is the run list: one row for each search with its tokens, then the tokens of each week against the two week values, then one row for each source of each search.
 - `my/logs/model-calls.jsonl` is the token record: one line for each model call of a script. The tokens of the search agents in a browser are in the file `agent_tokens.jsonl` of the folder of their search.
 
 The costly parts, and what holds them:
@@ -61,8 +64,8 @@ The costly parts, and what holds them:
 | The region step and the sources step of setup | The limit of the agents. At the limit: save and stop |
 | The agents search (agents in a browser) | The limit of the agents, and the ceiling of one agent |
 | The leakage sample | On with 3 sources a week: 3 more agents in each agents search. The limit of the agents holds it. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off |
-| One application | The limit of applications of the week |
-| The timer | Off until you turn it on |
+| One application | Nothing by default. The limit of applications of the week, when you set one |
+| The timer | The accounts step of setup offers it, with "on" as the proposal. Off until you say ok |
 
 ## The personal folder
 
@@ -99,14 +102,14 @@ Make a backup of `my/`. The computer step of setup asks for a backup folder outs
 
 ## What leaves your computer
 
-A value of yours leaves your computer in two cases only: in an application that you approved, and in a model call of the system.
+A value of yours leaves your computer in two cases only: in an application of yours, through the channel of its ad, and in a model call of the system. The application command submits a form and sends the email of an application by itself: you switch that off with `profile.apply.submit` and `profile.email.send`.
 
 | What | Where it goes | When |
 |---|---|---|
 | The text of your CV, of your profile and of each ad | The model provider | In each model call |
 | Your scoring rules and three facts of your profile (home, languages, pay floor) | The model provider | In each call of the scorer. The scorer never gets the CV |
 | A request for a page or a feed | The job source | When a reader reads a source that is on. The request carries one client name, no login and no cookie |
-| The address of each page of one source | The outside reader, a service of another company | Only when you switched it on for that source |
+| The address of each list page of a source that is read as a list page | The outside reader, a service of another company with no account | In each search, for each such source for which you picked no reader. `python3 scripts/setup_sources.py outside PACK ADDRESS off` reads that source with the local reader, and then nothing is sent |
 | An application | The employer | Only after your yes for that one submission |
 | An email | The address of the ad | Only when you switched sending on, and after your yes to that one email |
 | The PDF files of your applications | A folder that you named | Only when you turned on the copy hook of the part "cowork" |

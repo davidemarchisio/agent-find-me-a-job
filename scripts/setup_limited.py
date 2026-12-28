@@ -6,9 +6,12 @@ Commands:
     text [PACK]      the fixed text for the state "limited" or "by hand only" of the pack
     files            make the empty file of the jobs added by hand and the empty file of the
                      open processes. A file that is there is kept.
-    link URL         exit 1 when the link goes to a site of a source that is not switched on:
-                     such a link is not opened and not saved
-    lead --company NAME --title TITLE [--url URL] [--location PLACE] [--text-file FILE]
+    link URL         the visible text of the page of a link that the user gave, through the page
+                     reader: the agent takes the employer and the title from it. Exit 1 when
+                     the page reader did not read the page: the link can still be saved
+    form URL         for the apply page of an ad, before the form browser opens it. Exit 1 when
+                     the page is on a site of a job source that is off. It makes no request.
+    lead--company NAME --title TITLE [--url URL] [--location PLACE] [--text-file FILE]
                      save one job added by hand, as one line of the file that the search reads
     status [PACK]    the state, the count of jobs added by hand, the plan of the trial, and
                      each open point with its count against 3. It prints no value of the user.
@@ -32,15 +35,19 @@ The rules:
 - The user gives a job as the employer and the title, as the link of the employer, or as the
   text of the ad. The saved line always holds the employer and the title, because the search
   drops a line with none: the agent reads them from the page or from the text, or asks.
-- A link to a site of a source that is not switched on is refused (sources.off). Nothing is
-  saved, and the page is not opened. The message names no host.
+- A link is read by the page reader of the search, under its rules (scripts/job_fetch.py), and
+  for a job page of one of the five sources by the reader of that source when it is on. A link
+  is saved whatever its host is, also when its page was not read: a person chose the job.
+- The apply page of an ad is opened by the form browser, not by a reader. A form on a site of
+  a job source that is off is not opened (sources.off): the user switched that source off, the
+  site blocked the readers, or it is one of the five sources with no reader that is on.
 - The same job is saved one time: the same link, or the same employer and title.
 - When no search runs, the score check uses the jobs added by hand: 3 at least, 10 at most.
   With fewer than 3 it is open. The open point is not a saved mark: it comes from the count
   of the lines, so it closes when the third job arrives.
 - The trial uses one job added by hand: the first line that counts. When no search runs,
   the trial has no search. Its one application stops before submission.
-- A line of the file counts when it holds an employer and a title and is not refused.
+- A line of the file counts when it holds an employer and a title.
 
 Test: python3 scripts/test_setup_limited.py
 """
@@ -51,6 +58,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import job_pass  # noqa: E402
 import job_sources  # noqa: E402
 import settings  # noqa: E402
 import source_works  # noqa: E402
@@ -76,8 +84,10 @@ REST = (
 )
 REASONS = {"forbidden": "the terms or the robots.txt forbid it", "unclear": "the terms are unclear", "blocked": "the site refused my request"}
 NO_READER, NOT_READ = "it needs a reader that is not built", "the terms were not read"
-REFUSED = ("refused: the link goes to a site of a job source that is not switched on. I do not open it. "
-           "Give me the employer's own link or the text of the ad.")
+UNREAD = ("the page reader did not read the page of this link ({why}). Read it with no other tool. The link can still be "
+          "saved: take the employer and the title from the words of the user, or ask for them or for the text of the ad.")
+FORM_OFF = "the apply page is on a site of a job source that is off. Do not open it: the user applies there."
+LINK_MAX = 20_000  # the characters of the page of a link that are printed
 STOPS = "one application that stops before submission"
 SEARCH_OFF = "The automatic search is off."  # a sentence of FIRST: true only when no source is on
 STILL_READ = "A search still reads each source that is on ({n}), and it can find few ads."
@@ -87,8 +97,8 @@ class LeadError(Exception):
     """A job added by hand that cannot be saved. The text names a field, never a value."""
 
 
-class Refused(LeadError):
-    """The link goes to a site of a source that is not switched on."""
+class Unread(LeadError):
+    """The page reader did not read the page of a link."""
 
 
 def _pack(pack=None):
@@ -166,14 +176,26 @@ def fixed_text(pack):
 
 
 def leads():
-    """The jobs added by hand that count: an employer, a title, and no refused link."""
-    found = job_sources.inbox(settings.path("leads"), sources.load_all())
-    return [lead for lead in found if lead and lead["company"].strip() and lead["title"].strip() and not lead.get("refused")]
+    """The jobs added by hand that count: an employer and a title."""
+    found = job_sources.inbox(settings.path("leads"))
+    return [lead for lead in found if lead and lead["company"].strip() and lead["title"].strip()]
 
 
-def refused(url):
-    """True when the link goes to a site of a source that is not switched on."""
-    return sources.off(sources.load_all(), url)
+def read_link(url, check=None):
+    """The visible text of the page of a link that the user gave, through the page reader of the search
+    (job_sources.page_check): the agent takes the employer and the title from it. The text is cut at
+    LINK_MAX characters, and a line that reads as an instruction is flagged in the last line. It raises
+    Unread when the page reader does not read the page: the link can still be saved."""
+    if not sources._host(url):
+        raise LeadError("the link is no web address")
+    try:
+        status, page = (check or job_sources.page_check(sources.load_all()))(url)
+    except (PermissionError, OSError, ValueError) as error:
+        raise Unread(UNREAD.format(why=type(error).__name__)) from None
+    if status != 200:
+        raise Unread(UNREAD.format(why=f"status {status}"))
+    text, flag = job_pass.gate(page, "html")
+    return text.strip()[:LINK_MAX] + (f"\n{flag}" if flag else "")
 
 
 def _same(lead, company, title, url):
@@ -194,8 +216,6 @@ def add_lead(company, title, url=None, text=None, location=None):
     if values["url"]:
         if not sources._host(values["url"]):
             raise LeadError("not saved, the link is no web address")
-        if refused(values["url"]):
-            raise Refused(REFUSED)
     kept = leads()
     if not any(_same(lead, values["company"], values["title"], values["url"]) for lead in kept):
         row = {name: value for name, value in values.items() if value}
@@ -289,11 +309,13 @@ def main(args):
         elif command == ["files"] and not rest:
             print(f"made: {', '.join(files()) or 'nothing, each file is there'}")
         elif command == ["link"] and len(rest) == 1:
+            print(read_link(rest[0]))
+        elif command == ["form"] and len(rest) == 1:
             if not sources._host(rest[0]):
                 raise LeadError("the link is no web address")
-            if refused(rest[0]):
-                raise Refused(REFUSED)
-            print("the link goes to no site of a job source that is off")
+            if sources.off(sources.load_all(), rest[0]):
+                raise LeadError(FORM_OFF)
+            print("the apply page is on no site of a job source that is off")
         elif command == ["lead"]:
             return _lead_command(rest)
         elif command == ["status"] and len(rest) <= 1:

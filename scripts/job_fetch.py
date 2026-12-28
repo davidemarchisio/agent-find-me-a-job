@@ -4,32 +4,51 @@
 Python:  check = make_check(items)    items: the sources of the pack, from sources.load(pack)
          check(url)                   (status, text) with one plain request for each address
          check.read(url)              the text as Markdown through a browser: the local crawl4ai
-         check.read(url, "jina")      the same through the outside service, when the user picked it
+         check.read(url, "jina")      the same through the outside service: the reader of a list page
          check.allowed(url)           raises when the address must not be read
+Command: python3 scripts/job_fetch.py read URL     print the text of one page, as Markdown
+         python3 scripts/job_fetch.py status URL   one plain request: print its status and its text
+         Exit 3: the address is forbidden or blocked. Each address gets a line in the file
+         page-reader.jsonl of the logs folder. The application command reads the live ad and
+         the page of the employer with these two commands.
 
-An HTTP status that is no block is given back by check(), not raised: 404 says that an ad
-is gone. All else raises ValueError, PermissionError or OSError, and the caller keeps the lead.
+Each HTTP status of a page is given back by check(), not raised: 404 says that an ad is gone,
+and 403 says that the site refused this one page. All else raises ValueError, PermissionError
+or OSError, and the caller keeps the lead.
 
 The rules:
 - Only http and https, and only a host of the public network: no address of the local
   network or of this computer. The connected address is tested again before the request
   is sent, because a name can give a new address the second time.
-- A host on the list of hosts that are not read is refused for this reader type (pages).
-  The list comes from sources.py. No host has an exception in this file.
-- robots.txt is asked through robots.py, for each address.
+- The page of one job is read on each public host: the ad page of a lead, and the page of a
+  role in the weekly check. The switch of a source closes no job page, so a lead of a source
+  that an API, an agent in a browser or an alert email gave gets its ad text. Two cases are
+  refused (sources.page_open): a host of one of the five sources with no reader that is on
+  for its pages, and a host that is blocked for the reader type pages. No host has an
+  exception in this file.
+- robots.txt is asked through robots.py, for each address. This is the one reader that asks
+  it: the readers of the feeds and of the employer boards read a public interface.
 - A redirect is not followed blind: each new address goes through the same three checks.
 - One more try after an error. When a plain request gets a status of 400 or more, or no
   answer, the reader waits RETRY_PAUSE seconds and asks the same address one more time, with
   the same client name. The second answer counts. A 404 and a 410 say "not there" and get no
   second request. again() is this rule, and the readers of the feeds and of the employer
-  boards use it too. A read through a browser is asked one time.
-- A block is a "no". After a 401, a 403, a 429 that the second request got too, a redirect
-  to a login page or a page with a bot check, the reader raises Blocked and stops that host
-  for the run: no new request goes to it, with no reader.
+  boards use it too. A read through a browser is asked one time. The outside service gets
+  one more request after a 429, JINA_WAIT seconds later.
+- A refusal counts for its one page. check() gives the status back (401, 403, 429) with the
+  text of the answer, and the next page of the same host is asked as each other page. A
+  redirect to a login page is not followed: its status is given back with no text. No host
+  is stopped for the run, and the pages of one host are not read one at a time.
+- A read through a browser raises Blocked for the one page that the site or the outside
+  service refused, or that is a check for a robot. The next read asks again.
+- The text of a page is decoded as a browser does it (page_decode.py): UTF-8 when the bytes
+  are valid UTF-8, else the character set that the page names.
 - The reader sends the one client name of robots.py. It uses no login and no cookie, and it
   has no way around a block: no changed network path, no hidden client, no solved puzzle.
-- The outside service sees the address of each page that it reads. So the local reader is
-  the default.
+- The outside service sees the address of each page that it reads. The local reader is
+  the default of read(): the pages of setup (the terms of a site) are read with it. The list
+  page of a source is read through the outside service when its entry names no reader
+  (scripts/job_employer.py), and the user can pick the local reader for each source.
 
 Test: python3 scripts/test_job_fetch.py
 """
@@ -41,24 +60,28 @@ import re
 import shutil
 import socket
 import subprocess
-import threading
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-import robots
+sys.dont_write_bytecode = True  # the command of the page reader writes nothing in this folder
+import page_decode  # noqa: E402
+import robots  # noqa: E402
 import settings
 import sources
 
 READER = "pages"  # the reader type of this file in the status of the sources
 DEFAULT = "crawl4ai"
 OUTSIDE = {"jina": "r.jina.ai"}  # each reader that is an outside service, and its host
+LIST_READER = "jina"  # the reader of a list page of a source whose entry names none (scripts/job_employer.py)
 MAX_BYTES = 16_000_000  # some job pages hold more than 1 MB of images before the text, and the JSON list of a large employer holds more than 3 MB
 TIMEOUT = 20
 HOPS = 6
 BLOCK = (401, 403, 429)
 RETRY_PAUSE = 3  # seconds before the one new try of a request that got an error
+JINA_WAIT = 30  # seconds before the one new request to the outside service after a 429: its free limit is for one minute
 GONE = (404, 410)  # "not there" is an answer and no error: no new try
 WALL = re.compile(r"/(?:login|log-in|signin|sign-in|authwall|checkpoint)(?:[/.]|$)", re.I)
 TARGET_ERROR = re.compile(r"(?m)^Warning: Target URL returned error (\d{3})\b")  # a line of the outside service
@@ -67,7 +90,7 @@ BOT_CHECK = ("challenge-platform", "px-captcha", "captcha-delivery", "verify you
 
 
 class Blocked(robots.Blocked, PermissionError):
-    """The site refused the request, or the host is stopped for the run. No more request in this run."""
+    """The site refused this one request."""
 
 
 def _host(url):
@@ -191,23 +214,27 @@ def crawl4ai(url, run=subprocess.run, tool=None):
         raise OSError("the local page reader gave no page") from None
 
 
-def jina(url, open=None):  # noqa: A002 - the name says what it stands for
-    """(status, address, Markdown) through the outside service. One request, also after a 429.
-    The service answers 200 and names the status of the site in a warning line: that status
-    is given. A block by the service itself raises Blocked."""
+def jina(url, open=None, sleep=time.sleep):  # noqa: A002 - the name says what it stands for
+    """(status, address, Markdown) through the outside service. After a 429 it waits JINA_WAIT
+    seconds and asks one more time. The service answers 200 and names the status of the site
+    in a warning line: that status is given. A refusal by the service itself raises Blocked."""
     open = open or _opener().open  # noqa: A001
     request = urllib.request.Request("https://%s/%s" % (OUTSIDE["jina"], url),
                                      headers={robots.HEADER: robots.USER_AGENT})
-    try:
-        with open(request, timeout=60) as answer:
-            text = answer.read(MAX_BYTES).decode("utf-8", "replace")
-            error = TARGET_ERROR.search(text[:2000])
-            return int(error[1]) if error else answer.status, url, text
-    except urllib.error.HTTPError as error:
-        with error:
-            if error.code in BLOCK:
-                raise Blocked("the outside reader refused the request") from None
-            return error.code, url, ""
+    for last in (False, True):
+        try:
+            with open(request, timeout=60) as answer:
+                text = answer.read(MAX_BYTES).decode("utf-8", "replace")
+                error = TARGET_ERROR.search(text[:2000])
+                return int(error[1]) if error else answer.status, url, text
+        except urllib.error.HTTPError as error:
+            with error:
+                if error.code == 429 and not last:
+                    sleep(JINA_WAIT)
+                    continue
+                if error.code in BLOCK:
+                    raise Blocked("the outside reader refused the request") from None
+                return error.code, url, ""
 
 
 READERS = {"crawl4ai": crawl4ai, "jina": jina}
@@ -217,15 +244,12 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
     """The reader for one run. `resolve` is the early test of the host only: the real
     request tests the connected address too."""
     readers = READERS if readers is None else readers
-    stopped, locks = set(), {}
 
     def door(url):
-        """The checks that need no request: public, not stopped, not on the list."""
+        """The checks that need no request: public, and not closed for the page reader."""
         _public(url, resolve)
-        if _host(url) in stopped:
-            raise Blocked("this host is stopped for the run")
-        if not sources.may_open(items, url, READER):
-            raise PermissionError("the host is on the list of hosts that are not read")
+        if not sources.page_open(items, url):
+            raise PermissionError("the page reader does not read this host")
 
     def robots_get(url):
         door(url)
@@ -236,57 +260,73 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
         if not robots.permitted(url, sources.covered(items, url, READER), robots_get):
             raise PermissionError(robots.refusal(url))
 
-    def stop(*names):
-        stopped.update(names)
-        raise Blocked("the site refused the request: the host is stopped for the run")
-
-    def one_at_a_time(url):
-        """One request at a time for each host, so that a block stops the next request too."""
-        _public(url, resolve)
-        return locks.setdefault(_host(url), threading.Lock())
-
-    def blocked(status, address, text):
-        return (status in BLOCK or WALL.search(urllib.parse.urlsplit(address).path) is not None
-                or any(mark in text.lower() for mark in BOT_CHECK))
+    def wall(address):
+        return WALL.search(urllib.parse.urlsplit(address).path) is not None
 
     def check(url):
-        with one_at_a_time(url):
-            hosts = []
-            for _ in range(HOPS):
-                allowed(url)
-                hosts.append(_host(url))
-                status, body = get(url)
-                target = ""
-                if status in robots.REDIRECTS:
-                    target = urllib.parse.urljoin(url, body.decode("utf-8", "replace")) if body else ""
-                    body = b""
-                text = body.decode("utf-8", "replace")
-                if blocked(status, target, text):
-                    stop(*hosts)
-                if not target:
-                    return status, text
-                url = target
-            raise OSError("too many redirects")
+        for _ in range(HOPS):
+            allowed(url)
+            status, body = get(url)
+            if status not in robots.REDIRECTS:
+                return status, page_decode.decode_page(body) if body else ""
+            target = urllib.parse.urljoin(url, body.decode("utf-8", "replace")) if body else ""
+            if not target or wall(target):  # a login page is not asked: the status of this page is the answer
+                return status, ""
+            url = target
+        raise OSError("too many redirects")
 
     def read(url, name=DEFAULT):
         """The text of the page as Markdown. The browser follows a redirect by itself, so the
-        last address is tested after the read, and its text is dropped when it is refused."""
+        last address is tested after the read, and its text is dropped when it is refused.
+        A refusal raises Blocked for this one page."""
         reader = readers[name]
-        with one_at_a_time(url):
-            allowed(url)
-            if name in OUTSIDE and OUTSIDE[name] in stopped:
-                raise Blocked("the outside reader is stopped for the run")
-            try:
-                status, last, text = reader(url)
-            except Blocked:  # the reader itself was refused: an outside service stops for each host
-                stop(OUTSIDE.get(name) or _host(url))
-            if blocked(status, last if last != url else "", text):
-                stop(_host(url), _host(last))
-            if last != url:
-                allowed(last)
-            if status != 200:
-                raise OSError("status %s" % status)
-            return text
+        allowed(url)
+        status, last, text = reader(url)
+        if status in BLOCK or (last != url and wall(last)) or any(mark in text.lower() for mark in BOT_CHECK):
+            raise Blocked("the site refused the request")
+        if last != url:
+            allowed(last)
+        if status != 200:
+            raise OSError("status %s" % status)
+        return text
 
     check.allowed, check.read = allowed, read
     return check
+
+
+def main(args, check=None):
+    """The command of the page reader. The application command reads the live ad and the page of the
+    employer with it. Exit 0: the page was read. Exit 3: the reader refused the address, and that is
+    final for this run. Exit 1: the page gave no text."""
+    if len(args) != 2 or args[0] not in ("read", "status"):
+        print("usage: python3 scripts/job_fetch.py read URL     the text of one page, as Markdown\n"
+              "       python3 scripts/job_fetch.py status URL   one plain request: its status and its text.\n"
+              "                                                 404 or 410 says that the page is gone\n"
+              "Exit 3: the address is forbidden or blocked. Try no other way to read it.", file=sys.stderr)
+        return 2
+    try:
+        if not os.environ.get(robots.LOG):  # each address gets a line in the log of the personal folder
+            os.makedirs(settings.path("logs"), exist_ok=True)
+            os.environ[robots.LOG] = os.path.join(settings.path("logs"), "page-reader.jsonl")
+        check = check or make_check(sources.load_all())
+        if args[0] == "read":
+            print(check.read(args[1]))
+        else:
+            status, text = check(args[1])
+            if status in BLOCK:  # check() gives the status of a refused page back: here it is exit 3
+                raise Blocked("the site refused the request")
+            print(f"status {status}\n{text}")
+    except Blocked:
+        print("blocked: the site refused the request. Try no other way to read it.", file=sys.stderr)
+        return 3
+    except PermissionError as error:
+        print(f"forbidden: {error}", file=sys.stderr)
+        return 3
+    except (ValueError, OSError, settings.SettingsError) as error:
+        print(f"job_fetch: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -85,8 +85,9 @@ class Switch(Case):
         self.assertEqual(agents, 9)
         # each agent of the search and of the sample can go up to its ceiling before the limit stops the search
         self.assertGreaterEqual(limit, (agents + settings.DEFAULTS[job_leakage.SETTING]) * ceiling)
-        daily = settings.DEFAULTS["profile.limits.daily_search_tokens"]
-        self.assertGreaterEqual(settings.DEFAULTS["profile.limits.week_tokens"], limit + 7 * daily)
+        # the values of one search and of one week only warn, and they have no start value: no warning
+        for name in ("daily_search_tokens", "week_tokens", "week_max_tokens"):
+            self.assertEqual(settings.DEFAULTS[f"profile.limits.{name}"], 0)
 
     def test_the_setting_is_the_number_of_sources_of_one_agents_search(self):
         self.person([source(name) for name in "ABCDE"], profile={"search.leakage_sample": 2})

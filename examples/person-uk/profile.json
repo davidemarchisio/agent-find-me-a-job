@@ -36,10 +36,10 @@
     "uk"
   ],
   "limits": {
-    "daily_search_tokens": 4000000,
+    "daily_search_tokens": 0,
     "agents_week_tokens": 60000000,
-    "week_tokens": 90000000,
-    "applications_week": 5
+    "week_tokens": 0,
+    "week_max_tokens": 0
   },
   "form_answers": {
     "work_permit": "no visa needed",

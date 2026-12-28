@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the four limits (scripts/limits.py), in a personal folder that each test makes new.
+"""Tests of the limits (scripts/limits.py), in a personal folder that each test makes new.
 
 Each employer is one of the invented values and each role is invented.
 
@@ -53,8 +53,17 @@ class Case(unittest.TestCase):
 
 
 class Applications(Case):
-    def test_the_sixth_application_of_a_week_is_refused(self):
+    def test_with_no_limit_in_the_profile_no_application_is_refused(self):
         self.person()
+        self.assertIsNone(limits.applications_limit())  # the example person set none, and there is no default
+        self.assertEqual(self.command("application"), 0)  # no tracker file: no application
+        self.applied(*["09.11.2026", "10.11.2026", "2026-11-10", "11.11.2026"] * 10)
+        self.assertEqual(limits.applications(WEDNESDAY), 40)
+        self.assertEqual((self.command("application"), self.out), (0, "ok\n"))  # the 41st one may start
+        self.assertEqual(limits.application_stop(WEDNESDAY), "")
+
+    def test_the_sixth_application_of_a_week_is_refused_when_the_user_set_five(self):
+        self.person(profile={"limits.applications_week": 5})
         self.assertEqual(self.command("application"), 0)  # no tracker file: no application
         self.applied("09.11.2026", "10.11.2026", "2026-11-10", "11.11.2026")
         self.assertEqual((self.command("application"), self.out), (0, "ok\n"))  # the fifth one may start
@@ -62,6 +71,8 @@ class Applications(Case):
         self.assertEqual(self.command("application"), limits.STOP)
         self.assertIn("5 of 5 in the week from 2026-11-09. This limit stops work", self.out)
         self.assertIn("before 2026-11-16", self.out)
+        settings.clear("profile.limits.applications_week")  # the user removes the limit
+        self.assertEqual((self.command("application"), self.out), (0, "ok\n"))
 
     def test_a_row_of_another_week_and_a_row_with_no_date_do_not_count(self):
         self.person()
@@ -109,11 +120,13 @@ class Applications(Case):
         self.applied()
         self.assertEqual(self.command("application"), limits.STOP)
 
-    def test_a_tracker_that_cannot_be_read_permits_no_application(self):
-        self.person()
+    def test_a_tracker_that_cannot_be_read_permits_no_application_when_a_limit_is_set(self):
+        self.person(profile={"limits.applications_week": 5})
         Path(settings.path("tracker")).write_text("when,who\n09.11.2026,Kranwerk\n", encoding="utf-8")
         self.assertEqual(self.command("application"), 1)
         self.assertNotIn("Kranwerk", self.out)
+        settings.clear("profile.limits.applications_week")  # no limit: no count is needed, so no tracker is read
+        self.assertEqual((self.command("application"), self.out), (0, "ok\n"))
 
 
 class Tokens(Case):
@@ -142,6 +155,10 @@ class Tokens(Case):
         settings.set(".".join(("sources", "de", "run", "tokens")), str(15 * M))
         self.assertEqual(self.command("agents"), limits.STOP)
 
+    def test_one_search_gets_no_warning_by_default(self):
+        self.person(profile={"limits.daily_search_tokens": None})
+        self.assertEqual(limits.daily_warning(400 * M), "")
+
     def test_the_daily_value_warns_and_the_first_search_is_not_held_to_it(self):
         self.person(profile={"limits.daily_search_tokens": 4 * M})
         self.assertEqual(limits.daily_warning(4 * M), "")
@@ -154,10 +171,21 @@ class Tokens(Case):
         self.person()
         self.applied("09.11.2026")
         self.assertEqual(self.command("status"), 0)
-        self.assertIn("applications: 1 of 5 in this week. This limit stops work.", self.out)
+        self.assertIn("applications: 1 in this week. No limit is set: no application is stopped.", self.out)
         self.assertIn("agents search: 0.0M of 60.0M tokens in this week. This limit stops work.", self.out)
+        self.assertIn("one search by scripts: no value: no warning.", self.out)
+        self.assertIn("all searches of one week, the aim: no value: no warning.", self.out)
+        self.assertIn("all searches of one week, the most: no value: no warning.", self.out)
+        settings.set("profile.limits.applications_week", "3")
+        settings.set("profile.limits.daily_search_tokens", str(4 * M))
+        self.assertEqual(self.command("status"), 0)
+        self.assertIn("applications: 1 in this week. The limit that you set is 3. This limit stops work.", self.out)
         self.assertIn("one search by scripts: 4.0M tokens. This value only warns.", self.out)
-        self.assertIn("all searches of one week: 90.0M tokens. This value only warns.", self.out)
+        settings.set("profile.limits.week_tokens", str(90 * M))
+        settings.set("profile.limits.week_max_tokens", str(120 * M))
+        self.assertEqual(self.command("status"), 0)
+        self.assertIn("all searches of one week, the aim: 90.0M tokens. This value only warns.", self.out)
+        self.assertIn("all searches of one week, the most: 120.0M tokens. This value only warns.", self.out)
         self.assertEqual(self.command("something"), 2)
 
 

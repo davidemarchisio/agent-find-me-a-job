@@ -11,8 +11,11 @@ Commands: the search of the system runs the file with the name of a source, inde
           reach() for the first part of its search, and reads the open titles itself:
               search PACK DAYS   one status line as JSON {"status", "error"}, then one line
                                  for each job: company, title, location, url, posted, jd
-              page URL           always exit 3: this reader reads no page of one job
+              page URL           {"status", "text"} of the page of one job on a host of the
+                                 source, as JSON. Exit 3: refused, with no request or after a
+                                 refusal of the site. Exit 1: each other problem.
 Python:   search(source, items, titles, days, words, skip, names, codes)   (status, error, leads)
+          page(source, items, url)                                  (status, text)
           reach(...)                                                 the same, and the titles that
                                                                     the library did not reach
           switched_on(items, source)                                True when the reader is on
@@ -55,6 +58,16 @@ a door of conditions.py. The eight conditions hold here in this way:
    also the list of email addresses that the library makes from an ad text. The ad text
    itself stays as the site gave it: it is the public text of the ad.
 
+The link of a lead of each of the three sites is the link to the ad at the employer when the
+site gives one, with no utm part. With none it is the job page of the site. The place of a
+Glassdoor job with work at home is the region name of the site and the country of the search.
+
+The read of one page (page URL) is for the expiry check and for a lead with no ad text: the
+job page of the site of a lead that has no link to the employer. It does not use the library.
+It is one plain request through a door of conditions.py, with the client name of the system,
+and only when the robots.txt of the host permits the address. A 404 or a 410 says that the
+ad is gone. A refusal of the site leaves the role as it is.
+
 The ad text: "jd" holds it as HTML. A job whose ad text did not come has "jd" null. For
 LinkedIn, linkedin.py then asks for the ad text of such a job itself.
 
@@ -67,10 +80,12 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conditions  # noqa: E402  (it adds the folder scripts to the path)
 import fetch_ats  # noqa: E402
+import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
 
@@ -80,6 +95,9 @@ PLACES = {"uk": "United Kingdom", "usa": "United States"}  # the place of a sear
 PACKAGE = "python-jobspy"  # the name of the library in the package index
 REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "script-reader-requirements.txt")
 ROWS = 50  # the jobs of one call for one title
+DIRECT = SOURCES  # the sources whose lead takes the link to the ad at the employer first: each of the three
+# The names of the regions that a site uses for jobs with work at home, in lower case: one for each country of the site.
+REMOTE = {"glassdoor": ("home office", "heimarbeit", "trabalho remoto")}
 REFUSAL = re.compile(r"status code (401|403|429)\b")  # in the error text of the library
 NETWORK = ("http_proxy", "https_proxy", "all_proxy")  # the proxy variables of the environment, in lower case
 # The name of the library for a country code of a pack, for a pack with no country name that the library knows.
@@ -116,9 +134,21 @@ def switched_on(items, source):
                and sources.covered(items, one["address"], READER) for one in items)
 
 
-def rows(source, records):
-    """The jobs of one answer of the library. A job with no title, no company or no link on a
-    host of the source is left out. Six fields are taken, and each other field is dropped."""
+def _plain_link(url):
+    """The link with no utm part in its query, so that one ad keeps one link."""
+    parts = urllib.parse.urlsplit(url)
+    query = [(key, value) for key, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if not key.startswith("utm_")]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def rows(source, records, place=""):
+    """The jobs of one answer of the library. A job with no title, no company or no link is left
+    out. Six fields are taken, and each other field is dropped.
+    The link, for a source of DIRECT (each of the three): the link to the ad at the employer when
+    the site gives one. For a job with no link to the employer: the job page on a host of the source.
+    The place, for the source of REMOTE: the site names its jobs with work at home by a region
+    of its own with the country of that region, which is not the country of the search. Such a
+    place becomes the region and `place`, the country of the search."""
     for row in records:
         if not isinstance(row, dict):
             continue
@@ -126,8 +156,17 @@ def rows(source, records):
         posted = row.get("date_posted")
         posted = posted.isoformat()[:10] if isinstance(posted, datetime.date) else text("date_posted")[:10]
         link = text("job_url")
-        if text("title") and text("company") and link.startswith("https://") and source in (sources._host(link) or "").split("."):
-            yield {"company": text("company"), "title": text("title"), "location": text("location"), "url": link,
+        if not (link.startswith("https://") and source in (sources._host(link) or "").split(".")):
+            link = ""
+        direct = _plain_link(text("job_url_direct")) if source in DIRECT else ""
+        if urllib.parse.urlsplit(direct).scheme in ("http", "https") and sources._host(direct):
+            link = direct
+        where = text("location")
+        region = where.split(",")[0].strip()
+        if source in REMOTE and place and region.lower() in REMOTE[source]:
+            where = f"{region}, {place}"
+        if text("title") and text("company") and link:
+            yield {"company": text("company"), "title": text("title"), "location": where, "url": link,
                    "posted": posted if sources.DATE.fullmatch(posted) else None, "jd": text("description") or None}
 
 
@@ -162,7 +201,8 @@ def reach(source, items, titles, days, words=(), skip=(), names=(), library=_lib
         for number, title in enumerate(titles):
             if number:
                 sleep(conditions.WAIT)
-            options = {"site_name": source, "search_term": title, "location": PLACES.get(country, country.title()),
+            place = PLACES.get(country, country.title())
+            options = {"site_name": source, "search_term": title, "location": place,
                        "country_indeed": country, "results_wanted": ROWS, "hours_old": days * 24,
                        "description_format": "html", "fetch_description": bool(texts), "verbose": 0}
             conditions.check_options(options)
@@ -171,7 +211,7 @@ def reach(source, items, titles, days, words=(), skip=(), names=(), library=_lib
             except Exception:  # noqa: BLE001 - the code of another project: this title is left out, the next is asked
                 failed += 1
                 continue
-            for lead in rows(source, records):
+            for lead in rows(source, records, place):
                 if fetch_ats.on_track(lead["title"], words or titles, skip):
                     leads.setdefault(lead["url"], lead)
             refusal = REFUSAL.search(error)
@@ -199,6 +239,24 @@ def search(source, items, titles, days, *more, **named):
     return reach(source, items, titles, days, *more, **named)[:3]
 
 
+def page(source, items, url, **door):
+    """(status, text) of the page of one job on a host of the source: for the expiry check, and
+    for a lead with no ad text. 404 and 410 say that the ad is gone. One plain request through a
+    door of conditions.py, with the client name of the system, after the robots.txt of the host
+    permitted the address. It raises conditions.Refused when the reader is off, when the address
+    is on another host, or when robots.txt does not permit it, and conditions.Blocked when the
+    site refused the request."""
+    ask = conditions.door(items, source, READER, **door)
+
+    def get(address):
+        status, text = ask(address)
+        return status, text.encode()
+
+    if not robots.permitted(url, False, get):
+        raise conditions.Refused(robots.refusal(url))
+    return ask(url)
+
+
 def main(source, args):
     optional = fetch_ats._optional
     try:
@@ -216,8 +274,15 @@ def main(source, args):
                 print(json.dumps(lead))
             return 0
         if args[:1] == ["page"] and len(args) == 2:
-            print(source + ": this reader reads no page of one job: no request", file=sys.stderr)
-            return 3
+            try:
+                status, text = page(source, sources.load_all(), args[1])
+            finally:
+                time.sleep(conditions.WAIT)  # the next read is a new call of this file: the wait is here
+            print(json.dumps({"status": status, "text": text}))
+            return 0
+    except PermissionError as error:  # Blocked and Refused
+        print(source + ":", error, file=sys.stderr)
+        return 3
     except (sources.SourcesError, settings.SettingsError, OSError, ValueError) as error:
         print(source + ":", type(error).__name__, file=sys.stderr)
         return 1

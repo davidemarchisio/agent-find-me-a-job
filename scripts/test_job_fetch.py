@@ -17,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import types
 import unittest
 from unittest import mock
@@ -166,16 +165,14 @@ class Again(Case):
             self.assertEqual(job_fetch._get(PAGE, waits.append), (200, b"page"))
         self.assertEqual((once.call_args_list, waits), ([mock.call(PAGE)] * 2, [job_fetch.RETRY_PAUSE]))
 
-    def test_a_refusal_one_time_stops_no_host_and_a_refusal_two_times_stops_it(self):
+    def test_a_refusal_two_times_gives_the_status_back_and_the_next_page_of_the_host_is_asked(self):
         robots.SEEN.clear()
-        get = self.site((404, b""), (403, b""), (200, b"open"), (403, b""), (403, b""))  # the robots.txt, then the page
+        get = self.site((404, b""), (403, b""), (200, b"open"), (403, b""), (403, b"no"), (200, b"next"))  # the robots.txt, then the pages
         check = job_fetch.make_check([], job_fetch.again(get, lambda seconds: None), PUBLIC)
         self.assertEqual(check(PAGE), (200, "open"))
-        with self.assertRaises(job_fetch.Blocked):
-            check(PAGE)
-        with self.assertRaises(job_fetch.Blocked):
-            check(PAGE)  # the host is stopped for the run
-        self.assertEqual(len(get.asked), 5)
+        self.assertEqual(check(PAGE), (403, "no"))
+        self.assertEqual(check("http://board-one/jobs/2"), (200, "next"))  # the host is not stopped
+        self.assertEqual(len(get.asked), 6)
 
 
 class PrivateAddresses(Case):
@@ -235,9 +232,9 @@ class Redirects(Case):
         check, _ = checker({**NO_RULES, PAGE: (301, b"file:///etc/passwd")})
         self.assertRaises(ValueError, check, PAGE)
 
-    def test_a_redirect_to_a_host_on_the_list_is_refused(self):
+    def test_a_redirect_to_a_host_that_is_blocked_for_pages_is_refused(self):
         check, net = checker({**NO_RULES, PAGE: (302, b"http://board-two/x"), "http://board-two/x": (200, b"x")},
-                             items=[source("http://board-two/jobs", "forbidden")])
+                             items=[source("http://board-two/jobs", "blocked")])
         self.assertRaises(PermissionError, check, PAGE)
         self.assertFalse([url for url in net.asked if "board-two" in url])
 
@@ -282,20 +279,41 @@ class Robots(Case):
 
 
 class HostsThatAreNotRead(Case):
-    def test_a_host_on_the_list_is_refused_with_no_request(self):
-        for state in ("unclear", "forbidden", "blocked"):
-            check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[source("http://board-one/jobs", state)])
-            for url in (PAGE, "http://www.board-one/jobs/1", "http://de.board-one/jobs/1"):
-                self.assertRaises(PermissionError, check, url)
-                self.assertRaises(PermissionError, check.allowed, url)
-                self.assertRaises(PermissionError, check.read, url)
-            self.assertEqual(net.asked, [])
+    def test_a_host_that_is_blocked_for_pages_is_refused_with_no_request(self):
+        check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[source("http://board-one/jobs", "blocked")])
+        for url in (PAGE, "http://www.board-one/jobs/1", "http://de.board-one/jobs/1"):
+            self.assertRaises(PermissionError, check, url)
+            self.assertRaises(PermissionError, check.allowed, url)
+            self.assertRaises(PermissionError, check.read, url)
+        self.assertEqual(net.asked, [])
 
-    def test_the_switch_of_another_reader_type_does_not_open_the_host(self):
-        item = source("http://board-one/jobs", "forbidden")
+    def test_the_job_page_of_a_source_that_is_off_is_read_when_its_robots_file_permits(self):
+        """The switch of a source is for its list. The ad page of a lead and the page of a role in the
+        weekly check are read, also when the source has no switch or the user switched it off."""
+        for state, more in (("unclear", {}), ("forbidden", {}), ("forbidden", {"switched_on": False}),
+                            ("allowed", {"switched_on": False})):
+            robots.SEEN.clear()
+            check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[source("http://board-one/jobs", state, **more)])
+            self.assertEqual(check(PAGE), (200, "x"))
+            self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE])  # robots.txt decides
+
+    def test_the_job_page_of_a_source_of_another_reader_type_is_read(self):
+        """A source that an API or an agent in a browser reads has no status for pages: the ad page of
+        its lead is read all the same, so the lead gets a score."""
+        for reader in ("api", "browser", "alert"):
+            robots.SEEN.clear()
+            item = source("http://board-one/jobs", "unclear", switched_on=True, by_default=True)
+            item["reader"], item["status"] = reader, {reader: item["status"]["pages"]}
+            check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[item])
+            self.assertEqual(check(PAGE), (200, "x"))
+
+    def test_a_host_of_one_of_the_five_sources_with_no_reader_for_its_pages_gets_no_request(self):
+        item = source("http://jobs.xing.example/search", "forbidden")
         item["status"]["browser"] = {**item["status"]["pages"], "switched_on": True}
-        check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[item])
-        self.assertRaises(PermissionError, check, PAGE)
+        check, net = checker({"http://jobs.xing.example/robots.txt": (404, b""), "http://jobs.xing.example/1": (200, b"x")},
+                             items=[item])
+        self.assertRaises(PermissionError, check, "http://jobs.xing.example/1")
+        self.assertRaises(PermissionError, check, "http://de.linkedin.example/jobs/view/1")  # no entry at all
         self.assertEqual(net.asked, [])
 
     def test_the_switch_of_the_user_opens_the_host_and_covers_its_robots_file(self):
@@ -308,70 +326,77 @@ class HostsThatAreNotRead(Case):
         self.assertEqual(check(PAGE), (200, "x"))
 
 
-class Blocks(Case):
-    def test_a_block_stops_the_host_for_the_run_with_no_second_request(self):
+class Refusals(Case):
+    """A refusal counts for its one page: the status is given back, and no host is stopped."""
+
+    def test_a_refused_page_gives_its_status_and_the_next_page_of_the_host_is_read(self):
+        other = "http://board-one/jobs/2"
         for status in (403, 429, 401):
             robots.SEEN.clear()
-            check, net = checker({**NO_RULES, PAGE: (status, b""), "http://board-one/jobs/2": (200, b"x")})
-            self.assertRaises(job_fetch.Blocked, check, PAGE)
-            for url in (PAGE, "http://board-one/jobs/2", "http://www.board-one/jobs/2"):
-                self.assertRaises(job_fetch.Blocked, check, url)
-                self.assertRaises(job_fetch.Blocked, check.read, url)
-            self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE])
+            check, net = checker({**NO_RULES, PAGE: (status, b"no"), other: (200, b"x")})
+            self.assertEqual(check(PAGE), (status, "no"))
+            self.assertEqual(check(other), (200, "x"))
+            self.assertEqual(check(PAGE), (status, "no"))  # the same page is asked again in the same run
+            self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE, other, PAGE])
 
-    def test_a_block_is_a_refusal_for_each_caller(self):
-        check, _ = checker({**NO_RULES, PAGE: (403, b"")})
-        self.assertRaises(PermissionError, check, PAGE)
-        self.assertRaises(robots.Blocked, check, PAGE)
+    def test_a_refused_page_stops_no_read_through_a_browser(self):
+        browser = Browser({"http://board-one/jobs/2": (200, "", "# list")})
+        check, _ = checker({**NO_RULES, PAGE: (403, b"")}, readers={"crawl4ai": browser})
+        self.assertEqual(check(PAGE)[0], 403)
+        self.assertEqual(check.read("http://board-one/jobs/2"), "# list")
 
-    def test_a_block_stops_the_host_also_when_the_user_switched_it_on(self):
+    def test_a_refused_page_of_a_host_that_the_user_switched_on_gives_its_status_too(self):
         check, net = checker({PAGE: (429, b"")}, items=[source("http://board-one/jobs", "forbidden", switched_on=True)])
-        self.assertRaises(job_fetch.Blocked, check, PAGE)
-        self.assertRaises(job_fetch.Blocked, check, PAGE)
-        self.assertEqual(net.asked, [PAGE])
+        self.assertEqual(check(PAGE), (429, ""))
+        self.assertEqual(check(PAGE), (429, ""))
+        self.assertEqual(net.asked, [PAGE, PAGE])
 
-    def test_a_block_of_one_host_does_not_stop_another_host(self):
-        check, _ = checker({**NO_RULES, PAGE: (403, b""), "http://board-two/robots.txt": (404, b""),
-                            "http://board-two/jobs/1": (200, b"x")})
-        self.assertRaises(job_fetch.Blocked, check, PAGE)
-        self.assertEqual(check("http://board-two/jobs/1"), (200, "x"))
-
-    def test_a_redirect_to_a_login_page_is_a_block(self):
+    def test_a_redirect_to_a_login_page_is_not_followed_and_its_status_is_given_back(self):
+        other = "http://board-one/jobs/2"
         for target in (b"http://board-one/login?next=1", b"http://board-one/authwall", b"../account/sign-in/"):
             robots.SEEN.clear()
-            check, net = checker({**NO_RULES, PAGE: (302, target)})
-            self.assertRaises(job_fetch.Blocked, check, PAGE)
-            self.assertRaises(job_fetch.Blocked, check, PAGE)
-            self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE])
+            check, net = checker({**NO_RULES, PAGE: (302, target), other: (200, b"x")})
+            self.assertEqual(check(PAGE), (302, ""))
+            self.assertEqual(check(other), (200, "x"))  # the host is not stopped
+            self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE, other])
 
-    def test_a_page_with_a_bot_check_is_a_block(self):
-        check, net = checker({**NO_RULES, PAGE: (200, b"<title>One moment</title> Verify you are human")})
-        self.assertRaises(job_fetch.Blocked, check, PAGE)
-        self.assertRaises(job_fetch.Blocked, check, PAGE)
-        self.assertEqual(net.asked.count(PAGE), 1)
-
-    def test_a_word_in_an_ad_is_no_block(self):
-        check, _ = checker({**NO_RULES, PAGE: (200, b"You sign in new staff and plan the logins of the hall.")})
+    def test_a_page_with_the_mark_of_a_bot_check_is_given_back_as_each_other_page(self):
+        """An open ad can hold such a mark in a script address: the caller judges the text of the page."""
+        page = b"<script src='challenge-platform.js'></script><h1>Lagerleiter</h1> Verify you are human"
+        check, net = checker({**NO_RULES, PAGE: (200, page)})
+        self.assertEqual(check(PAGE), (200, page.decode()))
         self.assertEqual(check(PAGE)[0], 200)
+        self.assertEqual(net.asked.count(PAGE), 2)
 
-    def test_the_pages_of_one_host_are_read_one_at_a_time(self):
-        busy, overlap = threading.Lock(), []
+    def test_the_pages_of_one_host_are_read_at_the_same_time(self):
+        both = threading.Barrier(2, timeout=5)  # with one page at a time the first read waits here and breaks the barrier
 
         def get(url):
-            if url.endswith("robots.txt"):
-                return 404, b""
-            overlap.append(not busy.acquire(blocking=False))
-            time.sleep(0.02)  # a slow page: with no lock the next thread starts here
-            busy.release()
-            return 200, b"x"
+            if not url.endswith("robots.txt"):
+                both.wait()
+            return (404, b"") if url.endswith("robots.txt") else (200, b"x")
 
         check = job_fetch.make_check([], get, PUBLIC)
-        threads = [threading.Thread(target=check, args=(f"http://board-one/jobs/{n}",)) for n in range(8)]
+        check.allowed(PAGE)  # the robots.txt is read before the two threads start
+        found = []
+        threads = [threading.Thread(target=lambda n=n: found.append(check(f"http://board-one/jobs/{n}"))) for n in range(2)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        self.assertEqual(overlap, [False] * 8)
+        self.assertEqual(found, [(200, "x")] * 2)
+
+
+class CharacterSets(Case):
+    def test_a_page_in_another_character_set_is_decoded_by_the_set_that_it_names(self):
+        page = '<html><head><meta charset="windows-1252"></head><body>Lagerleiter für Köln, Größe</body></html>'
+        check, _ = checker({**NO_RULES, PAGE: (200, page.encode("cp1252"))})
+        self.assertEqual(check(PAGE), (200, page))
+
+    def test_a_page_in_utf_8_stays_as_it_is_and_bad_bytes_with_no_named_set_are_replaced(self):
+        check, _ = checker({**NO_RULES, PAGE: (200, "Größe".encode()), "http://board-one/jobs/2": (200, b"Gr\xf6\xdfe")})
+        self.assertEqual(check(PAGE), (200, "Größe"))
+        self.assertEqual(check("http://board-one/jobs/2"), (200, "Gr\ufffd\ufffde"))
 
 
 class Browser:
@@ -384,6 +409,40 @@ class Browser:
         self.asked.append(url)
         status, last, text = self.pages[url]
         return status, last or url, text
+
+
+class Command(Case):
+    """The command of the page reader: the application command reads the live ad with it."""
+
+    def run_main(self, args, check):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {robots.LOG: os.devnull}), mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            code = job_fetch.main(args, check)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_read_prints_the_text_and_status_prints_the_status_of_a_page_that_is_gone(self):
+        browser = Browser({PAGE: (200, "", "# The ad")})
+        check, _ = checker({**NO_RULES, PAGE: (404, b"gone")}, readers={"crawl4ai": browser})
+        self.assertEqual(self.run_main(["read", PAGE], check)[:2], (0, "# The ad\n"))
+        self.assertEqual(self.run_main(["status", PAGE], check)[:2], (0, "status 404\ngone\n"))
+
+    def test_a_refusal_and_a_block_end_with_exit_3_and_print_no_text(self):
+        check, net = checker({"http://board-one/robots.txt": (200, b"User-agent: *\nDisallow: /\n")})
+        code, out, err = self.run_main(["read", PAGE], check)
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("forbidden", err)
+        robots.SEEN.clear()
+        check, _ = checker({**NO_RULES, PAGE: (403, b"")})
+        code, out, err = self.run_main(["status", PAGE], check)
+        self.assertEqual((code, out), (3, ""))
+        self.assertIn("blocked", err)
+        self.assertIn("no other way", err)
+
+    def test_a_page_that_gives_no_text_is_exit_1_and_a_wrong_call_is_exit_2(self):
+        check, _ = checker(NO_RULES, readers={"crawl4ai": Browser({PAGE: (500, "", "")})})
+        self.assertEqual(self.run_main(["read", PAGE], check)[0], 1)
+        for args in ([], ["read"], ["open", PAGE], ["read", PAGE, PAGE]):
+            self.assertEqual(self.run_main(args, check)[0], 2, args)
 
 
 class ReadThroughABrowser(Case):
@@ -406,23 +465,24 @@ class ReadThroughABrowser(Case):
         self.assertRaises(PermissionError, check.read, PAGE)
         self.assertEqual(browser.asked, [])
 
-    def test_a_block_stops_the_host_for_each_reader(self):
+    def test_a_refusal_is_raised_for_its_one_page_and_the_next_read_asks_again(self):
+        other = "http://board-one/jobs/2"
         for status in (403, 429):
             robots.SEEN.clear()
-            check, browser = self.reader({PAGE: (status, "", "")})
-            self.assertRaises(job_fetch.Blocked, check.read, PAGE)
+            check, browser = self.reader({PAGE: (status, "", ""), other: (200, "", "# list")}, **{other: (200, b"x")})
             self.assertRaises(job_fetch.Blocked, check.read, PAGE)
             self.assertRaises(job_fetch.Blocked, check.read, PAGE, "jina")
-            self.assertRaises(job_fetch.Blocked, check, PAGE)
-            self.assertEqual(browser.asked, [PAGE])
+            self.assertEqual(check.read(other), "# list")  # the host is not stopped
+            self.assertEqual(check(other), (200, "x"))
+            self.assertEqual(browser.asked, [PAGE, PAGE, other])
 
-    def test_a_bot_check_and_a_login_page_are_blocks(self):
+    def test_a_bot_check_and_a_login_page_are_refusals_of_their_one_page(self):
         for answer in ((200, "", "Please verify you are human"), (200, "http://board-one/login", "Sign in")):
             robots.SEEN.clear()
-            check, browser = self.reader({PAGE: answer})
+            check, browser = self.reader({PAGE: answer, "http://board-one/jobs/2": (200, "", "# list")})
             self.assertRaises(job_fetch.Blocked, check.read, PAGE)
-            self.assertRaises(job_fetch.Blocked, check.read, PAGE)
-            self.assertEqual(browser.asked, [PAGE])
+            self.assertEqual(check.read("http://board-one/jobs/2"), "# list")
+            self.assertEqual(browser.asked, [PAGE, "http://board-one/jobs/2"])
 
     def test_the_text_is_dropped_when_the_browser_ends_on_a_host_that_is_not_read(self):
         check, _ = self.reader({PAGE: (200, "http://board-two/x", "text")}, items=[source("http://board-two/jobs", "unclear")])
@@ -435,38 +495,28 @@ class ReadThroughABrowser(Case):
         check, _ = self.reader({PAGE: (200, "http://board-one/private/x", "text")}, **rules)
         self.assertRaises(PermissionError, check.read, PAGE)
 
-    def test_a_block_on_the_last_host_stops_that_host_too(self):
+    def test_a_refusal_on_the_last_host_does_not_stop_that_host(self):
         other = "http://board-two/jobs/1"
         check, browser = self.reader({PAGE: (403, "http://board-two/stop", ""), other: (200, "", "x")},
                                      **{"http://board-two/robots.txt": (404, b"")})
         self.assertRaises(job_fetch.Blocked, check.read, PAGE)
-        self.assertRaises(job_fetch.Blocked, check.read, other)
-        self.assertEqual(browser.asked, [PAGE])
+        self.assertEqual(check.read(other), "x")
+        self.assertEqual(browser.asked, [PAGE, other])
 
-    def test_a_block_of_the_outside_reader_stops_it_for_each_host(self):
+    def test_a_refusal_of_the_outside_reader_does_not_stop_it_for_the_next_page(self):
         other = "http://board-two/jobs/1"
         asked = []
 
-        def refused(url):
+        def outside(url):
             asked.append(url)
-            raise job_fetch.Blocked("refused")
+            if url == PAGE:
+                raise job_fetch.Blocked("refused")
+            return 200, url, "x"
 
-        local = Browser({other: (200, "", "x")})
-        check, _ = checker({**NO_RULES, "http://board-two/robots.txt": (404, b"")},
-                           readers={"crawl4ai": local, "jina": refused})
-        self.assertRaises(job_fetch.Blocked, check.read, PAGE, "jina")
-        self.assertRaises(job_fetch.Blocked, check.read, other, "jina")
-        self.assertEqual(asked, [PAGE])
-        self.assertEqual(check.read(other), "x")  # the local reader goes on with the other host
-
-    def test_a_block_of_the_site_through_the_outside_reader_stops_the_site_only(self):
-        other = "http://board-two/jobs/1"
-        check, browser = self.reader({PAGE: (403, "", ""), other: (200, "", "x")},
-                                     **{"http://board-two/robots.txt": (404, b"")})
-        self.assertRaises(job_fetch.Blocked, check.read, PAGE, "jina")
+        check, _ = checker({**NO_RULES, "http://board-two/robots.txt": (404, b"")}, readers={"jina": outside})
         self.assertRaises(job_fetch.Blocked, check.read, PAGE, "jina")
         self.assertEqual(check.read(other, "jina"), "x")
-        self.assertEqual(browser.asked, [PAGE, other])
+        self.assertEqual(asked, [PAGE, other])
 
     def test_another_status_raises(self):
         check, _ = self.reader({PAGE: (500, "", "")})
@@ -545,32 +595,44 @@ class Readers(Case):
                 else:
                     os.environ[settings.VARIABLE] = before
 
-    def test_the_outside_reader_makes_one_request_also_after_a_429(self):
-        asked = []
+    class Answer:
+        status = 200
 
-        def refuse(request, timeout=None):
-            asked.append(request.full_url)
-            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+        def __init__(self, text):
+            self.text = text
 
-        self.assertRaises(job_fetch.Blocked, job_fetch.jina, PAGE, refuse)
-        self.assertEqual(asked, ["https://%s/%s" % (job_fetch.OUTSIDE["jina"], PAGE)])
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size):
+            return self.text.encode()
+
+    def test_the_outside_reader_asks_one_more_time_after_a_429_and_no_third_time(self):
+        self.assertEqual(job_fetch.JINA_WAIT, 30)
+        address = "https://%s/%s" % (job_fetch.OUTSIDE["jina"], PAGE)
+        for answers, result in (([429, "# list"], (200, PAGE, "# list")), ([429, 429], job_fetch.Blocked), ([403], job_fetch.Blocked),
+                                ([500], (500, PAGE, ""))):
+            asked, waits, left = [], [], list(answers)
+
+            def site(request, timeout=None):
+                asked.append(request.full_url)
+                answer = left.pop(0)
+                if isinstance(answer, int):
+                    raise urllib.error.HTTPError(request.full_url, answer, "refused", {}, None)
+                return self.Answer(answer)
+
+            if result is job_fetch.Blocked:
+                self.assertRaises(job_fetch.Blocked, job_fetch.jina, PAGE, site, waits.append)
+            else:
+                self.assertEqual(job_fetch.jina(PAGE, site, waits.append), result)
+            self.assertEqual(asked, [address] * len(answers))
+            self.assertEqual(waits, [job_fetch.JINA_WAIT] * (answers[0] == 429))
 
     def test_the_outside_reader_gives_the_status_of_the_site_from_its_warning_line(self):
-        class Answer:
-            status = 200
-
-            def __init__(self, text):
-                self.text = text
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-            def read(self, size):
-                return self.text.encode()
-
+        Answer = self.Answer
         blocked = "Title: \n\nURL Source: %s\n\nWarning: Target URL returned error 403: Forbidden\n\nMarkdown Content:\n" % PAGE
         self.assertEqual(job_fetch.jina(PAGE, lambda request, timeout=None: Answer(blocked))[0], 403)
         plain = "Title: Lagerleiter\n\nMarkdown Content:\nYou write a warning: no error 403 here.\n"

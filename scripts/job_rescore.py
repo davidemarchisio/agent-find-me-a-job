@@ -4,8 +4,8 @@
   python3 scripts/job_rescore.py         score again each role that has a saved ad and no application
   python3 scripts/job_rescore.py --dry   print the number of roles and of model calls: no model call, no change
 
-Exit 0: each role was scored. Exit 3: the run stopped at the token value or the model gave no score;
-the lines say which. Exit 1: the run did not start, or an error stopped it; the line says which.
+Exit 0: each role was scored. Exit 3: an error stopped the scoring or the model gave no score for
+some roles; the lines say which. Exit 1: the run did not start, or an error stopped it; the line says which.
 After an error of the board the new scores are saved already.
 
 The rules:
@@ -14,9 +14,9 @@ The rules:
   job (job_same) get one score. A job with an application, and a closed role, are not scored again.
 - A dated copy of the state of the search is made first. No source is read.
 - The run is one run by scripts: it has its own folder in the folder of the runs, and its tokens
-  count in the run list and in the week. It stops when its tokens reach the value
-  profile.limits.daily_search_tokens; the value 0 never stops it. The model calls that run at
-  that moment (job_pass.WORKERS at most) still end. A role that was not scored keeps its old score. The next run with the same scoring rules goes on after the last role that was scored.
+  count in the run list and in the week. No token value stops it: it scores each role. When an
+  error or a model that is down stops it, a role that was not scored keeps its old score, and the
+  next run with the same scoring rules goes on after the last role that was scored.
 - A job card in todo gets the new fit in its title. Its horizon changes when the fit moves to
   another horizon and the card still has the horizon of the old fit: a horizon that the user or a
   company limit set stays. A card in another column gets a note only.
@@ -49,7 +49,6 @@ LABEL = "rescore"  # the name of the run in its folder and in the run list
 AGAIN = (*job_same.USABLE, "score_failed")  # the states of a row that is scored again
 RESET = ("drop_reason", *job_pass.COPIED)  # the columns that the scorer fills
 SEARCH = "python3 scripts/job_run.py daily"
-LIMIT = "profile.limits.daily_search_tokens"
 
 
 class RescoreError(Exception):
@@ -74,8 +73,10 @@ def groups(con, done=()):
 
 def _restore(con, before, keys):
     """Each row of keys that still waits copies the new score of its job. A row whose job got none gets
-    its old state back. Returns the keys with their old state."""
+    its old state back, also a row whose model call failed two times: a model that is down must not
+    remove a saved score. Returns the keys with their old state."""
     marks = ",".join("?" * len(keys))
+    job_pass.wait_again(con, keys)  # a model call that failed two times is no score: the old state comes back below
     waits = [k for (k,) in con.execute(f"select key from jobs where status='new' and key in ({marks})", keys)]
     job_pass._copy(con, job_same.jobs(con), waits)
     old = [k for (k,) in con.execute(f"select key from jobs where status='new' and key in ({marks})", keys)]
@@ -84,19 +85,6 @@ def _restore(con, before, keys):
             con.execute(f"update jobs set status=?, {', '.join(c + '=?' for c in RESET)} where key=?",
                         (before[key]["status"], *(before[key][c] for c in RESET), key))
     return old
-
-
-class TokenStop(Exception):
-    """The tokens of the run reached the value: no more model call."""
-
-
-def _capped(scorer, folder, limit):
-    """The scorer, with a stop before each call when the tokens of the run reached limit (0: no stop)."""
-    def call(ads):
-        if limit and job_run.tokens(folder) >= limit:
-            raise TokenStop()
-        return scorer(ads)
-    return call
 
 
 def _fit(rows):
@@ -145,12 +133,12 @@ def _cards(before, rows, scored, tasks, board, day):
     return moved, fell
 
 
-def rescore(db, scorer, now, board, folder, limit=0, done=(), backup_dir=None):
+def rescore(db, scorer, now, board, done=(), backup_dir=None):
     """Score the saved roles again and change their cards. Returns the report: counts, and the keys that were scored.
 
     The card list is read first, and then the dated copy is made: a board that cannot be read stops
-    the run before a change. scorer is the scorer of the search pass (job_scorer.make_scorer); its
-    token lines are in folder. limit: the tokens at which the run stops, 0 for no stop."""
+    the run before a change. scorer is the scorer of the search pass (job_scorer.make_scorer). No
+    token value stops the run."""
     tasks = board("list")
     if not isinstance(tasks, list):
         raise RescoreError("the board gave no card list: nothing was scored")
@@ -166,7 +154,7 @@ def rescore(db, scorer, now, board, folder, limit=0, done=(), backup_dir=None):
                             [(key,) for key in keys])
         error = None
         try:
-            job_pass._score(con, _capped(scorer, folder, limit))
+            job_pass._score(con, scorer)
         except Exception as e:  # the roles that have a new score keep it: their cards must still follow
             error = type(e).__name__
         finally:  # also after a stop by the user: no row stays with no score
@@ -174,13 +162,9 @@ def rescore(db, scorer, now, board, folder, limit=0, done=(), backup_dir=None):
         rows = [dict(r) for r in con.execute("select * from jobs order by rowid")]
     finally:
         con.close()
-    scored, used, stop = set(keys) - set(old), job_run.tokens(folder), ""
+    scored, stop = set(keys) - set(old), ""
     if error:  # the text of the error can hold a path or a value of an ad: only its kind is kept
         stop = f"An error stopped the scoring ({error}). Each role that was not scored keeps its old score."
-    elif old and limit and used >= limit:
-        stop = (f"The token value of one run by scripts is reached: {used / 1e6:.1f}M of {limit / 1e6:.1f}M. The run "
-                "stopped, and each role that was not scored keeps its old score. To score the other roles, raise the "
-                f"value (python3 scripts/settings.py set {LIMIT} NUMBER) and run the command again.")
     elif old:
         stop = "The model gave no score for some roles: they keep their old score. Run the command again later."
     moved, fell = _cards(before, rows, scored, tasks, board, now.strftime(job_cards.date_format()))
@@ -251,7 +235,7 @@ def run(now, scorer=None, board=None):
         report = {"scored": [], "stop": "the run stopped with an error"}
         try:
             report = rescore(db, scorer or job_scorer.make_scorer(folder / "tokens.jsonl"), now,
-                             board or job_cards.board_cli, folder, settings.get(LIMIT), done)
+                             board or job_cards.board_cli, done)
         finally:  # the tokens that were used are in the log in each case
             summary.update({k: v for k, v in report.items() if k != "scored"},
                            scored=sorted({*done, *report["scored"]}) if report["stop"] else report["scored"],

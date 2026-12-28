@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
-"""The four limits of the profile. Two of them stop work, two of them only warn.
+"""The limits of the profile. One of them stops work by default, one stops work only when the user sets it, and
+the others only warn.
 
-  python3 scripts/limits.py status        the four values, what this week used, and what each limit does
-  python3 scripts/limits.py application   exit 0: one more application may start. Exit 3: the limit is reached
+  python3 scripts/limits.py status        the values, what this week used, and what each limit does
+  python3 scripts/limits.py application   exit 0: one more application may start. Exit 3: the limit that the user set is reached
   python3 scripts/limits.py agents        exit 0: the agents search may go on. Exit 3: save and stop
 Exit 1: the settings or the tracker cannot be read, so there is no count: no new work. Exit 2: the call is wrong.
 
-These two stop work:
-  profile.limits.applications_week    the applications of one week. The count is the number of rows of the
-                                      tracker with a date in the week, in each stage: a row that is prepared
-                                      and not sent counts, because its documents are made. The application
-                                      command asks before it starts work on one application.
+This one stops work:
   profile.limits.agents_week_tokens   the tokens of the agents in one week: the lines of the files
                                       agent_tokens.jsonl in the run folders of the week, and the tokens that
                                       the agents of setup reported in the week (the region step and the
                                       sources step). The agents search asks before each part of its work.
-These two only warn, and the work goes on:
+                                      The value 0 permits nothing.
+This one has no value by default, and then the applications of one week have no limit:
+  profile.limits.applications_week    the applications of one week. Only the user sets it
+                                      (python3 scripts/settings.py set profile.limits.applications_week NUMBER),
+                                      and `clear` in place of `set` removes it. With a value, the count is the
+                                      number of rows of the tracker with a date in the week, in each stage: a
+                                      row that is prepared and not sent counts, because its documents are
+                                      made. The application command asks before it starts work on one
+                                      application. The value 0 permits nothing.
+These only warn, and the work goes on:
   profile.limits.daily_search_tokens  the tokens of one search by scripts (scripts/job_run.py prints the
                                       warning and keeps it in pass.json). The first search of a new user is
-                                      not held to this value: it is larger than a later one. One run is
-                                      held to it: the run that scores the saved roles again
-                                      (scripts/job_rescore.py) stops when its tokens reach this value.
-  profile.limits.week_tokens          the tokens of all searches of one week (the table of the weeks in
-                                      runs.md, scripts/run_metrics.py).
-The value 0: a limit that stops work permits nothing, and a limit that warns gives no warning.
+                                      not held to this value: it is larger than a later one.
+  profile.limits.week_tokens          the aim for the tokens of all searches of one week, and
+  profile.limits.week_max_tokens      the most tokens of one week (the table of the weeks in runs.md,
+                                      scripts/run_metrics.py). A warning comes from 80% of each value.
+Each of these three is 0 by default, and 0 gives no warning: the number of tokens that a user plans
+for one search and for one week is a value of that user, so the user sets it in the profile.
 
 The week starts on the day that the first pack of the user names (region.<pack>.week_start, a day name
 in English and in small letters). A pack that names no day starts the week on Monday.
@@ -65,9 +71,22 @@ def applications(day=None):
     return sum(1 for date in dates if date and first <= date < end)
 
 
+def applications_limit():
+    """The limit of applications of one week that the user set, or None: no value, so no limit."""
+    try:
+        return settings.get("profile.limits.applications_week")
+    except settings.SettingsError as error:
+        if not str(error).startswith("missing:"):
+            raise
+        return None
+
+
 def application_stop(day=None):
-    """Why no new application may start, or an empty text."""
-    limit, used, (first, end) = settings.get("profile.limits.applications_week"), applications(day), week(day)
+    """Why no new application may start, or an empty text. With no limit of the user it is always empty."""
+    limit = applications_limit()
+    if limit is None:
+        return ""
+    used, (first, end) = applications(day), week(day)
     if used < limit:
         return ""
     return (f"The limit of applications is reached: {used} of {limit} in the week from {first}. This limit stops work: "
@@ -125,7 +144,7 @@ def agents_stop(day=None, runs=None):
 def daily_warning(tokens, first=False):
     """The warning for the tokens of one search by scripts, or an empty text. first: the first search of a new user."""
     limit = settings.get("profile.limits.daily_search_tokens")
-    if first or not limit or tokens <= limit:
+    if first or not limit or tokens <= limit:  # 0, the default: no warning for one search
         return ""
     return (f"WARNING: this search used {tokens / 1e6:.1f}M tokens. The daily value is {limit / 1e6:.1f}M. "
             "This value only warns: the search was not stopped.")
@@ -134,14 +153,17 @@ def daily_warning(tokens, first=False):
 def status(day=None):
     first = week(day)[0]
     get = lambda name: settings.get(f"profile.limits.{name}")  # noqa: E731
-    used, setup = agents_tokens(day), setup_tokens(day)
+    used, setup, most = agents_tokens(day), setup_tokens(day), applications_limit()
+    warns = lambda name: f"{get(name) / 1e6:.1f}M tokens. This value only warns." if get(name) else "no value: no warning."  # noqa: E731
     return "\n".join([
         f"The week started on {first}.",
-        f"applications: {applications(day)} of {get('applications_week')} in this week. This limit stops work.",
+        f"applications: {applications(day)} in this week. " + ("No limit is set: no application is stopped." if most is None
+                                                            else f"The limit that you set is {most}. This limit stops work."),
         f"agents search: {used / 1e6:.1f}M of {get('agents_week_tokens') / 1e6:.1f}M tokens in this week"
         + (f" ({used} tokens, {setup} of them reported by setup)" if setup else "") + ". This limit stops work.",
-        f"one search by scripts: {get('daily_search_tokens') / 1e6:.1f}M tokens. This value only warns.",
-        f"all searches of one week: {get('week_tokens') / 1e6:.1f}M tokens. This value only warns.",
+        f"one search by scripts: {warns('daily_search_tokens')}",
+        f"all searches of one week, the aim: {warns('week_tokens')}",
+        f"all searches of one week, the most: {warns('week_max_tokens')}",
     ])
 
 

@@ -42,8 +42,10 @@ class FakeAsk:
 
 
 def built(path, when, *replies):
-    job_aliases.build(FakeAsk(*replies or ['["x"]'] * len(TRACKS)), when, path)
-    return job_aliases.accept(when, path)
+    """A build. With no list yet it writes the list; over a list it is a proposal, and this accepts it."""
+    first = not path.exists()
+    tracks = job_aliases.build(FakeAsk(*replies or ['["x"]'] * len(TRACKS)), when, path)
+    return tracks if first else job_aliases.accept(when, path)
 
 
 class TitleListTest(ExamplePerson):
@@ -56,7 +58,7 @@ class TitleListTest(ExamplePerson):
     def saved(self):
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def test_build_asks_one_time_for_each_track_of_the_profile_and_saves_a_proposal(self):
+    def test_the_first_build_asks_one_time_for_each_track_and_writes_the_list_with_no_accept(self):
         ask = FakeAsk(*[f'Here you go:\n```json\n["Leiter {t}", "Leiter {t}", " "]\n```' for t in TRACKS])
         job_aliases.build(ask, NOW, self.path)
         self.assertEqual(len(ask.prompts), len(TRACKS))
@@ -66,10 +68,7 @@ class TitleListTest(ExamplePerson):
             self.assertIn(", ".join(profile["languages"]), prompt)
             self.assertIn(", ".join(profile["targets"]["titles"]), prompt)
             self.assertIn(", ".join(job_levels.words_from(job_levels.floor())), prompt)
-        self.assertFalse(self.path.exists())  # the first build is a proposal too
-        self.assertEqual(json.loads(job_aliases.proposal_path(self.path).read_text(encoding="utf-8")),
-                         {"tracks": {t: [f"Leiter {t}"] for t in TRACKS}})  # no title two times, no blank title
-        job_aliases.accept(NOW, self.path)
+        # there was no list: the build wrote it at once, and a search can read it. No title two times, no blank title
         self.assertEqual(job_flags.load_aliases(self.path), {t: [f"Leiter {t}"] for t in TRACKS})
         self.assertEqual((self.saved()["built"], self.saved()["reviewed"]), (NOW.date().isoformat(),) * 2)
         self.assertFalse(job_aliases.proposal_path(self.path).exists())
@@ -81,15 +80,20 @@ class TitleListTest(ExamplePerson):
         self.assertFalse(self.path.exists())
         self.assertFalse(job_aliases.proposal_path(self.path).exists())
 
-    def test_build_keeps_a_title_in_the_first_track_only_and_replaces_an_old_proposal(self):
+    def test_build_keeps_a_title_in_the_first_track_only_and_removes_an_old_proposal(self):
         job_aliases.proposal_path(self.path).write_text('{"add": {"A": ["Stale"]}, "remove": {}}', encoding="utf-8")
         tracks = built(self.path, NOW, '["Shared", "Only one"]', '["shared", "Only two"]')
         self.assertEqual(tracks, {TRACKS[0]: ["Shared", "Only one"], TRACKS[1]: ["Only two"]})
+        self.assertEqual(job_flags.load_aliases(self.path), tracks)
+        self.assertFalse(job_aliases.proposal_path(self.path).exists())  # a proposal with no list is applied to no list
 
     def test_a_build_over_a_list_changes_nothing_before_accept(self):
         built(self.path, NOW)
         job_aliases.build(FakeAsk(*['["y"]'] * len(TRACKS)), NOW, self.path)
-        self.assertEqual(job_flags.load_aliases(self.path)[TRACKS[0]], ["x"])
+        self.assertEqual(job_flags.load_aliases(self.path)[TRACKS[0]], ["x"])  # the second build is a proposal
+        self.assertEqual(json.loads(job_aliases.proposal_path(self.path).read_text(encoding="utf-8"))["tracks"][TRACKS[0]], ["y"])
+        job_aliases.accept(NOW, self.path)
+        self.assertEqual(job_flags.load_aliases(self.path)[TRACKS[0]], ["y"])
 
     def test_a_profile_with_no_tracks_builds_nothing(self):
         make_person(self, profile={"targets.tracks": None})
@@ -153,7 +157,12 @@ class TitleListTest(ExamplePerson):
     def test_the_commands_end_with_exit_0_and_a_wrong_call_prints_the_usage(self):
         code, out, err = self.command("build", ask=FakeAsk(*['["x"]'] * len(TRACKS)))
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("accept", out)
+        self.assertIn("The title list is written.", out)  # the first build: no accept step
+        self.assertNotIn("accept", out)
+        self.assertEqual(self.command("accept")[0], 1)  # there is no proposal
+        code, out, err = self.command("build", ask=FakeAsk(*['["y"]'] * len(TRACKS)))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("accept", out)  # over a list: a proposal
         self.assertEqual(self.command("accept"), (0, "Applied.\n", ""))
         self.assertEqual(self.command("check"), (0, "The title list is current.\n", ""))
         with self.assertRaises(SystemExit) as stop:

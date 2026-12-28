@@ -80,6 +80,34 @@ class Sources(Person):
         self.assertEqual([s["name"] for s in found], ["agent:Lagerboerse", "agent:Logistikmarkt", "agent:Fachportal"])
         self.assertEqual({(s["enabled"], s["pack"]) for s in found}, {(True, "de")})
 
+    def test_the_career_site_of_an_employer_that_no_script_can_read_is_read_by_an_agent_by_itself(self):
+        """Setup saves such an employer with the reader type browser, and it writes the switch: the weekly
+        agents search reads the career site with no other step of the user. The user can switch it off."""
+        import setup_sources  # here: only this test needs the tool of setup
+        self.person([])
+        career = "https://karriere.kranwerk.example/stellen"
+        with mock.patch.object(setup_sources, "optional", lambda pack: {}), mock.patch.object(setup_sources, "_shipped", lambda pack: []):
+            setup_sources.start("de", today=TODAY)
+            setup_sources.add("de", site("Kranwerk", career, "unclear"))
+        status = sources.load("de")[0]["status"]["browser"]
+        self.assertEqual(sources.shown(status, TODAY), "unclear, on by default")
+        asked = []
+
+        def agent(text, *_, **_k):
+            asked.append(text)
+            return reply({**role(), "company": "Kranwerk", "url": "https://karriere.kranwerk.example/stellen/1"}, {"done": True})
+
+        (found,) = self.found(agent)
+        self.assertEqual((found["name"], found["enabled"]), ("agent:Kranwerk", True))
+        self.assertEqual([lead["company"] for lead in found["fetch"]()], ["Kranwerk"])
+        self.assertIn(f"Read the job list of Kranwerk at {career} in a browser.", asked[0])
+        self.assertIn("Use no login", asked[0])
+        setup_sources.switch("de", career, False)
+        (found,) = self.found(agent)
+        self.assertEqual(found["enabled"], False)  # the "off" of the user: no agent starts
+        self.assertRaises(jas.Refused, found["fetch"])
+        self.assertEqual(len(asked), 1)
+
     def test_the_command_names_a_name_of_no_source_and_starts_no_agent(self):
         out, err = io.StringIO(), io.StringIO()
         agent = mock.Mock(return_value=reply({"done": True}))
@@ -107,7 +135,8 @@ class Sources(Person):
         written = setup_sources.write_default_readers("de")
         self.assertEqual(setup_sources.write_default_readers("de"), [])  # one time only
         names = ["StepStone", "Interamt", "Wellfound", "Welcome to the Jungle", "Experteer", "t3n", "academics.de"]
-        self.assertEqual(sorted(written), sorted(f"{name} (browser)" for name in names))
+        feed = "service.bund.de (api)"  # the one feed of the pack with unclear terms: each source of the pack is on by default
+        self.assertEqual(sorted(written), sorted([feed, *(f"{name} (browser)" for name in names)]))
         found = jas.sources(TODAY, ports=NUMBERS)
         self.assertEqual({s["name"] for s in found if s["enabled"]}, {f"agent:{name}" for name in [*names, "JOIN"]})
         for source in sources.load("de"):

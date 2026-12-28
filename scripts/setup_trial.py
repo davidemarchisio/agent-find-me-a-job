@@ -75,21 +75,21 @@ ASK_USAGE = ("plan share: no script can read it. Ask the user to type /usage and
 TEXT = (
     "Applications are the main cost, not the search. In this trial, setup used {setup} tokens, one search {search}, "
     "and one application {application}. That was {five}% of your 5-hour limit and {week}% of your weekly limit.",
-    "Limits now: {applications} applications a week and {agents} tokens for the weekly agents search. These two stop "
-    "work. The daily and week values for the search only warn.",
+    "Limits now: {agents} tokens for the weekly agents search. This limit stops work. The limit of applications of one "
+    "week: {applications}. The token values for the search only warn.",
     "If you reach the limit of your Claude plan, the session ends with no warning. Your work is saved after each part.",
     "If usage credits are on in your account, work goes on at API prices. Check this before you start many applications.",
 )
 NEXT = (
     "python3 scripts/job_run.py daily: one search",
-    "/apply <number of a job card>: one application. It stops before submission.",
+    "/apply <number of a job card>: one application, from the ad to the sent application.",
     "/update: get the new version of the system.",
     "/setup check: test everything. It changes nothing.",
 )
 OPTIONAL = (
     "/setup portfolio: the templates of work samples",
     "/setup cowork: the tracker skill and the copy hook for Claude Desktop",
-    "/setup timer: the scheduled update of the tracker. It is off until you run this command.",
+    "/setup timer: the scheduled update of the tracker, when you answered \"later\" in the accounts step.",
 )
 
 
@@ -226,8 +226,14 @@ def fixed_text(pack):
         elif not setup_limited.search_runs(pack):
             numbers["search"] = "0 (no search ran)"
     return [line.format(**numbers, five=_share("five"), week=_share("week"),
-                        applications=settings.get("profile.limits.applications_week"),
+                        applications=_applications(),
                         agents=settings.get("profile.limits.agents_week_tokens")) for line in TEXT]
+
+
+def _applications():
+    """The limit of applications of one week, as words of the last screen."""
+    most = limits.applications_limit()
+    return "none, until you set one" if most is None else str(most)
 
 
 def _not_sent():
@@ -268,10 +274,10 @@ def end(pack, today=None, cards=None):
     accepted = _get("limits")
     get = lambda name: settings.get(f"profile.limits.{name}")  # noqa: E731
     return [*text, "",
-            f"The application of the trial counts as one of your {get('applications_week')} applications of this week. Its row in "
+            "The application of the trial is one application of this week. Its row in "
             f"the tracker has the stage \"{NOT_SENT}\": a later search still shows this job, and you can apply for it.",
-            f"The values that only warn: {get('daily_search_tokens')} tokens for one search, {get('week_tokens')} tokens for "
-            "all searches of one week.",
+            f"The values that only warn (0: no warning): {get('daily_search_tokens')} tokens for one search, and for all "
+            f"searches of one week {get('week_tokens')} tokens as the aim and {get('week_max_tokens')} tokens as the most.",
             f"The limits were accepted on {accepted}." if accepted else "Do you accept these limits? (ok / change)",
             "", "Next commands:", *(f"  - {line}" for line in NEXT),
             "Optional parts:", *(f"  - {line}" for line in OPTIONAL),

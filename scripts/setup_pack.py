@@ -4,7 +4,7 @@
 Commands:
   setup_pack.py notice              the facts of the one notice before the first costly step
   setup_pack.py approve             record the yes of the user for the region step and the sources step,
-                                    and save the four limits in the profile
+                                    and save the four token values of the limits in the profile
   setup_pack.py copy [--over]       copy the shipped pack of the country to the personal folder
   setup_pack.py rules               the weak rules: those with the state "not confirmed"
   setup_pack.py rules cv            the rules of a CV, to compare with the old CV of the user
@@ -50,7 +50,8 @@ import setup_state  # noqa: E402
 import verify_application  # noqa: E402
 
 STOP = 3  # the exit code of "save and stop", as in scripts/setup_sources.py
-LIMITS = ("agents_week_tokens", "applications_week", "daily_search_tokens", "week_tokens")
+# the limit of applications of one week is not here: it has no value until the user sets one
+LIMITS = ("agents_week_tokens", "daily_search_tokens", "week_tokens", "week_max_tokens")
 CV = ("cv_length", "photo_personal_data", "dates", "date_form", "paper", "section_order", "skills")
 LETTER = ("letter_length", "letter_counts", "greeting_closing", "formality", "self_promotion", "words_to_avoid",
           "salary")
@@ -316,7 +317,7 @@ def main(args, stdin=None):
             print("\n".join(notice()))
         elif command == "approve" and not rest:
             approve()
-            print("approved: the region step and the sources step. The four limits are saved in the profile")
+            print("approved: the region step and the sources step. The four token values of the limits are saved in the profile")
         elif command == "copy" and rest in ([], ["--over"]):
             print("\n".join(copy(over=bool(rest))))
         elif command == "rules" and rest in ([], ["cv"], ["letter"], ["all"]):

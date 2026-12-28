@@ -4,6 +4,12 @@
   python3 scripts/job_run.py daily [--senior]
   python3 scripts/job_run.py weekly [--senior]
   python3 scripts/job_run.py agents [--senior]
+  python3 scripts/job_run.py due                 which search "a search" means today, in one line. It runs none.
+
+"A search" with no name is the weekly search when the last weekly search is WEEKLY_EVERY (7) days old or
+older, or when no weekly search ran yet. If not, it is the daily search. The command due says which, and
+why: its first word is the name of the search. The search skill asks it and starts that search, so the
+weekly search, the agents search and the expiry sweep run each week with no order by name.
 
 The weekly search starts the agents search in its own process, when one source of the user is on for
 an agent in a browser (scripts/job_agent_sources.py); the output of that process is the file agents.log
@@ -27,7 +33,7 @@ The sources are the sources of the packs of the user that a reader of the system
 (job_sources.search_sources), the leads by hand (the file settings.path("leads")), and the job alert
 emails of the user when the alert reader is on (job_alerts.source). A source
 with a status that is off is not read and is listed as "off". A source that fails is recorded,
-and the search goes on. A lead by hand with a link to a source that is not switched on is refused.
+and the search goes on. Each lead by hand is kept, whatever the host of its link is.
 
 Searches take turns: a search writes the state file only while it holds the lock file LOCK in the
 folder of the runs. A search that was stopped before its end (Ctrl-C, a crash, a dead model) and
@@ -47,12 +53,17 @@ The folder of one search, settings.path("runs")/<date>-<daily, weekly or agents>
                 count of the roles to judge by hand (needs_check), the tokens,
                 the error of the run if there is one, score_errors (the error of each failed call
                 of the scorer: the mistakes log), expired (weekly: the roles that the sweep closed),
-                not_confirmed (the roles that the expiry check could not confirm as open),
                 test_again (each source that gave no ad in the last QUIET searches: setup tests it
                 again), leakage (agents: what the leakage sample found that no other source found,
                 scripts/job_leakage.py), rubric_warning and limit_warning (the tokens of the search are over the daily
-                value of the profile: a warning only, the search is never stopped for it. The first
-                search of a new user gets no such warning. scripts/limits.py holds the four limits).
+                value of the profile: a warning only, the search is never stopped for it. The value
+                is 0 by default: no warning. The first search of a new user gets no such warning.
+                scripts/limits.py holds the limits).
+  session.txt   the session of the agent program that started a daily or a weekly search (the
+                variable CLAUDE_CODE_SESSION_ID), written by the search itself: the run list
+                then adds the tokens and the interruptions of that session to the row of the
+                search. A search that a plain shell started has no such file. The agents search
+                writes none: the weekly search started it, and its session would count two times.
 Each search ends with the rebuild of the run list (the file runs.md in the folder of the runs) from
 the logs of all runs.
 
@@ -95,7 +106,9 @@ import sources  # noqa: E402
 DAILY_DAYS, WEEKLY_DAYS = 3, 8  # one day of overlap
 QUIET = 3  # searches in a row with no ad, after which a source is tested again
 TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+WEEKLY_EVERY = 7  # days: "a search" is the weekly search when the last weekly search is this old or older
 LOCK = "pass.lock"  # in the folder of the runs: the state file has one writer
+SESSION = "CLAUDE_CODE_SESSION_ID"  # the agent program sets it in each session
 AGENTS_LOCK = "agents.lock"  # in the folder of the runs: an agents search holds it from its start to its end
 LOCKED = {errno.EAGAIN, errno.EACCES}  # the lock file is held by another process
 NO_DIR_SYNC = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP}  # a file system that cannot sync a folder
@@ -205,7 +218,7 @@ def pass_sources(label, today, folder=None):
     folder: the folder of the search, for the log of the model calls of the alert reader."""
     days = DAILY_DAYS if label == "daily" else WEEKLY_DAYS
     hand = {"name": job_pass.HAND, "enabled": True,
-            "fetch": lambda: job_sources.inbox(settings.path("leads"), sources.load_all())}
+            "fetch": lambda: job_sources.inbox(settings.path("leads"))}
     alerts = job_alerts.source(days, folder)
     return [hand] + job_sources.search_sources(today, days) + ([alerts] if alerts else [])
 
@@ -332,25 +345,22 @@ def quiet_sources(con, names):
     return quiet
 
 
-def note_unconfirmed(db, board, tasks):
-    """One note on the card of each role with the mark "not confirmed open". Returns the number of such roles."""
-    con = job_state.connect(db)
-    try:
-        marked = con.execute("select card_id from jobs where open_check=? and status not in ('expired', 'applied')",
-                             (job_pass.NOT_CONFIRMED,)).fetchall()
-    finally:
-        con.close()
-    text = f"{job_pass.NOT_CONFIRMED}: the source of this ad is off and no page of the employer is known. Close the card by hand when the job is gone."
-    for task in tasks if isinstance(tasks, list) else []:
-        has_note = any(job_pass.NOT_CONFIRMED in h.get("text", "") for h in task.get("history", []))
-        if str(task["id"]) in {r["card_id"] for r in marked} and task.get("status") != "done" and not has_note:
-            board("note", str(task["id"]), text)
-    return len(marked)
-
-
 def first_search(runs, folder):
     """No other search came to its end yet: this one is the first search of a new user."""
     return not any("sources" in _log(f) for f in Path(runs).iterdir() if f != Path(folder))
+
+
+def record_session(folder, label):
+    """Add the session of the agent program that started a daily or a weekly search to the run folder,
+    for the run list. With no session (a plain shell) and for the agents search, nothing is written."""
+    sid = os.environ.get(SESSION)
+    if not sid or label == "agents":
+        return
+    try:
+        import run_metrics  # here: the run list comes with the stage of the metrics
+        run_metrics.record(folder, sid)
+    except (Exception, SystemExit) as e:  # the search goes on with no session in its row
+        print(f"the session was not added to the run: {type(e).__name__}", file=sys.stderr)
 
 
 def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stamp=None, first=False, **opts):
@@ -403,9 +413,8 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
         summary.update(sources=runs, off=[s["name"] for s in srcs if not s.get("enabled", True)],
                        failed=[r["source"] for r in runs if not r["ok"]], open_roles=len(ranked),
                        new_cards=len(made), card_ids=ids, needs_check=len(job_cards.needs_check(db)), test_again=again)
-        if opts.get("sweep"):  # the roles that the expiry sweep closed, and the ones that it could not confirm
+        if opts.get("sweep"):  # the roles that the expiry sweep closed
             summary["expired"] = closed
-            summary["not_confirmed"] = note_unconfirmed(db, board, board("list"))  # with the cards of this run
         if again:
             print(f"no ad in the last {QUIET} searches, test again with setup: {', '.join(again)}", file=sys.stderr)
         if leakage:
@@ -430,9 +439,32 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
         write_log(folder, summary, indent=1, ensure_ascii=False)
 
 
+def last_weekly(runs):
+    """The day of the newest weekly search that has a folder, or None. A weekly search that was stopped counts too."""
+    days = []
+    for path in Path(runs).glob("*-weekly*"):
+        try:
+            days.append(dt.date.fromisoformat(path.name.split("-weekly")[0]))
+        except ValueError:
+            continue
+    return max(days, default=None)
+
+
+def due(runs, today):
+    """(the search that "a search" means today, the line that says why): the weekly search when the last
+    weekly search is WEEKLY_EVERY days old or older, or when none ran yet; else the daily search."""
+    last = last_weekly(runs)
+    if last is None:
+        return "weekly", "weekly: no weekly search ran yet"
+    age = (today - last).days
+    label = "weekly" if age >= WEEKLY_EVERY else "daily"
+    return label, f"{label}: the last weekly search was on {last.isoformat()} ({age} days ago)"
+
+
 def parse(argv=None):
     p = argparse.ArgumentParser(description="Run the daily or the weekly job search, or the agents search.")
-    p.add_argument("label", choices=("daily", "weekly", "agents"), help="the search to run (weekly starts agents)")
+    p.add_argument("label", choices=("daily", "weekly", "agents", "due"),
+                   help="the search to run (weekly starts agents); due only says which search is due, and runs none")
     p.add_argument("--senior", action="store_true",
                    help="only titles from the lowest level of the target titles up (each lead by hand is kept)")
     return p.parse_args(argv)
@@ -440,6 +472,9 @@ def parse(argv=None):
 
 def main(argv=None):
     args, now = parse(argv), dt.datetime.now()
+    if args.label == "due":  # a question only: no search starts, and nothing is written
+        print(due(settings.path("runs"), now.date())[1])
+        return
     import job_aliases  # here: only a search needs the title warning and the scorer
     import job_scorer
     job_scorer.rules()  # before the folder of the run, like the applied roles: a search that cannot start leaves nothing
@@ -474,6 +509,7 @@ def main(argv=None):
                         start_agents(folder, senior=args.senior)
                     except OSError as e:  # the weekly search goes on with no agents search
                         print(f"the agents search was not started: {type(e).__name__}", file=sys.stderr)
+        record_session(folder, args.label)
         srcs = agents_sources(now.date(), folder) if agents else pass_sources(args.label, now.date(), folder)
         if args.senior:
             srcs = senior_only(srcs)

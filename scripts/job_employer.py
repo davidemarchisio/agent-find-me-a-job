@@ -18,8 +18,8 @@ The status of a site:
     list only   its list was read; the site does not permit its ad pages, and none was opened
     off         no request was made: the error says why
     forbidden   robots.txt does not permit the list
-    blocked     the site refused the request; no new request goes to that host in this run
-    failed      each other problem
+    blocked     the site refused the read of its list page through a browser; the next site is read
+    failed      each other problem, also a list as JSON that the site refused
 
 The sites are the sources of the pack (sources.json) with the field "page". A new site is a
 new entry there: this file holds no site, no employer and no country value. One site:
@@ -34,8 +34,11 @@ The three kinds of "page", and the address of each:
              after the link. Optional: "split", the sign between the parts of a link text
              "title, place, ..."; "range", an expression with two groups (first, last) for
              the text of the page that names its jobs ("7 - 12 of 300+"): a page that shows
-             fewer jobs is read one more time; "reader", the name of the outside reader of
-             scripts/job_fetch.py when the user picked it.
+             fewer jobs is read one more time; "reader", the name of a reader of
+             scripts/job_fetch.py for the list page: the outside service, or the local
+             browser (the names are in that file). With no name it is the outside service: it
+             needs no browser on this computer, and it sees the address of the list page.
+             The user can pick the local one (setup_sources.py outside PACK ADDRESS off).
     sitemap  The address of the site, or of one sitemap file (.xml). The job addresses come
              from the sitemaps that robots.txt names, the newest first. "link" is an
              expression that finds the address of a job. Only a page with job data is a job.
@@ -53,13 +56,12 @@ employer and for a recruiter that names no client. Without it the search drops s
 The rules:
 - A site is read only when its own status for the reader type pages is on (scripts/sources.py).
 - Each address is opened through scripts/job_fetch.py: no private address, no host on the
-  list of hosts that are not read, robots.txt for each address, one more try after an error
-  of a plain request, and no new request to a host after a block.
+  list of hosts that are not read, robots.txt for each address, and one more try after an
+  error of a plain request. A refusal counts for its one page: the next page is asked.
 - The page of each job with a wanted title is opened for its job data (JSON-LD, the type
   JobPosting): title, place, dates, employer and the full text. A page with no job data, a
-  dead page and a page that must not be opened keep the data of the list, with no text.
-  A block on the page of a job does not change the status of the site: its list was read.
-  The host is stopped, so the next pages of that host keep the data of the list too.
+  dead page, a page that the site refused and a page that must not be opened keep the data
+  of the list, with no text. The page of the next job is opened as each other page.
 - The title filter is the one of scripts/fetch_ats.py: profile.targets.title_words and
   profile.targets.skip_words. --all-titles turns it off.
 
@@ -81,6 +83,7 @@ import sources  # noqa: E402
 
 READER = job_fetch.READER
 MAX_PAGES, MAX_ADS, MAX_SITEMAPS, PAUSE = 10, 50, 20, 3
+LIST_READER = job_fetch.LIST_READER  # the reader of a list page whose entry names none: the outside service
 SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
 IMAGE = re.compile(r'!\[([^\]]*)\]\([^)\s]*(?:\s+"([^"]*)")?\s*\)')  # an image: its alt text, its title
 LINK = re.compile(r'\[((?:!\[[^\]]*\]\([^)]*\)|[^\]])+)\]\((https?://[^)\s]+)(?:\s+"([^"]*)")?[^)]*\)')  # the text can hold images
@@ -164,7 +167,7 @@ def items(text, link, split=None):
 
 def _list_page(url, page, check, sleep):
     def text():
-        return check.read(url, page.get("reader", job_fetch.DEFAULT))
+        return check.read(url, page.get("reader", LIST_READER))
 
     first = text()
     found = items(first, page["link"], page.get("split"))
@@ -265,11 +268,9 @@ def sitemap_urls(address, link, check, since=None):
         seen.add(place)
         try:
             status, body = check(place)
-        except job_fetch.Blocked:
-            raise
         except (OSError, ValueError):  # down or not permitted: skip it, keep the others
             continue
-        if status != 200:
+        if status != 200:  # also a sitemap that the site refused: the other sitemaps are read
             continue
         # An expression and no XML reader: one sign that is not valid XML must not lose the whole file.
         todo += [html.unescape(m) for m in re.findall(r"<(?:\w+:)?sitemap>\s*<(?:\w+:)?loc>\s*([^<\s]+)", body)]
@@ -309,8 +310,6 @@ def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sle
             status, text = check(url)
             opened += 1
             sleep(pause)
-        except job_fetch.Blocked:  # the host is stopped: the next pages get no request
-            pass
         except PermissionError:
             refused += 1
         except (OSError, ValueError):  # a dead page, or an address that is not public
@@ -339,14 +338,17 @@ def refusal(items, source):  # noqa: A002 - the same name as in scripts/sources.
     return None
 
 
-def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep):  # noqa: A002
-    """One status dict for each site of the sources, each followed by its jobs."""
+def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep, only=None):  # noqa: A002
+    """One status dict for each site of the sources, each followed by its jobs. only: the name
+    of the one site to read; each other site gets no line and no request."""
     check = check or job_fetch.make_check(items)
     keep = lambda title: all_titles or fetch_ats.on_track(title, words, skip)  # noqa: E731
     for source in items:
         if not source.get("page"):
             continue
         name = source.get("name") or source["address"]
+        if only is not None and name != only:
+            continue
 
         def line(status, jobs=0, error=""):
             return {"source": name, "status": status, "jobs": jobs, "error": error}

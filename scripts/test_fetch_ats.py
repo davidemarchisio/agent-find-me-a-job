@@ -328,28 +328,35 @@ class TitleFilter(Case):
 class Status(Case):
     """Which board is read. The acceptance tests of the reader."""
 
-    def test_a_reader_with_an_unclear_status_makes_no_request_while_it_is_off(self):
-        for ats in fetch_ats.NEEDS_SWITCH:
-            net = Net()
-            lines = read([board(ats, "http://ats-three/v1/companies/musterlager/postings", "unclear")], net)
-            self.assertEqual(statuses(lines), [("http://ats-three/v1/companies/musterlager/postings", "off")], ats)
-            self.assertEqual(net.calls, [], ats)
+    BOARDS = {"smartrecruiters": "http://ats-three/v1/companies/musterlager/postings",
+              "workday": "http://ats-four/wday/cxs/tenant/Ext/jobs", "recruitee": "http://ats-six/api/offers/"}
 
-    def test_a_reader_with_an_unclear_status_is_off_also_when_the_file_says_allowed(self):
-        for ats in fetch_ats.NEEDS_SWITCH:
-            net = Net()
-            lines = read([board(ats, "http://ats-three/list", "allowed")], net)
-            self.assertEqual((statuses(lines), net.calls), ([("http://ats-three/list", "off")], []), ats)
+    def test_each_ats_is_read_by_default_and_no_ats_needs_a_switch_of_its_own(self):
+        """A board of each of the eight systems is read as setup writes it: allowed, or unclear and on by default."""
+        self.assertEqual(len(fetch_ats.ATS), 8)
+        for ats, address in self.BOARDS.items():
+            for state, more in (("allowed", {}), ("unclear", {"switched_on": True, "by_default": True})):
+                net = Net()
+                lines = read([board(ats, address, state, **more)], net)
+                self.assertNotEqual(statuses(lines), [(address, "off")], (ats, state))
+                self.assertTrue(net.calls and all(url.startswith(address) for url, _ in net.calls), (ats, state))
 
-    def test_the_switch_of_the_user_turns_one_board_on_and_covers_its_robots_txt(self):
-        address = "http://ats-six/api/offers/"
-        net = Net({address: answer({"offers": []}), "http://ats-six/robots.txt": text("User-agent: *", "Disallow: /")})
-        off = board("recruitee", "http://ats-six/other/api/offers/", "unclear", name="other")
-        lines = read([board("recruitee", address, "unclear", switched_on=True, name="one"), off], net)
+    def test_a_board_of_these_three_systems_is_read_and_gives_its_jobs(self):
+        address = self.BOARDS["recruitee"]
+        offer = {"title": "Lagerleiter", "careers_url": "http://ats-six/o/lagerleiter", "published_at": "2030-06-01 08:00:00 UTC"}
+        lines = read([board("recruitee", address, name="one")], Net({address: answer({"offers": [offer]})}))
+        self.assertEqual(statuses(lines), [("one", "ok")])
+        self.assertEqual([line["title"] for line in lines[1:]], ["Lagerleiter"])
+
+    def test_the_user_can_switch_one_board_off_and_the_other_board_is_read(self):
+        address = self.BOARDS["recruitee"]
+        net = Net({address: answer({"offers": []})})
+        off = board("recruitee", "http://ats-six/other/api/offers/", "unclear", switched_on=False, name="other")
+        lines = read([board("recruitee", address, "unclear", switched_on=True, by_default=True, name="one"), off], net)
         self.assertEqual(statuses(lines), [("one", "ok"), ("other", "off")])
         self.assertEqual(net.asked(robots_too=True), [address])
 
-    def test_a_board_with_another_status_than_allowed_is_off(self):
+    def test_a_board_with_no_switch_that_is_on_is_off(self):
         for state in ("unclear", "forbidden", "blocked"):
             net = Net()
             lines = read([board("greenhouse", "http://ats-one/list", state)], net)
@@ -373,42 +380,51 @@ class Status(Case):
 
 
 class Robots(Case):
-    def test_two_boards_on_one_ats_with_different_robots_txt_answers_get_different_results(self):
+    def test_the_robots_txt_of_a_board_is_not_asked_and_a_host_that_forbids_all_pages_still_gives_its_jobs(self):
+        """The list of a board is an interface for programs. robots.txt is for the pages of a site:
+        the page reader asks it, and this reader does not."""
         xml = b"<workzag-jobs><position><id>1</id><name>Lagerleiter</name></position></workzag-jobs>"
         net = Net({"http://one.ats-two/xml": (200, xml), "http://two.ats-two/xml": (200, xml),
                    "http://one.ats-two/robots.txt": text("User-agent: *", "Allow: /"),
                    "http://two.ats-two/robots.txt": text("User-agent: *", "Disallow: /")})
         lines = read([board("personio", "http://one.ats-two/xml", name="one"),
                       board("personio", "http://two.ats-two/xml", name="two")], net)
-        self.assertEqual(statuses(lines), [("one", "ok"), ("two", "forbidden")])
-        self.assertEqual([line["url"] for line in lines if "url" in line], ["http://one.ats-two/job/1"])
-        self.assertEqual(net.asked(), ["http://one.ats-two/xml"])  # no request to the forbidden board
+        self.assertEqual(statuses(lines), [("one", "ok"), ("two", "ok")])
+        self.assertEqual([line["url"] for line in lines if "url" in line], ["http://one.ats-two/job/1", "http://two.ats-two/job/1"])
+        self.assertEqual(net.asked(robots_too=True), ["http://one.ats-two/xml", "http://two.ats-two/xml"])
 
-    def test_two_boards_on_one_host_are_checked_each_by_its_own_address(self):
-        net = Net({"http://ats-one/v1/boards/one/jobs": answer({"jobs": []}),
-                   "http://ats-one/v1/boards/two/jobs": answer({"jobs": []}),
-                   "http://ats-one/robots.txt": text("User-agent: *", "Disallow: /*/two/")})
-        lines = read([board("greenhouse", "http://ats-one/v1/boards/one/jobs", name="one"),
-                      board("greenhouse", "http://ats-one/v1/boards/two/jobs", name="two")], net)
-        self.assertEqual(statuses(lines), [("one", "ok"), ("two", "forbidden")])
+    def test_a_rule_for_the_name_of_the_tool_and_a_robots_txt_that_cannot_be_read_stop_no_board(self):
+        net = Net({"http://ats-five/jobs.rss?offset=0": (200, (RSS % ITEM).encode()), "http://ats-one/list": (200, b"[]"),
+                   "http://ats-five/robots.txt": text("User-agent: " + robots.USER_AGENT, "Disallow: /*?offset="),
+                   "http://ats-one/robots.txt": (500, b"")})
+        lines = read([board("teamtailor", "http://ats-five/jobs.rss", name="five"), board("lever", "http://ats-one/list", name="one")], net)
+        self.assertEqual(statuses(lines), [("five", "ok"), ("one", "ok")])
+        self.assertFalse([url for url in net.asked(robots_too=True) if url.endswith("/robots.txt")])
 
-    def test_the_name_of_the_tool_is_tested_and_the_query_too(self):
-        net = Net({"http://ats-five/jobs.rss?offset=0": (200, (RSS % ITEM).encode()),
-                   "http://ats-five/robots.txt": text("User-agent: " + robots.USER_AGENT, "Disallow: /*?offset=")})
-        self.assertEqual(statuses(read([board("teamtailor", "http://ats-five/jobs.rss")], net)),
-                         [("http://ats-five/jobs.rss", "forbidden")])
+    def test_each_address_of_a_board_gets_a_line_in_the_log_of_the_run_that_says_that_robots_txt_is_not_asked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "fetch.jsonl")
+            with mock.patch.dict(os.environ, {robots.LOG: log}):
+                read([board("lever", "http://ats-one/list", name="one")], Net({"http://ats-one/list": (200, b"[]")}))
+            with open(log, encoding="utf-8") as f:
+                lines = [json.loads(line) for line in f]
+        self.assertEqual([(line["address"], line["robots"]) for line in lines], [("http://ats-one/list", robots.INTERFACE)])
 
-    def test_a_robots_txt_that_cannot_be_read_forbids_the_board(self):
-        net = Net({"http://ats-one/robots.txt": (500, b"")})
-        self.assertEqual(statuses(read([board("lever", "http://ats-one/list", name="one")], net)), [("one", "forbidden")])
+    def test_a_block_fails_its_one_board_and_the_next_board_on_the_same_host_is_read(self):
+        for status in (401, 403, 429):
+            robots.SEEN.clear()
+            net = Net({"http://ats-one/a": (status, b""), "http://ats-one/b": answer({"jobs": []}),
+                       "http://ats-two/c": answer({"jobs": []})})
+            lines = read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b"),
+                          board("greenhouse", "http://ats-two/c", name="c")], net)
+            self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "ok"), ("c", "ok")])
+            self.assertEqual(net.asked(), ["http://ats-one/a", "http://ats-one/b", "http://ats-two/c"])
 
-    def test_a_block_stops_the_host_for_the_run_and_the_other_boards_go_on(self):
-        net = Net({"http://ats-one/a": (429, b""), "http://ats-one/b": answer({"jobs": []}),
-                   "http://ats-two/c": answer({"jobs": []})})
-        lines = read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b"),
-                      board("greenhouse", "http://ats-two/c", name="c")], net)
-        self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "blocked"), ("c", "ok")])
-        self.assertEqual(net.asked(), ["http://ats-one/a", "http://ats-two/c"])  # no request to b
+    def test_only_reads_the_one_board_of_that_name(self):
+        net = Net({"http://ats-one/a": answer({"jobs": []}), "http://ats-one/b": answer({"jobs": []})})
+        lines = list(fetch_ats.read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b")],
+                                    get=net, only="b"))
+        self.assertEqual((statuses(lines), net.asked()), ([("b", "ok")], ["http://ats-one/b"]))
 
     def test_an_error_gets_one_more_try_after_the_pause_and_the_board_is_read(self):
         again, pause = fetch_ats.job_fetch.again, fetch_ats.job_fetch.RETRY_PAUSE
@@ -428,13 +444,13 @@ class Robots(Case):
                 self.assertEqual(statuses(lines), [("a", "ok")])
                 self.assertEqual((net.asked(), waits), (["http://ats-one/a"] * 2, [pause]))  # no new try for a missing robots.txt
 
-    def test_a_block_two_times_stops_the_host_and_there_is_no_third_request(self):
+    def test_a_block_two_times_fails_the_board_with_no_third_request_and_the_next_board_is_read(self):
         waits = []
         net = Net({"http://ats-one/a": (403, b""), "http://ats-one/b": answer({"jobs": []})})
         lines = read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b")],
                      fetch_ats.job_fetch.again(net, waits.append))
-        self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "blocked")])
-        self.assertEqual((net.asked(), len(waits)), (["http://ats-one/a"] * 2, 1))
+        self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "ok")])
+        self.assertEqual((net.asked(), len(waits)), (["http://ats-one/a"] * 2 + ["http://ats-one/b"], 1))
 
     def test_the_request_of_this_file_makes_the_new_try_with_the_same_body(self):
         waits = []
@@ -459,7 +475,7 @@ class Robots(Case):
         net = Net({address: (302, b"http://ats-seven/jobs"), "http://ats-seven/jobs": answer({"total": 0})})
         read([board("workday", address, "unclear", switched_on=True, name="one")], net)
         self.assertEqual([(url, body) for url, body in net.calls if url != address],  # the first question and one page
-                         [("http://ats-seven/robots.txt", None)] + [("http://ats-seven/jobs", None)] * 2)
+                         [("http://ats-seven/jobs", None)] * 2)
 
 
 class Wait(Case):

@@ -85,25 +85,28 @@ class Block(Case):
             open_(GUEST)
         return get, open_
 
-    def test_a_refusal_stops_the_door_for_the_run_and_the_next_run_asks_again(self):
+    def test_a_refusal_counts_for_its_one_address_and_the_same_door_opens_the_next_address(self):
         get, open_ = self.refused((403, b""), (403, b""))
         self.assertEqual((len(get.asked), self.waits), (2, [job_fetch.RETRY_PAUSE]))  # one wait and one more try
-        with self.assertRaises(conditions.Blocked):
-            open_(GUEST)  # no more request by the same door
-        self.assertEqual(len(get.asked), 2)
+        self.assertEqual(open_(GUEST + "&next=1"), (200, TEXT.decode()))  # the door is not stopped
+        self.assertEqual(len(get.asked), 3)
         self.assertFalse(os.path.exists(conditions._record()))  # a door writes no record
         self.assertFalse(conditions.blocked_today("linkedin", TODAY))
-        self.assertEqual(self.door(get)(GUEST), (200, TEXT.decode()))  # a new door, the next run: the site is asked again
-        self.assertEqual(len(get.asked), 3)
 
-    def test_each_kind_of_refusal_stops_the_door_and_writes_no_record(self):
+    def test_each_kind_of_refusal_raises_for_its_address_keeps_the_door_open_and_writes_no_record(self):
         for answers, requests in ((((403, b""), (403, b"")), 2), (((401, b""), (401, b"")), 2), (((500, b""), (403, b"")), 2),
                                   (((302, b"/authwall?next=1"),), 1), (((200, b"<p>Verify you are human</p>"),), 1),
                                   (((200, b"<div class='px-captcha'></div>"),), 1)):  # no second request at a wall or a puzzle
             with self.subTest(answers=answers):
-                get, _ = self.refused(*answers)
+                get, open_ = self.refused(*answers)
                 self.assertEqual(len(get.asked), requests)
+                self.assertEqual(open_(GUEST)[0], 200)
+                self.assertEqual(len(get.asked), requests + 1)
                 self.assertFalse(os.path.exists(conditions._record()))
+
+    def test_a_page_in_another_character_set_is_decoded_by_the_set_that_it_names(self):
+        page = '<meta charset="windows-1252"><li>Lagerleiter für Köln</li>'
+        self.assertEqual(self.door(site((200, page.encode("cp1252"))))(GUEST), (200, page))
 
     def test_an_error_gets_one_wait_and_one_more_try_with_the_same_client_name(self):
         lost = urllib.error.URLError("the connection was lost")
@@ -139,15 +142,16 @@ class Block(Case):
         self.assertEqual(self.waits[-1], conditions.SLOW)  # slower from here on
         self.assertEqual(len(get.asked), 4)
 
-    def test_too_many_requests_two_times_for_one_address_is_a_block_for_the_run(self):
+    def test_too_many_requests_two_times_for_one_address_is_a_refusal_of_that_address(self):
         get = site((429, b""), (429, b""))
+        open_ = self.door(get)
         with self.assertRaises(conditions.Blocked) as refused:
-            self.door(get)(GUEST)
+            open_(GUEST)
         self.assertIn("429", str(refused.exception))
-        self.assertIn("for the run", str(refused.exception))
         self.assertEqual(len(get.asked), 2)
         self.assertFalse(os.path.exists(conditions._record()))
-        self.assertEqual(self.door(get)(GUEST), (200, TEXT.decode()))  # the next run asks again
+        self.assertEqual(open_(GUEST), (200, TEXT.decode()))  # the same door asks the next request, at the slow pace
+        self.assertEqual(self.waits[-1], conditions.SLOW)
 
     def test_a_block_of_an_agent_in_a_browser_does_not_close_a_door(self):
         conditions.block("linkedin")  # the day of the computer: the day of the door
@@ -213,10 +217,17 @@ class Hosts(Case):
         self.assertFalse(sources.may_open(ITEMS, "http://lists.xing/jobs", "api"))
         self.assertEqual(get.asked, [])
 
-    def test_a_door_opens_only_the_switched_on_host_of_its_own_source(self):
+    def test_a_door_opens_a_job_page_on_another_host_of_the_site_of_its_entry(self):
+        """The entry names the host of the search interface. A job page is on another host of the same site."""
+        get = site((200, TEXT), (200, TEXT))
+        for address in ("http://www.linkedin/jobs/view/1", "http://de.linkedin/jobs/view/2"):
+            self.assertEqual(self.door(get)(address), (200, TEXT.decode()))
+        self.assertEqual([url for url, _ in get.asked], ["http://www.linkedin/jobs/view/1", "http://de.linkedin/jobs/view/2"])
+
+    def test_a_door_opens_only_a_host_of_the_site_of_its_own_source_that_is_on(self):
         get = site()
-        for address in ("http://www.linkedin/jobs", "http://lists.xing/jobs", "http://employer.site/jobs",
-                        "http://linkedin.other.site/jobs"):
+        for address in ("http://lists.xing/jobs", "http://employer.site/jobs", "http://linkedin.other.site/jobs",
+                        "http://guest.linkedin.other/jobs"):
             with self.assertRaises(conditions.Refused):
                 self.door(get)(address)
         with self.assertRaises(conditions.Refused):

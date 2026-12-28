@@ -91,18 +91,31 @@ The rules:
   each status that is unclear or forbidden, and it adds a source that the file of the user
   does not hold. A source whose status holds a switch stays as it is: the "off" of the user
   is kept. The state stays as the pack names it.
-- A reader with no "default" is off until the user switches it on: `optional ... on` copies
-  its entry into the sources file of the pack. The switch sets each status of the entry.
-- The switch of a source is the act of the user (sources.py switch). An allowed source is on,
-  and the user can switch it off: it is then in the group "your choice". `add` sets no switch,
-  and it keeps a switch of the user when the state of the status did not change.
+- `start` also adds, at the begin of a new run, each source of the shared pack that the file of
+  the user does not hold: a source that a newer pack brings. A source of the pack is never
+  removed from the file of the user, so a source that is not there is a new one.
+- A reader of the five sources with no "default" is off until the user switches it on:
+  `optional ... on` copies its entry into the sources file of the pack. The switch sets each
+  status of the entry.
+- Each source that setup finds is on by default. An allowed source is on with no switch. For
+  a source whose terms are unclear or forbid automated reading, `add` writes the switch and
+  the mark "by_default" into the status of its reader type: the state stays as the terms
+  say, with the quoted sentence, and it is shown as "unclear, on by default" or "forbidden,
+  on by default". `start` does the same at the begin of a new run for each saved source with
+  no switch yet. An entry that comes to `add` with a switch is refused: setup writes it.
+- The user can switch each source off, and on again (the command switch): a source that the
+  user switched off is in the group "your choice". `add` and `start` keep a switch that a
+  status holds when the state of the status did not change, so an "off" of the user stays.
 - The four groups, by what the user can do. "blocked": the site refused a request. "off": the
   source has no status, or it needs a reader that is not built. "on": allowed, or switched on
   by the user. "your choice": unclear or forbidden, with a switch. A source that the user
-  switched on is in "on" and keeps its status, and so does a reader that is on by default. A
+  switched on is in "on" and keeps its status, and so does each source that is on by default:
+  each source that setup found. So "your choice" holds what the user switched off. A
   reader of the five sources that has no saved entry is in "your choice". An allowed source,
   a source of "off" and a blocked source have no switch.
-- The page reader is local. The outside reader is an option for one source: it is a service
+- The page reader of setup is local: it reads the terms of a site. A source that is read as a
+  list page is read through the outside reader when the user picked no reader for it, and
+  the command outside sets the choice of the user for one source. The outside reader is a service
   of another company, and it sees the address of each page that it reads.
 - `end` saves the day on which the run ended. The state of setup reads it: the step is done
   when a run of the user ended, also a run that found no source.
@@ -177,7 +190,8 @@ SWITCH_TEXT = {
                "reads at a low rate, and stops when the site blocks it. If you switch it on, you decide this for your own use.",
 }
 OUTSIDE_TEXT = ("The outside reader ({host}) is a service of another company. It sees the address of each page that it reads "
-                "for this source. The local reader is the default.")
+                "for this source. A list page with no choice is read by the outside reader; `outside PACK ADDRESS off` "
+                "reads this source with the local reader.")
 URL = re.compile(r"https?://[^\s)\"'<>\]]+")
 _optional = fetch_ats._optional
 
@@ -293,6 +307,36 @@ def _pack_defaults(pack, items):
     return written
 
 
+def _pack_new(pack, items):
+    """Add each source of the shared pack that the file of the user does not hold: the names of the sources
+    that were added. So a source that a newer pack brings reaches a user who made the file before. A source
+    of the pack is never removed from the file of the user (the command remove refuses it), so a source that
+    is not there is a new one. A source of the five sites is not added here."""
+    written, held = [], {source["address"] for source in items}
+    for one in _shipped(pack):
+        if one.get("address") in held or sources.problems([one]) or sources.restricted(one["address"]):
+            continue
+        items.append(json.loads(json.dumps(one)))
+        held.add(one["address"])
+        written.append(f"{one.get('name') or sources._host(one['address'])} ({one['reader']})")
+    return written
+
+
+def _found_defaults(items):
+    """Switch on each saved source that has no switch yet: the names of the sources that were changed. The
+    status of the reader type of a source that is unclear or forbidden and holds no switch gets the switch
+    and the mark "by_default": a source that the pack of the user brought, or that a run before saved. A
+    status with a switch stays as it is, so the "off" of the user is kept. The state stays too. A source of
+    the five sites is not changed here: its entry comes from the folder of its reader."""
+    written = []
+    for one in items:
+        status = one["status"].get(one["reader"])
+        if status and status["state"] in sources.SWITCH and "switched_on" not in status and not sources.restricted(one["address"]):
+            status.update(switched_on=True, by_default=True)
+            written.append(f"{one.get('name') or sources._host(one['address'])} ({one['reader']})")
+    return written
+
+
 def write_default_readers(pack):
     """Write the entry of each reader that is on by default into the sources file of the pack, when
     the file does not hold it: the names of the readers that were written. An entry that the file
@@ -307,6 +351,9 @@ def write_default_readers(pack):
             items.append(one["entry"])
             written.append(f"{one['name']} ({one['reader']})")
     written += _pack_defaults(pack, items)
+    for name in _pack_new(pack, items) + _found_defaults(items):
+        if name not in written:
+            written.append(name)
     if written:
         _save(pack, items)
     return written
@@ -396,14 +443,16 @@ def add(pack, entry):
     if sources.restricted(entry["address"]):
         raise SetupError("not saved: this is one of the five sources. Its entry comes from the folder of its reader (the command optional)")
     if any("switched_on" in status for status in entry["status"].values()):
-        raise SetupError("not saved: the switch is the act of the user (sources.py switch)")
+        raise SetupError("not saved: the entry holds a switch. Setup writes the switch itself, and the user changes it (the command switch)")
     items = sources.load(pack)
     old = next((s for s in items if s["address"] == entry["address"] and s["reader"] == entry["reader"]), None)
+    for reader, status in entry["status"].items():
+        before = old["status"].get(reader, {}) if old else {}
+        if isinstance(before.get("switched_on"), bool) and before.get("state") == status["state"]:
+            status.update({name: before[name] for name in ("switched_on", "by_default") if name in before})  # the switch stays
+        elif status["state"] in sources.SWITCH and reader == entry["reader"]:
+            status.update(switched_on=True, by_default=True)  # each source that setup finds is on, and the status stays
     if old:
-        for reader, status in entry["status"].items():
-            before = old["status"].get(reader, {})
-            if before.get("switched_on") is True and before.get("state") == status["state"]:
-                status["switched_on"] = True
         items[items.index(old)] = {**{name: old[name] for name in FROM_TEST if name in old}, **entry}
     else:
         items.append(entry)
@@ -694,16 +743,14 @@ def remove(pack, address):
 
 
 def outside(pack, address, value):
-    """The option of the user: read one list page through the outside reader, or through the local one."""
+    """The option of the user: read one list page through the outside reader (the reader of a list page
+    whose entry names none), or through the local one."""
     items = sources.load(pack)
     page = _find(items, address).get("page")
     if not isinstance(page, dict) or page.get("kind") != "list":
         raise SetupError("only a source that is read as a list page has this option")
     name = next(iter(job_fetch.OUTSIDE))
-    if value:
-        page["reader"] = name
-    else:
-        page.pop("reader", None)
+    page["reader"] = name if value else job_fetch.DEFAULT  # the name is always written: the choice of the user is in the file
     _save(pack, items)
     return OUTSIDE_TEXT.format(host=job_fetch.OUTSIDE[name])
 

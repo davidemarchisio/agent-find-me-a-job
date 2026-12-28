@@ -14,14 +14,16 @@ Python:  open = door(items, source, reader)   items: the sources of the pack, fr
 The conditions, with the place of each:
 1. No login. A door sends no cookie and no login header, and it keeps no cookie between
    two requests. check_options() refuses each option of a library that carries one.
-2. A refusal ends the door, for the run only. After a 401, a 403, a redirect to a login page
-   or a page with a bot check, the door raises Blocked and opens no more address in this run.
-   A door writes no record of a refusal and reads none: the next run asks the site again.
+2. A refusal counts for its one address, and the door has no way around it. After a 401, a
+   403, a redirect to a login page or a page with a bot check, the door raises Blocked for
+   that address. The door stays open: the reader leaves that request out and says what it
+   asks next (the ad text of the next job, the next title), or it ends its search. A door
+   writes no record of a refusal and reads none.
    One more try comes first, for an answer with a status of 400 or more and for a request
    with no answer: the door waits job_fetch.RETRY_PAUSE seconds and asks the same address one
    more time with the same client name. A 429 says "too many requests": there the wait is
    RATE_WAIT seconds, and the door waits at least SLOW seconds between two requests from then
-   on. The second answer counts: a second 401, 403 or 429 is a block. A 404 and a 410 say
+   on. The second answer counts: a second 401, 403 or 429 is a refusal. A 404 and a 410 say
    "not there" and get no second request. A redirect to a login page and a page with a bot
    check get none too: the door has no way around them. A reader that sends its requests
    through a library has no door: script_reader.py says what holds there.
@@ -32,7 +34,7 @@ The conditions, with the place of each:
    limit of searches in a day. An agent in a browser has one search a week.
 5. Own use only. A door gives the text to its caller and writes it nowhere. No file of this
    folder publishes an ad or passes it on.
-6. The status stays true. A door opens a host only for a status that the user switched on
+6. The status stays true. A door opens a host only for a status with the switch on
    (unclear or forbidden). The switch changes no state: scripts/sources.py.
 7. An honest client name. Each request carries the one client name of scripts/robots.py.
    A caller cannot change it.
@@ -40,8 +42,15 @@ The conditions, with the place of each:
    (condition 2). No key is in this folder: a reader that needs the public client name of a
    site names it in its own file, with the place where the site shows it.
 
-A door opens only a host that holds the name of its source and that the user switched on for
-its reader type. So the switch of one reader opens no host for another reader.
+A door opens only a host of the site of an entry of its source, and only when its reader type
+is on for that entry (on by default, or switched on by the user). The site of an entry is
+the part of its host from the name of the source on, so the host of a job page can be
+another one than the host of the entry: a site has one host for its search interface and
+one for each country. A host of another ending, and a host that holds the name in front of
+another site, is not opened. For a source of ENTRY_HOST_ONLY the door opens the host of the
+entry and no other host of the site: the reader of the agency asks its search interface, and
+no script reads the website of the agency. So the switch of one reader opens no host for another reader,
+and no host of another site.
 
 The record of the agents in a browser is one file in the folder of the logs: the searches of
 the week and the blocks of a day. It holds the key of a source, a date and one word. It holds
@@ -60,12 +69,14 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts"))
 import job_fetch  # noqa: E402
+import page_decode  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
 
 WAIT = 1.0  # the least seconds between two requests of one door
 LEAST = {"arbeitsagentur": 0.3}  # a source with its own least wait: the search interface of the agency
+ENTRY_HOST_ONLY = ("arbeitsagentur",)  # a source whose door opens the host of its entry only: no script reads its website
 RATE, RATE_WAIT, SLOW = 429, 10.0, 3.0  # "too many requests": the wait before the one new try, and the wait after it
 SCRIPT_READERS = ("api", "pages")  # the reader types that open an address by a door
 RECORD = "restricted-sources.json"  # in the folder of the logs
@@ -96,6 +107,13 @@ def _source(source):
     if source not in sources.RESTRICTED:
         raise Refused("not a source of this part")
     return source
+
+
+def _site(source, address):
+    """The site of an entry: the part of its host from the name of the source on (for the host
+    api.<name>.<ending> it is <name>.<ending>). None when the host does not hold the name."""
+    parts = (sources._host(address) or "").split(".")
+    return ".".join(parts[parts.index(source):]) if source in parts else None
 
 
 def _record():
@@ -179,24 +197,27 @@ def _get(url, headers):
 
 def door(items, source, reader, wait=0.0, get=_get, sleep=time.sleep, clock=time.monotonic):
     """The door of one script reader for one run: for a search, and for the read of one page.
-    It takes no search and keeps no record: a refusal stops this door, and a new door asks again."""
+    It takes no search and keeps no record. A refusal raises Blocked for its one address: the
+    door stays open, and the reader says what it asks next."""
     _source(source)
     if reader not in SCRIPT_READERS:
         raise Refused("a door is for a script reader")
-    state = {"stopped": False, "last": None, "wait": max(wait, LEAST.get(source, WAIT))}
+    state = {"last": None, "wait": max(wait, LEAST.get(source, WAIT))}
 
     def allowed(url):
-        if state["stopped"]:
-            raise Blocked("this source is stopped for the run")
         if source not in (sources._host(url) or "").split("."):
             raise Refused("this address is not on a host of the source of this reader")
-        if not sources.covered(items, url, reader):
-            raise Refused("the user did not switch on this reader type for this host")
+        host = sources._host(url) or ""
+        sites = [_site(source, one.get("address")) for one in items if sources.covered(items, one.get("address"), reader)]
+        if source in ENTRY_HOST_ONLY:
+            if not sources.covered(items, url, reader):
+                raise Refused("this reader type is not on for this host")
+        elif not any(site and (host == site or host.endswith("." + site)) for site in sites):
+            raise Refused("this reader type is not on for a source of this site")
         robots.permitted(url, True)  # the line in the log of the run; the switch covers robots.txt
 
     def stop(kind):
-        state["stopped"] = True
-        raise Blocked(f"the site refused the request ({kind}): the source is stopped for the run")
+        raise Blocked(f"the site refused the request ({kind})")
 
     def ask(url, sent):
         """One request: (status, body). No answer is (None, the error)."""
@@ -229,7 +250,7 @@ def door(items, source, reader, wait=0.0, get=_get, sleep=time.sleep, clock=time
             if status in robots.REDIRECTS:
                 target = urllib.parse.urljoin(url, body.decode("utf-8", "replace")) if body else ""
                 body = b""
-            text = body.decode("utf-8", "replace")
+            text = page_decode.decode_page(body) if body else ""
             if status in job_fetch.BLOCK:
                 stop(f"status {status}")
             if job_fetch.WALL.search(urllib.parse.urlsplit(target).path):

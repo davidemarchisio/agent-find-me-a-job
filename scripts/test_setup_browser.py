@@ -93,13 +93,15 @@ class DefaultsTest(Case):
         self.assertEqual(self.command("defaults"), 0)
         lines = self.out.splitlines()
         self.assertEqual(len(lines), 4)
-        for word in ("CSV", "you sign in yourself", "prepared and not sent", "setup does not turn it on"):
+        for word in ("CSV", "you sign in yourself", "sent with your mail connection", "this step offers the scheduled tracker update"):
             self.assertIn(word, self.out)
         self.assertEqual(os.listdir(self.my), [])  # a default is not written
 
     def test_a_changed_value_is_shown_as_it_is(self):
+        settings.set("profile.email.send", "off")
+        self.assertIn("the emails: prepared and not sent", "\n".join(setup_browser.defaults()))
         settings.set("profile.email.send", "on")
-        self.assertIn("sent after your yes", "\n".join(setup_browser.defaults()))
+        self.assertIn("sent with your mail connection", "\n".join(setup_browser.defaults()))
 
     def test_the_login_helper_is_named_only_when_the_manager_and_the_vault_are_saved(self):
         keys = ("computer.tools.password_manager", "computer.tools.password_vault")

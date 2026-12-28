@@ -8,6 +8,7 @@ and has no ending of a real domain. Each employer, title and place is invented.
 Run: python3 scripts/test_job_sources.py
 """
 import datetime as dt
+import inspect
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from functools import partial
 from unittest import mock
 
@@ -156,7 +158,7 @@ class Feed(Case):
     def test_the_pause_of_the_entry_is_kept_between_two_calls_to_one_host(self):
         waits = []
         read([source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, name="again")], self.table(), sleep=waits.append)
-        self.assertEqual(waits, [30, 30])  # after the robots.txt, and after the first read of the feed
+        self.assertEqual(waits, [30])  # after the first read of the feed: no robots.txt is asked before it
 
 
 class Api(Case):
@@ -198,6 +200,38 @@ class Api(Case):
         self.assertEqual(len(net.asked()), 2)
         self.assertEqual([job["title"] for job in jobs(lines)], ["Lagerleiter", "Teamleiter Lager"])
         self.assertEqual(statuses(read([source(address, API_ENTRY)], net, titles=[])), [("Quelle", "failed")])
+
+    def test_the_days_of_the_search_are_a_part_of_the_address_and_the_offset_grows_by_the_step(self):
+        """A search interface that takes the age of an ad in days, a word and an offset: one address for each page."""
+        address = "https://api.fernarbeit.example/search?q={q}&open_within_days={days}&limit=2&offset={n}"
+        entry = {**API_ENTRY, "max_pages": 10}
+        full = [remote(1, "Lagerleiter"), remote(2, "Lagerleiter Nord")]
+        page = lambda days, n: address.replace("{q}", "Lagerleiter").replace("{days}", str(days)).replace("{n}", str(n))  # noqa: E731
+        net = Net({page(8, 0): answer({"jobs": full}), page(8, 2): answer({"jobs": [remote(3, "Lagerleiter Süd")]}),
+                   page(30, 0): answer({"jobs": full})})
+        lines = read([source(address, entry)], net, titles=["Lagerleiter"], since=(TODAY - dt.timedelta(days=8)).isoformat())
+        self.assertEqual(net.asked(), [page(8, 0), page(8, 2), page(8, 4)])
+        self.assertEqual(len(jobs(lines)), 3)
+        net.calls.clear()
+        read([source(address, entry)], net, titles=["Lagerleiter"])  # a read with no first day: the test of a source
+        self.assertEqual(net.asked()[0], page(job_sources.DAYS, 0))
+
+    def test_an_answer_that_says_that_the_service_ignored_a_part_of_the_address_fails_the_source(self):
+        """Such an answer is the whole list of the service, not the search: no job of it is taken."""
+        address = "https://api.fernarbeit.example/search?q={q}"
+        entry = {**API_ENTRY, "ignored": ["meta.ignored_params", "meta.ignored_values"]}
+        for meta, status in (({"ignored_params": ["work_mode"]}, "failed"), ({"ignored_values": ["x"]}, "failed"),
+                             ({"ignored_params": [], "total": 1}, "ok"), ({}, "ok")):
+            net = Net({address.replace("{q}", "Lagerleiter"): answer({"jobs": [remote(1, "Lagerleiter")], "meta": meta})})
+            lines = read([source(address, entry)], net, titles=["Lagerleiter"])
+            self.assertEqual((statuses(lines), len(jobs(lines))), ([("Quelle", status)], int(status == "ok")), meta)
+            self.assertEqual(len(net.asked()), 1)
+
+    def test_a_tracking_part_is_removed_from_the_link_of_a_job_and_each_other_link_stays_as_it_is(self):
+        rows = [{**remote(1, "Lagerleiter"), "applicationLink": "https://fernarbeit.example/job/1?utm_source=x&id=7&utm_medium=y"},
+                {**remote(2, "Lagerleiter Nord"), "applicationLink": "https://fernarbeit.example/job/2?b=2&a=%20"}]
+        found = job_sources.parse_json(json.dumps({"jobs": rows}), API_ENTRY, "https://api.fernarbeit.example/jobs")
+        self.assertEqual(list(found), ["https://fernarbeit.example/job/1?id=7", "https://fernarbeit.example/job/2?b=2&a=%20"])
 
     def test_an_answer_with_a_changed_form_fails_the_source_and_not_the_next_one(self):
         net = self.table()
@@ -277,21 +311,29 @@ class Rules(Case):
         self.assertEqual([status for _, status in statuses(read(items, net))], ["off"] * 3)
         self.assertEqual(net.asked(robots_too=True), [])
 
-    def test_the_switch_of_the_user_opens_the_source_and_covers_its_robots_txt(self):
+    def test_the_robots_txt_of_a_feed_is_not_asked_and_a_host_that_forbids_all_pages_still_gives_its_jobs(self):
+        """A feed is an interface for programs. robots.txt is for the pages of a site: the page reader asks it."""
         net = Net({FEED: rss(), "https://stellen.amt.example/robots.txt": (200, b"User-agent: *\nDisallow: /")})
-        self.assertEqual(statuses(read([source(FEED, FEED_ENTRY)], net)), [("Quelle", "forbidden")])
-        robots.SEEN.clear()
-        on = source(FEED, FEED_ENTRY, state="unclear", switched_on=True)
-        self.assertEqual(statuses(read([on], net)), [("Quelle", "ok")])
+        for one in (source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, state="unclear", switched_on=True, by_default=True)):
+            net.calls.clear()
+            self.assertEqual(statuses(read([one], net)), [("Quelle", "ok")])
+            self.assertEqual(net.asked(robots_too=True), [FEED])
 
-    def test_a_block_stops_the_host_for_the_run(self):
-        net = Net({FEED: (429, b"")})
-        lines = read([source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, name="again")], net)
-        self.assertEqual(statuses(lines), [("Quelle", "blocked"), ("again", "blocked")])
-        self.assertEqual(net.asked(), [FEED])
+    def test_a_block_fails_its_one_source_and_the_next_source_on_the_same_host_is_asked(self):
+        other = FEED + "?b"
+        net = Net({FEED: (429, b""), other: rss()})
+        lines = read([source(FEED, FEED_ENTRY), source(other, FEED_ENTRY, name="again")], net)
+        self.assertEqual(statuses(lines), [("Quelle", "blocked"), ("again", "ok")])
+        self.assertEqual(net.asked(), [FEED, other])
 
-    def test_an_error_gets_one_more_try_after_the_pause_and_a_block_two_times_stops_the_host(self):
-        self.assertIs(job_sources.read.__defaults__[-2], fetch_ats._get)  # the request of a search: the one with the new try
+    def test_only_reads_the_one_source_of_that_name(self):
+        net = Net({FEED: rss()})
+        lines = list(job_sources.read([source(API, API_ENTRY, name="first"), source(FEED, FEED_ENTRY)], get=net,
+                                      sleep=lambda seconds: None, only="Quelle"))
+        self.assertEqual((statuses(lines), net.asked()), ([("Quelle", "ok")], [FEED]))
+
+    def test_an_error_gets_one_more_try_after_the_pause_and_a_block_two_times_fails_the_one_source(self):
+        self.assertIs(inspect.signature(job_sources.read).parameters["get"].default, fetch_ats._get)  # the request with the new try
         again, pause = job_sources.job_fetch.again, job_sources.job_fetch.RETRY_PAUSE
         for first in ((403, b""), (429, b""), (500, b"")):
             with self.subTest(first=first):
@@ -307,15 +349,15 @@ class Rules(Case):
                 self.assertEqual(([url for url in asked if url == FEED], waits), ([FEED] * 2, [pause]))
         robots.SEEN.clear()
         net, waits = Net({FEED: (403, b"")}), []
-        lines = read([source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, name="again")], again(net, waits.append))
-        self.assertEqual(statuses(lines), [("Quelle", "blocked"), ("again", "blocked")])
+        lines = read([source(FEED, FEED_ENTRY)], again(net, waits.append))
+        self.assertEqual(statuses(lines), [("Quelle", "blocked")])
         self.assertEqual((net.asked(), len(waits)), ([FEED] * 2, 1))  # the second try, and no third request
 
-    def test_a_redirect_to_a_host_that_is_stopped_gets_no_request(self):
+    def test_a_redirect_to_a_host_that_refused_another_source_is_followed(self):
         net = Net({API.replace("{n}", "0"): (403, b""), FEED: (302, API.replace("{n}", "0").encode())})
         lines = read([source(API, API_ENTRY, name="first"), source(FEED, FEED_ENTRY)], net)
-        self.assertEqual(statuses(lines), [("first", "blocked"), ("Quelle", "blocked")])
-        self.assertEqual(net.asked(), [API.replace("{n}", "0"), FEED])
+        self.assertEqual(statuses(lines), [("first", "blocked"), ("Quelle", "blocked")])  # the site refused each of the two requests
+        self.assertEqual(net.asked(), [API.replace("{n}", "0"), FEED, API.replace("{n}", "0")])
 
     def test_a_redirect_to_a_host_that_is_not_read_is_not_followed(self):
         closed = "https://closed.example/feed"
@@ -386,10 +428,24 @@ class Search(Case):
         with self.assertRaisesRegex(RuntimeError, "^failed: "):
             found["feed:Fern"]["fetch"]()
         self.assertEqual(found["feed:Unklar"]["fetch"](), [])
-        asked = len(net.calls)
-        found["feed:Amt"]["fetch"]()  # the readers ran one time: no new request
-        self.assertEqual(len(net.calls), asked)
         self.assertFalse([url for url in net.calls if "unklar" in url])
+        self.assertNotIn("place_filter", found["ats:Kranwerk"])  # the board is filtered by its country, not by the place text
+        self.assertNotIn("place_filter", found["feed:Amt"])  # an RSS feed
+        self.assertNotIn("place_filter", found["feed:Fern"])  # its entry names the country field of a job
+
+    def test_each_source_is_read_by_its_own_call_and_asks_only_its_own_address(self):
+        net = self.table()
+        search_person(self, [self.board(), source(FEED, FEED_ENTRY, name="Amt"), source(API, API_ENTRY, name="Fern")], net)
+        found = {entry["name"]: entry for entry in job_sources.search_sources(TODAY, 3)}
+        found["feed:Amt"]["fetch"]()
+        self.assertEqual({urllib.parse.urlsplit(url).netloc for url in net.calls}, {urllib.parse.urlsplit(FEED).netloc})
+
+    def test_a_feed_with_a_country_field_or_a_search_by_word_has_no_place_filter(self):
+        plain = {key: value for key, value in API_ENTRY.items() if key != "countries"}
+        entries = [source(API, API_ENTRY, name="Land"), source(API + "&q={q}", plain, name="Suche"), source(API, plain, name="Liste")]
+        search_person(self, entries, Net({}))
+        found = {entry["name"]: entry.get("place_filter") for entry in job_sources.search_sources(TODAY, 3)}
+        self.assertEqual(found, {"feed:Land": None, "feed:Suche": None, "feed:Liste": True})
 
     def test_two_entries_with_one_name_are_one_source(self):
         net = self.table()
@@ -405,7 +461,8 @@ class Search(Case):
         lines = [{"source": name, "title": title, "url": f"https://{name}.example/jobs/1", "location": "", "posted": "", **more}
                  for name, title, more in (("vermittler", "Teamleiter Lager", {}), ("vermittler", "Lagerleiter", {"company": "Kranwerk"}),
                                            ("boerse", "Teamleiter Lager", {}))]
-        with mock.patch.object(job_sources.job_employer, "run", lambda pack, since: lines):
+        with mock.patch.object(job_sources.job_employer, "run",
+                               lambda pack, since, only: [line for line in lines if line["source"] == only]):
             found = {entry["name"]: entry["fetch"]() for entry in job_sources.search_sources(TODAY, 3)}
         self.assertEqual([lead["company"] for lead in found["site:vermittler"]], ["Vermittler Beispiel", "Kranwerk"])
         self.assertEqual([lead["company"] for lead in found["site:boerse"]], ["boerse"])  # no employer: the name of the source
@@ -558,16 +615,15 @@ class Inbox(Case):
     def test_a_missing_file_gives_no_lead(self):
         self.assertEqual(job_sources.inbox(os.path.join(tempfile.gettempdir(), "no-such-folder", "inbox.jsonl"), []), [])
 
-    def test_a_link_to_a_source_that_is_not_switched_on_is_refused(self):
+    def test_a_lead_with_a_link_to_a_source_that_is_off_is_kept(self):
         items = [source("https://stellen.unklar.example/suche", FEED_ENTRY, state="unclear"), source(FEED, FEED_ENTRY)]
         row = lambda url: {"company": "Kranwerk", "title": "Lagerleiter", "url": url}  # noqa: E731
         five = "https://www.%s.example/jobs/view/1" % sources.RESTRICTED[0]
         found = self.leads(row("https://stellen.unklar.example/stelle/1"), row("https://de.stellen.unklar.example/stelle/2"),
                            row(five), row("https://stellen.amt.example/stelle/3"), row("https://www.kranwerk.example/jobs/4"),
                            items=items)
-        self.assertEqual([lead.get("refused") for lead in found], [job_sources.REFUSED] * 3 + [None, None])
-        items[0]["status"]["api"]["switched_on"] = True  # the switch of the user opens the source
-        self.assertNotIn("refused", self.leads(row("https://stellen.unklar.example/stelle/1"), items=items)[0])
+        self.assertEqual(len(found), 5)  # a person chose each of them: the search takes each one in
+        self.assertFalse([lead for lead in found if "refused" in lead])
 
 
 class Command(Case):

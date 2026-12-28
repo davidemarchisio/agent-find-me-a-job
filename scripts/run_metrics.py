@@ -1,26 +1,43 @@
 #!/usr/bin/env python3
 """The run list: one row of cost and quality numbers for each search, in the file runs.md of the folder of the runs.
 
-  python3 scripts/run_metrics.py record <run folder>   add this session to the run, then rebuild the list
+  python3 scripts/run_metrics.py record <run folder>   add this session to the run, then rebuild the list. A daily
+                                                       and a weekly search do this by themselves
+                                                       (scripts/job_run.py): the command is for another session
+                                                       that worked on the same search
   python3 scripts/run_metrics.py render                rebuild the list only
+  python3 scripts/run_metrics.py fault RUN "WHAT" [CARDS [agent|user]]
+                                                       add one mistake to the file of mistakes of one search, then
+                                                       rebuild the list. RUN: the name of the folder of the search.
+                                                       CARDS: card numbers with commas, or "" for none. The last
+                                                       word says who found it (agent when it is missing)
 Python: render(runs) rebuilds the file and returns the lines to show (scripts/job_run.py calls it).
 
 A run is a folder with a pass.json (scripts/job_run.py writes it). Its row holds the tokens of its
-model calls (the field tokens of pass.json) and their cost (the files *tokens.jsonl of the folder). record adds the session of Claude Code that
+model calls (the field tokens of pass.json) and their cost (the files *tokens.jsonl of the folder). record(run, sid) adds the session of Claude Code that
 ran the search (the variable CLAUDE_CODE_SESSION_ID) to the file session.txt of the folder: the
 row then adds the tokens and the cost of that session, the messages that the user typed, the tool
 calls that the user refused and the interruptions. An interruption is one time that the run
 stopped to ask while the search ran: a refused tool call, a question tool, or the answer of the
 user to a turn that ended with "?". Data that is missing shows "?", never 0.
 
+The file of mistakes. A mistake of a search that is found after it (a wrong score, a wrong employer on
+a card, a job that was taken in two times) is one JSON line of the file faults.jsonl in the folder of
+that search: {"date": "YYYY-MM-DD", "what": "what was wrong", "cards": [card numbers], "found_by":
+"the agent" or "the user"}. The command fault writes the line: the search skill runs it. The notes of the row then say
+"mistakes N": the cards that the file names, each one time, plus one for each line with no card.
+render reads the file again, because the search wrote the list before the mistake was found.
+
 The cost is tokens x list price. The price table PRICES is one constant with the date of its read.
 A model that the table does not hold shows "?" as the cost and is named in the notes. A line of a
 token log with its own cost (cost_usd) keeps it.
 
-runs.md ends with two more tables. The tokens of each week against the week limit of the profile
-(profile.limits.week_tokens); a session in two runs of one week counts one time there. A week is
-named by its first day, which the pack of the user names (scripts/limits.py). This limit only
-warns: no search is stopped for it.
+runs.md ends with two more tables. The tokens of each week against the two week values of the
+profile: the aim (profile.limits.week_tokens) and the most (profile.limits.week_max_tokens). A
+warning comes from 80% of each value. A session in two runs of one week counts one time there. A
+week is named by its first day, which the pack of the user names (scripts/limits.py). These values
+only warn: no search is stopped for them. A value of 0, the default, gives no warning: the user
+sets the two values.
 Then one row for each source of each search: its leads, its cards, its tokens and its flags:
 failed, no leads (a source that is not one employer found nothing: a gap that nobody sees),
 tokens and no cards (waste), off. render returns the flagged sources of the newest search.
@@ -49,7 +66,7 @@ SHORT = {"fable": "claude-fable-5-2", "opus": "claude-opus-5-6", "sonnet": "clau
 TOKENS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 DENIED = "doesn't want to proceed"  # the text of Claude Code when the user refuses a tool call
 COMPANY = ("ats:", "site:")  # one employer each: no open job there is normal
-WARN = 0.8  # the part of the week limit from which the week gets a warning
+WARN = 0.8  # the part of a week value from which the week gets a warning
 HEADER = ["Run", "Search", "Hours", "Tokens M", "Cost USD", "Sources s/p/f", "Leads", "Cards", "Typed", "Denied",
           "Longest idle h", "Interruptions", "Notes"]
 
@@ -180,6 +197,20 @@ def calls_cost(run):
     return cost, unpriced
 
 
+FAULTS = "faults.jsonl"  # the file of mistakes in the folder of a search: one JSON line for each mistake that was found
+
+
+def logged_faults(run):
+    """The mistakes of a search that were found after it: the cards that the file of mistakes names, each one
+    time, plus one for each line that names no card."""
+    ids, bare = set(), 0
+    for fault in jsonl(run / FAULTS):
+        named = fault["cards"] if isinstance(fault.get("cards"), list) else []
+        ids.update(map(str, named))
+        bare += not named
+    return len(ids) + bare
+
+
 def source_cells(done):
     """Sources s/p/f and Leads of a search: read, read with an error (some leads of no use), failed; "?" when the
     search stopped before it logged its sources."""
@@ -207,6 +238,7 @@ def row(run, logs, shared, cache=None):
     notes += [f"shared session {s[:8]}" for s in ids if s in shared]
     notes += [f"no price for {m}" for m in sorted(unpriced)]
     notes += [f"closed {done['expired']}"] if type(done.get("expired")) is int else []  # by the expiry sweep
+    notes += [f"mistakes {logged_faults(run)}"] if logged_faults(run) else []  # found after the search (FAULTS)
     paid = done.get("tokens") if type(done.get("tokens")) is int else None
     total = lambda key: sum(n[key] for n in ok)  # noqa: E731
     start, end = local(done.get("started")), local(done.get("finished"))
@@ -259,15 +291,20 @@ def yields(folders):
     return lines
 
 
-def status(tokens, limit, unknown):
-    """The verdict for the tokens of one week; unknown = the runs whose tokens could not be read."""
-    word = "OVER the week limit (a warning only)" if tokens > limit else f"WARNING: {WARN:.0%} of the week limit" if tokens >= WARN * limit else "ok"
+def status(tokens, aim, most, unknown):
+    """The verdict for the tokens of one week against the aim and the most of a week (0: that value is
+    off); unknown = the runs whose tokens could not be read. Each verdict is a warning only."""
+    steps = ((most, f"OVER the {most / 1e6:.0f}M most"), (WARN * most, f"WARNING: {WARN:.0%} of the {most / 1e6:.0f}M most"),
+             (aim, f"OVER the {aim / 1e6:.0f}M aim"), (WARN * aim, f"WARNING: {WARN:.0%} of the {aim / 1e6:.0f}M aim"))
+    word = next((w for value, w in steps if value and tokens >= value and (tokens > value or value != most)),
+                "ok" if aim or most else "no value")
     return word + (f", ? in {unknown} run{'s' * (unknown > 1)}" if unknown else "")
 
 
 def weeks(folders, cells, cache):
-    """Table lines: the tokens of each week (by the date of the folder) against the week limit of the profile."""
-    limit = settings.get("profile.limits.week_tokens")
+    """Table lines: the tokens of each week (by the date of the folder) against the aim and the most of the profile."""
+    aim, most = settings.get("profile.limits.week_tokens"), settings.get("profile.limits.week_max_tokens")
+    share = lambda tokens, value: f"{tokens / value:.0%}" if value else "-"  # noqa: E731
     by_week = {}
     for f, c in zip(folders, cells):
         try:
@@ -275,14 +312,16 @@ def weeks(folders, cells, cache):
         except ValueError:
             continue
         by_week.setdefault(str(first), []).append((f, c))
-    lines = [f"| Week from | Runs | Tokens M | % of the limit ({limit / 1e6:.0f}M) | Status |", "|---|---|---|---|---|"]
+    named = lambda value: f"{value / 1e6:.0f}M" if value else "no value"  # noqa: E731
+    lines = [f"| Week from | Runs | Tokens M | % of the aim ({named(aim)}) | % of the most ({named(most)}) | Status |",
+             "|---|---|---|---|---|---|"]
     for name, runs in sorted(by_week.items()):
         sids = {s for f, _ in runs for s in text(f / "session.txt").split()}
         paid = [load(f / "pass.json").get("tokens") for f, _ in runs]
         tokens = sum(t for t in paid if type(t) is int) + sum(cache[s]["tokens"] for s in sids if cache.get(s))
         unknown = sum(c[3] == "?" for _, c in runs)
-        share = f"{tokens / limit:.0%}" if limit else "-"
-        lines.append(f"| {name} | {len(runs)} | {tokens / 1e6:.1f} | {share} | {status(tokens, limit, unknown) if limit else 'no limit'} |")
+        lines.append(f"| {name} | {len(runs)} | {tokens / 1e6:.1f} | {share(tokens, aim)} | {share(tokens, most)} | "
+                     f"{status(tokens, aim, most, unknown)} |")
     return lines
 
 
@@ -321,8 +360,35 @@ def record(run, sid):
         path.write_text("\n".join([*ids, sid]) + "\n", encoding="utf-8")
 
 
+FOUND_BY = {"agent": "the agent", "user": "the user"}
+
+
+def add_fault(name, what, cards=(), by="agent", runs=None, today=None):
+    """Add one mistake to the file of mistakes of one search. name: the name of the folder of the search
+    in the folder of the runs. It raises ValueError for a name that is no search, an empty text or a card
+    that is no number. Returns the line that was written."""
+    run = Path(runs or settings.path("runs")) / name
+    if Path(name).name != name or not (run / "pass.json").is_file():
+        raise ValueError("no search has this name: give the name of its folder, for example 2030-06-03-daily")
+    what = " ".join(str(what).split())
+    if not what or by not in FOUND_BY or not all(str(card).isdigit() for card in cards):
+        raise ValueError("a mistake needs a text, card numbers and the word agent or user")
+    line = {"date": (today or datetime.now().date()).isoformat(), "what": what, "cards": [int(card) for card in cards],
+            "found_by": FOUND_BY[by]}
+    with open(run / FAULTS, "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return line
+
+
 def main(args):
     if args == ["render"]:
+        print(render())
+    elif len(args) in (3, 4, 5) and args[0] == "fault":
+        cards = [card for card in args[3].split(",") if card] if len(args) > 3 else []
+        try:
+            add_fault(args[1], args[2], cards, *args[4:5])
+        except ValueError as error:
+            sys.exit(f"run_metrics: {error}")
         print(render())
     elif len(args) == 2 and args[0] == "record" and Path(args[1]).is_dir():
         if not os.environ.get("CLAUDE_CODE_SESSION_ID"):

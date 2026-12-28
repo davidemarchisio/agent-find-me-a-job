@@ -86,28 +86,39 @@ class AnswerTest(PersonCase):
         self.assertEqual(json.loads(out), {name: {**profile["form_answers"], **profile["person"]}[name]
                                            for name in text_fields()})
 
-    def test_an_unknown_answer_stops_the_form_and_prints_no_answer(self):
+    def test_an_unknown_answer_is_named_and_the_saved_answers_are_printed(self):
         code, out, err = self.run_main("answer", "name", "shift_work", "email")
-        self.assertEqual((code, out), (apply_form.STOP, ""))
+        person = self.profile()["person"]
+        self.assertEqual(code, apply_form.STOP)
+        self.assertEqual(json.loads(out), {"name": person["name"], "email": person["email"]})  # the form goes on with them
         self.assertIn("unknown answer: shift_work", err)
-        self.assertIn("Stop the form", err)
-        self.assertNotIn(self.profile()["person"]["email"], err)
+        self.assertIn("Guess no answer", err)
+        self.assertNotIn(person["email"], err)
 
-    def test_a_removed_answer_of_the_test_form_stops_the_form(self):
+    def test_a_removed_answer_of_the_test_form_is_named(self):
         profile = self.profile()
         del profile["form_answers"]["notice_period"]
         with open(os.path.join(self.my, "profile.json"), "w", encoding="utf-8") as f:
             json.dump(profile, f)
         code, out, err = self.run_main("answer", *text_fields())
-        self.assertEqual((code, out), (apply_form.STOP, ""))
+        self.assertEqual(code, apply_form.STOP)
+        self.assertNotIn("notice_period", json.loads(out))
         self.assertIn("unknown answer: notice_period", err)
 
     def test_a_sensitive_answer_is_never_known_before_the_user_gave_it(self):
         for key in apply_form.SENSITIVE:
             with self.subTest(key=key):
                 code, out, err = self.run_main("answer", key)
-                self.assertEqual((code, out), (apply_form.STOP, ""))
-                self.assertIn("remember this", err)
+                self.assertEqual((code, json.loads(out)), (apply_form.STOP, {}))
+                self.assertIn("only the user gives it", err)
+
+    def test_setup_asks_one_time_for_the_gender_and_the_disability_status_so_they_are_saved_answers(self):
+        for key in ("gender", "disability"):
+            self.assertNotIn(key, apply_form.SENSITIVE)
+            self.assertEqual(self.run_main("answer", key)[0], apply_form.STOP)  # the example person saved none
+            settings.set(f"profile.form_answers.{key}", "prefer not to say")
+            code, out, _ = self.run_main("answer", key)
+            self.assertEqual((code, json.loads(out)), (0, {key: "prefer not to say"}))
 
     def test_remember_saves_an_answer_and_then_the_form_goes_on(self):
         self.assertEqual(self.run_main("remember", "shift_work", "ja")[0], 0)
@@ -163,11 +174,11 @@ class ByHandTest(PersonCase):
             self.assertEqual(text, f.read())
 
     def test_the_answer_file_names_each_field_with_no_saved_answer(self):
-        _, out, _ = self.run_main("by-hand", FOLDER, "name", "shift_work", "gender")
+        _, out, _ = self.run_main("by-hand", FOLDER, "name", "shift_work", "health")
         with open(out.strip(), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("- shift_work\n", text)
-        self.assertIn("- gender (sensitive)\n", text)
+        self.assertIn("- health (sensitive)\n", text)
         self.assertIn("No PDF is in the folder", text)
 
     def test_the_answer_file_is_written_only_into_a_folder_of_an_application(self):
@@ -306,15 +317,89 @@ class CommandTest(unittest.TestCase):
         used = set(re.findall(r"scripts/apply_form\.py ([\w-]+)", self.read()))
         self.assertEqual(used, {"answer", "remember", "by-hand", "page"})
 
-    def test_the_command_names_no_tool_that_submits_and_no_fixed_answer(self):
+    def test_the_command_holds_no_fixed_answer(self):
         text = self.read()
         with open(os.path.join(PERSON, "profile.json"), encoding="utf-8") as f:
             profile = json.load(f)
         for value in (*profile["person"].values(), *profile["form_answers"].values()):
             if len(value) > 4:
                 self.assertNotIn(value, text)
-        self.assertIn("Never press a button that submits", text)
-        self.assertIn("Never tick a box of a declaration", text)
+
+    def test_the_command_fills_the_form_of_the_employer_and_forms_by_hand_is_the_fallback(self):
+        text = self.read()
+        self.assertIn("**In each other case: the form of the employer.**", text)
+        self.assertIn('"Forms by hand" is the fallback only', text)
+        self.assertIn('It is "forms by hand" only in these cases', text)
+        cases = text.split('It is "forms by hand" only in these cases')[1].split("Start the form browser")[0]
+        self.assertNotIn("test", cases)  # a run with no word test is no case of forms by hand
+        self.assertNotIn("It opens no page of an employer", text)
+        self.assertIn("Never fill a form in another browser", text)
+
+    def test_the_command_submits_itself_after_its_checks_and_the_user_can_switch_that_off(self):
+        text = self.read()
+        submit = text.split("## Step 8: Submit")[1].split("## Step 9")[0]
+        for words in ("profile.apply.submit", "The pay floor, one more time", "the application was sent before",
+                      "Each field that the page marks as required holds its answer",
+                      "Then press the button that submits, one time", "Never press it a second time"):
+            self.assertIn(words, submit)
+        self.assertLess(submit.index("profile.apply.submit"), submit.index("Then press the button"))
+        self.assertNotIn("yes, submit", text)  # no yes for each run
+        self.assertNotIn("Never press a button that submits", text)
+        after = text.split("## Step 9")[1]
+        self.assertIn("scripts/tracker.py add", after)
+        self.assertIn("move <number> applied", after)
+        self.assertIn("label-job-emails", after)
+        self.assertEqual(settings.FIELDS["profile.apply.submit"], ("switch", False))  # no value: the command submits
+
+    def test_a_required_consent_box_is_ticked_and_each_other_declaration_waits_for_the_user(self):
+        submit = self.read().split("## Step 8: Submit")[1].split("## Step 9")[0]
+        self.assertIn("A required box of the data and privacy policy of the employer", submit)
+        self.assertIn("tick it", submit)
+        self.assertIn("profile.apply.consent", submit)
+        self.assertIn("Each other required declaration", submit)
+        self.assertIn("A box that the page does not mark as required", submit)
+
+    def test_the_test_form_is_never_submitted(self):
+        text = self.read()
+        test = text.split("**With `test`: the local test form.**")[1].split("**In each other case")[0]
+        self.assertIn("do not press the button that submits", test)
+        self.assertIn("Do not tick the box of the declaration", test)
+        self.assertIn("Go to step 10", test)  # not to the step that submits
+
+    def test_the_command_reads_the_live_ad_and_the_page_of_the_employer_with_the_page_reader(self):
+        text = self.read()
+        self.assertEqual(set(re.findall(r"scripts/job_fetch\.py (\w+)", text)), {"status", "read"})
+        self.assertIn("Read the live ad", text)
+        self.assertIn("Open the address with no other tool", text)
+        self.assertNotIn("ask the user for the text of the ad.\n\nWith a file", text)
+
+    def test_the_documents_are_made_with_no_stop_and_with_the_two_named_skills(self):
+        step = self.read().split("## Step 4: Make the documents")[1].split("## Step 5")[0]
+        self.assertEqual(settings.FIELDS["profile.targets.senior_level"], ("count", False))
+        for words in ("`positioning`", "profile.targets.senior_level", "the highest level of the list `profile.targets.levels`",
+                      "`writing-process:cover-letter`", "`writing-process:workflow`", "`application-tailor`",
+                      "Do not stop after the comparison of `application-tailor`"):
+            self.assertIn(words, step)
+        self.assertNotIn("also its stop after the comparison", step)
+        with open(os.path.join(ROOT, ".claude", "skills", "application-tailor", "SKILL.md"), encoding="utf-8") as f:
+            self.assertIn("One case has no stop: the application command", f.read())
+        with open(os.path.join(ROOT, ".claude", "skills", "positioning", "SKILL.md"), encoding="utf-8") as f:
+            self.assertIn("the application command (`.claude/commands/apply.md`) calls it for a senior role", f.read())
+
+    def test_a_new_account_goes_through_the_login_helper_and_a_puzzle_stays_a_step_of_the_user(self):
+        text = self.read()
+        part = text.split("### Logins and new accounts")[1].split("## Step 7B")[0]
+        for words in ("node scripts/fill_login.js --create", "profile.apply.accounts", "--yes <host>",
+                      "**`captcha`**", "**`code`**", "The page of <host> shows a puzzle: solve it in the form browser"):
+            self.assertIn(words, part)
+        self.assertIn("**Solve no puzzle that tests for a person.**", text)
+        for word in ("stealth", "proxy"):
+            self.assertNotIn(word, text.lower())
+
+    def test_an_email_application_goes_to_the_email_command(self):
+        text = self.read()
+        self.assertIn("## Step 7C: The email", text)
+        self.assertIn(".claude/commands/apply-email.md", text)
 
 
 if __name__ == "__main__":

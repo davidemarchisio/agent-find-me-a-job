@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tests of the login helper (scripts/fill_login.js).
 
-The first tests need Node.js only, and no browser: a new account is not made without the yes of the
-user, and with no password manager in the computer file the helper does nothing. Each makes a new
+The first tests need Node.js only, and no browser: the default makes a new account with no yes, with the
+switch of the new accounts off no account is made without the yes of the user, and with no password
+manager in the computer file the helper does nothing. Each makes a new
 personal folder with a fake password manager that leaves a mark when it is called.
 
 The last test runs scripts/test_fill_login.js: the helper on local login pages in a browser. It needs
@@ -60,19 +61,40 @@ class Case(unittest.TestCase):
         return subprocess.run(["node", HELPER, *args], env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=120)
 
-    def test_a_new_account_is_not_made_without_the_yes_of_the_user(self):
+    CREATE = ("--create", "Some Item", "--url", SITE, "--email", "someone@portal.example")
+
+    def went_on(self, done):
+        """The helper did not stop for a yes: it called the password manager, or it found no browser package."""
+        self.assertNotIn("ask-user", done.stdout)
+        self.assertTrue(os.path.exists(self.mark) or done.stdout == "failed: no-playwright\n")
+
+    def test_the_default_makes_a_new_account_with_no_yes_of_the_user(self):
         self.save("computer.tools.password_manager", self.manager)
         self.save("computer.tools.password_vault", "Portals")
-        create = ("--create", "Some Item", "--url", SITE, "--email", "someone@portal.example")
+        self.went_on(self.helper(*self.CREATE))  # the profile has no field apply.accounts
+        self.save("profile.apply.accounts", "on")
+        self.went_on(self.helper(*self.CREATE))
+
+    def test_a_yes_for_another_host_is_refused_with_each_value_of_the_switch(self):
+        self.save("computer.tools.password_manager", self.manager)
+        self.save("computer.tools.password_vault", "Portals")
+        for yes in (("--yes", ""), ("--yes", "other.example"), ("--yes", "example"), ("--yes", SITE)):
+            with self.subTest(yes=yes):
+                done = self.helper(*self.CREATE, *yes)
+                self.assertEqual((done.stdout, done.stderr, done.returncode), ("failed: ask-user\n", "", 1))
+                self.assertFalse(os.path.exists(self.mark))
+
+    def test_with_the_switch_off_a_new_account_is_not_made_without_the_yes_of_the_user(self):
+        self.save("computer.tools.password_manager", self.manager)
+        self.save("computer.tools.password_vault", "Portals")
+        self.save("profile.apply.accounts", "off")
         for yes in ((), ("--yes", ""), ("--yes", "other.example"), ("--yes", "example"), ("--yes", SITE)):
             with self.subTest(yes=yes):
-                done = self.helper(*create, *yes)
+                done = self.helper(*self.CREATE, *yes)
                 self.assertEqual((done.stdout, done.stderr, done.returncode), ("failed: ask-user\n", "", 1))
                 self.assertFalse(os.path.exists(self.mark))  # the password manager was not called: no item, no login
         # With the yes for the host of the site the helper goes on: it calls the password manager.
-        done = self.helper(*create, "--yes", "portal.example")
-        self.assertNotIn("ask-user", done.stdout)
-        self.assertTrue(os.path.exists(self.mark) or done.stdout == "failed: no-playwright\n")
+        self.went_on(self.helper(*self.CREATE, "--yes", "portal.example"))
 
     def test_the_yes_belongs_to_a_new_account_only(self):
         done = self.helper("Some Item", "--yes", "portal.example")

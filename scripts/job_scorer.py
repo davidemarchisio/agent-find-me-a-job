@@ -24,11 +24,12 @@ the model is dead. Each call adds one line to the log: the time, the model, the 
 start of each ad, the token counts and the reply, or the error of a failed call. So a failed score
 can be explained.
 
-A model can name a requirement as met that the facts do not show. So the prompt asks for the
-origin of each strength: words of the scoring rules, word for word. origin() tests that the rules
-hold these words. A screen shows a strength only with an origin that passed this test
-(scripts/setup_scores.py). The test proves that the words are in the rules. It does not prove that
-the words show the strength: the user reads both.
+A model can name a requirement as met that the facts do not show. So the prompt asks the model to
+add the origin to each strength: words of the scoring rules, word for word. origin() tests that the
+rules hold these words. A screen shows a strength only with an origin that passed this test
+(scripts/setup_scores.py, scripts/job_cards.py). The origin is for the screen only: no line of the
+prompt ties a must-have or a part of the score to it, so it changes no score. The test proves that
+the words are in the rules. It does not prove that the words show the strength: the user reads both.
 
 The sources of the rules are the files of settings.path("sections") and the targets of the profile.
 Test: python3 scripts/test_job_scorer.py
@@ -64,8 +65,7 @@ For each ad:
    plus, nice to have, or the same in the language of the ad) is no must-have. Judge the meaning across the whole
    career of the person, not word matches. A must-have is met when the person has done it (direct) or has done
    something close enough to do the job (transferable). A real gap is a must-have with nothing close in the
-   scoring rules; a tool that the person can learn quickly is not a real gap. A must-have is met only when a
-   line of the scoring rules shows it: what the scoring rules do not say, the person has not done.
+   scoring rules; a tool that the person can learn quickly is not a real gap.
 3. Give whole-number parts:
    - must (max 40): choose the band first, then the number inside it. Do not count must-haves.
        32-40: the person has done the core of this job as a main job; at most minor gaps.
@@ -83,9 +83,8 @@ For each ad:
    Score the fit to the real experience of the person, not the chance of an offer.
 Reply for each scored ad: {"id", "must_haves": <count>, "real_gaps": <count>, "parts": {"must", "work", "level",
 "domain", "practical"}, "flags": [<"relocation: <place>", "the ad asks a native speaker of <language>">],
-"strengths": [0-3 short, each in the form "<what fits> [from: <4 to 12 words of the scoring rules, word for word,
-that show it>]"; a strength that no line of the scoring rules shows is no strength: leave it out, and never put
-a fact of one job of the person into another job], "gaps": [0-3 short], "card": {"contact": "<the contact person that the ad names>",
+"strengths": [1-3 short, each in the form "<what fits> [from: <4 to 12 words of the scoring rules, word for word,
+that show it>]"], "gaps": [0-3 short], "card": {"contact": "<the contact person that the ad names>",
 "pay": "<the pay that the ad states>", "relocation": "<the place that the person must move to>"}}; each card value
 word for word from the ad, or "" when the ad does not say. Never guess.
 

@@ -223,6 +223,7 @@ def again(scorer=None):
                     con.execute(f"update jobs set status='new', {', '.join(c + '=null' for c in SCORE_COLUMNS)}"
                                 f" where key=? and jd_path is not null and status in ({usable})", (key, *job_same.USABLE))
             job_pass._score(con, scorer)
+            job_pass.wait_again(con, keys)  # a model call that failed two times: the ad waits for the next try
             marks = ",".join("?" * len(data["keys"]))
             if con.execute(f"select 1 from jobs where status='new' and key in ({marks})", data["keys"]).fetchone():
                 raise ScoreError("the model gave no score for an ad of the check: run the command again")

@@ -17,13 +17,13 @@ A command is a text for the agent, in `.claude/commands/`. You type it in a sess
 
 | Command | File | What it does |
 |---|---|---|
-| `/setup` | `.claude/commands/setup.md` | Setup. With no word it continues where it stopped. With the name of a step it runs that step: `start`, `computer`, `cv`, `region`, `targets`, `sources`, `accounts`, `forms`, `trial`. `check` tests everything and changes nothing. The parts `browser` and `permissions` run alone. The optional parts are `timer`, `portfolio` and `cowork` |
+| `/setup` | `.claude/commands/setup.md` | Setup. With no word it continues where it stopped. With the name of a step it runs that step: `start`, `computer`, `cv`, `region`, `targets`, `sources`, `accounts`, `forms`, `trial`. `check` tests everything and changes nothing. The parts `browser`, `permissions` and `timer` run alone. The optional parts are `portfolio` and `cowork` |
 | `/setup-region` | `.claude/commands/setup-region.md` | The region builder: it reads how people apply in one country and saves each rule with its links. Arguments: the pack and the country. The region step of setup runs it for a country with no shipped pack |
 | `/setup-accounts` | `.claude/commands/setup-accounts.md` | The mail parts of the accounts step. `mail`: the question "May I read your job mail?", the senders of alert emails, the read test. `labels`: the three mail labels |
-| `/setup-timer` | `.claude/commands/setup-timer.md` | The optional timer part of setup: the scheduled tracker update, on or `off`. `/setup timer` runs it |
-| `/apply` | `.claude/commands/apply.md` | One application. Argument: the number of a job card or the file of an ad, then the optional word `test`. It stops before submission and sends nothing |
-| `/apply-email` | `.claude/commands/apply-email.md` | The email of one application whose ad asks for the documents by email. Argument: the folder of the application, or `sent` and the folder |
-| `/apply-submit` | `.claude/commands/apply-submit.md` | Automatic submission of the filled forms of the named job cards, after one warning and the words `yes, submit`. Only the user starts it |
+| `/setup-timer` | `.claude/commands/setup-timer.md` | The timer part of setup: the scheduled tracker update, on or `off`. The accounts step offers it with "on" as the proposal, and `/setup timer` runs it alone |
+| `/apply` | `.claude/commands/apply.md` | One application, from the ad to the sent application. Argument: the number of a job card or the file of an ad, then the optional word `test`. It fills the form of the employer in the form browser, submits it after its checks, or sends the email. With `test` it fills the local test form only, and nothing is submitted |
+| `/apply-email` | `.claude/commands/apply-email.md` | The email of one application whose ad asks for the documents by email: it prepares the email and sends it with the mail connection. Argument: the folder of the application, or `sent` and the folder |
+| `/apply-submit` | `.claude/commands/apply-submit.md` | Submits the forms that the application command filled and left open, after one warning and the words `yes, submit`. Only the user starts it |
 | `/update` | `.claude/commands/update.md` | Takes the newest version with one pull, then checks the personal folder and the settings |
 
 ## Skills
@@ -164,7 +164,8 @@ Setup in a region with too few sources, and the jobs added by hand.
 
 - `text [PACK]`: the fixed text for the state "limited" or "by hand only".
 - `files`: make the empty file of the jobs added by hand and the empty file of the open processes.
-- `link URL`: exit 1 when the link goes to a site of a source that is not switched on.
+- `link URL`: the visible text of the page of a link that the user gave, through the page reader. Exit 1 when the page reader did not read the page: the link can still be saved.
+- `form URL`: for the apply page of an ad, before the form browser opens it. Exit 1 when the page is on a site of a job source that is off. It makes no request.
 - `lead --company NAME --title TITLE [--url URL] [--location PLACE] [--text-file FILE]`: save one job added by hand.
 - `status [PACK]`: the state, the counts and each open point.
 - `trial [PACK]`: what the trial uses. Exit 1 when no job was added by hand.
@@ -235,10 +236,10 @@ A key is a file name and a field: `profile.person.email`, `computer.ports.form_b
 
 ### `scripts/limits.py`
 
-The four limits of the profile.
+The limits of the profile.
 
-- `status`: the four values, what this week used, and what each limit does.
-- `application`: exit 0: one more application may start. Exit 3: the limit is reached.
+- `status`: the values, what this week used, and what each limit does.
+- `application`: exit 0: one more application may start; with no limit in the profile, this is always the answer. Exit 3: the limit that the user set is reached.
 - `agents`: exit 0: the agents search may go on. Exit 3: save and stop.
 
 ## Tools of the search
@@ -248,8 +249,9 @@ The four limits of the profile.
 The daily and the weekly search, and the agents search.
 
 - `daily [--senior]`, `weekly [--senior]`, `agents [--senior]`.
+- `due`: which search "a search" means today, in one line whose first word is `weekly` or `daily`. It is the weekly search when the last weekly search is 7 or more days old, or when none ran yet. It runs no search.
 
-It prints the log of the search as one JSON text, then the run list. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
+A search prints the log of the search as one JSON text, then the run list. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
 
 ### `scripts/job_rescore.py`
 
@@ -257,7 +259,7 @@ Score the saved roles again with the scoring rules of now.
 
 - No argument: score. `--dry`: print the number of roles and of model calls, and change nothing.
 
-Exit 0: each role was scored. Exit 3: the run stopped at the token value, or the model gave no score. Exit 1: nothing was scored.
+No token value stops the run. Exit 0: each role was scored. Exit 3: an error stopped the scoring, or the model gave no score for some roles. Exit 1: nothing was scored.
 
 ### `scripts/job_sweep.py`
 
@@ -281,6 +283,7 @@ The job cards of the board: one card for each ranked job of a search.
 
 - `<card id> [database]`: print the saved row of a card as JSON. Exit 1: no row.
 - `needs-check [database]`: print the roles that the user must judge by hand.
+- `send-after`: move each todo card that a company spacing limit held back in the horizon "later", and whose day "send after" has passed, to "now" or to "next", as its fit says. It prints one line for each card.
 
 ### `scripts/job_applied.py`
 
@@ -297,7 +300,8 @@ Outcomes by source and fit band. No argument: print the table. Exit 1: no search
 
 Builds and reviews the title list with a model.
 
-- `build`, `review`: ask the model; the answer is saved as a proposal.
+- `build`: ask the model for the titles of each track. With no title list yet, the list is written at once. With a list, the answer is saved as a proposal.
+- `review`: ask the model what to add or to remove; the answer is saved as a proposal.
 - `accept`: apply the proposal that the user has read.
 - `check`: print a warning when the list is old.
 
@@ -313,11 +317,11 @@ The alert reader: the jobs of the job alert emails. Built, not tested.
 
 - `text`, `permit yes|no`, `senders ADDRESS...`, `login`, `find [--days N] WORDS`, `connect script|connector`, `take`, `read [--days N]`, `waiting`.
 
-Without the yes of the user, each command but `text`, `permit` and `waiting` refuses.
+Without the yes of the user, each command but `text`, `permit` and `waiting` refuses. With the mail label of the user (`profile.alerts.label`), each mail under that label is read, whatever its sender is. With no label, only the mails of the saved senders are read.
 
 ### `scripts/job_agent_sources.py`
 
-The search agents: one agent in a browser for each job site that no script can read.
+The search agents: one agent in a browser for each job site that no script can read, and for the career site of each employer that setup saved with the reader type `browser`.
 
 - `--only NAME[,NAME] [--days N]`: one live agent for each named source. It uses tokens. The weekly search starts the agents search itself. Exit 2: the call is wrong, or a NAME is the name of no source; one line names it, and no agent starts.
 
@@ -359,7 +363,7 @@ The status of the sources, and the one list of hosts that are not read.
 
 ### `scripts/robots.py`
 
-The robots.txt check and the client name: the one place that each reader uses.
+The robots.txt check and the client name: the one place that each reader uses. The page reader asks robots.txt for each page; the readers of the feeds, the job APIs and the employer boards do not ask it.
 
 - `URL`: for an agent in a browser. Exit 0: permitted. Exit 1: forbidden. Exit 2: the call is wrong (not one address), and nothing was asked.
 
@@ -375,8 +379,9 @@ The check "a source works", and the state of a region.
 
 The run list, `runs.md` in the folder of the runs.
 
-- `record <run folder>`: add this session to the run, then rebuild the list.
-- `render`: rebuild the list only.
+- `record <run folder>`: add this session to the run, then rebuild the list. A daily and a weekly search add their own session by themselves.
+- `render`: rebuild the list only. It reads the file of mistakes of each search again (`faults.jsonl` in the folder of the search): the notes of the row say "mistakes N".
+- `fault RUN "WHAT" [CARDS [agent|user]]`: add one mistake of a search to its file of mistakes, then rebuild the list. RUN is the name of the folder of the search, and CARDS are card numbers with commas. Exit 1: no search has this name, or a value is missing.
 
 A wrong call prints the head and ends with exit 1.
 
@@ -409,7 +414,7 @@ A wrong call prints the usage and ends with exit 1.
 | File | What it is |
 |---|---|
 | `scripts/job_pass.py` | One pass of the search: take the leads in, score each waiting role, rank the open roles |
-| `scripts/job_fetch.py` | The page reader: it reads one page of a job site, and it refuses what is not permitted |
+| `scripts/job_fetch.py` | The page reader: it reads one page of a job site, and it refuses what is not permitted. Its command: `read URL` prints the text of one page, `status URL` prints the status of one plain request, exit 3 says that the address is forbidden or blocked |
 | `scripts/job_flags.py` | The filters of the search that need no model |
 | `scripts/job_state.py` | The SQLite state of the search: the tables, the key of a job, the dated copies |
 | `scripts/job_spacing.py` | The company limit of the search |
@@ -423,8 +428,8 @@ A wrong call prints the usage and ends with exit 1.
 
 The answers of a form, the answer file of "forms by hand", and the local test form.
 
-- `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for a field, and nothing is printed.
-- `remember KEY VALUE`: save an answer. Only after the user said "remember this".
+- `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for one field or more. The saved answers are printed, and each other field is named.
+- `remember KEY VALUE`: save an answer that the user gave, for each later form.
 - `by-hand FOLDER [KEY...]`: write the answer file of the application.
 - `page`: show the local test form, `scripts/test-form.html`, at a free port. Exit 1 says that a form was submitted.
 
@@ -433,9 +438,9 @@ The answers of a form, the answer file of "forms by hand", and the local test fo
 The email of an application. Built, not tested.
 
 - `prepare FOLDER --to ADDRESS --subject "..." --language CODE --company "..." --role "..." [--attach FILE ...]`: the text comes on standard input.
-- `show FOLDER`, `yes FOLDER`, `send FOLDER`, `sent FOLDER`.
+- `show FOLDER`, `send FOLDER`, `sent FOLDER`. `send` prints the email as one JSON line for the mail connection of the agent, one time for the email as it is.
 
-Exit 3: the tool refuses, and its line says why. The tool sends nothing itself.
+Exit 3: the tool refuses, and its line says why. With `profile.email.send` set to `off`, `send` refuses. The tool sends nothing itself.
 
 ### `scripts/latex_build.py`
 
@@ -465,13 +470,15 @@ Batch applications: one session for each job card, side by side in tmux.
 
 - `start [test] CARD...`, `sent CARD...`, `loop [CYCLES]`.
 
-Exit 3: the limit of applications of the week is reached. Exit 1: an error of the settings, the tracker or the batch.
+A session runs in the automatic permission mode; `computer.batch.permissions` with the value `ask` changes that. The loop starts 5 cards of the horizon "now" in a cycle and waits 480 seconds (`computer.loops.batch_sessions`, `computer.loops.batch_pause_seconds`).
+
+Exit 3: the limit of applications of the week that the user set is reached; with no value there is no such limit. Exit 1: an error of the settings, the tracker or the batch.
 
 ### `scripts/batch_herdr.py`
 
 The same in Herdr. Built, not tested by a user. It runs only after `computer.batch.program` is `herdr`.
 
-- `start [test] CARD...`, `sent CARD...`, `waiting CARD...`, `loop [CYCLES]`.
+- `start [test] CARD...`, `sent CARD...`, `waiting CARD...`, `loop [CYCLES]`. The loop starts 9 cards of each horizon in a cycle, in the order of the board, and waits 600 seconds (`computer.loops.herdr_sessions`, `computer.loops.herdr_pause_seconds`).
 
 ### `scripts/form_browser.sh`
 
@@ -600,8 +607,8 @@ These files are in `optional/restricted-sources/`. The search runs a reader as a
 | `optional/restricted-sources/conditions.py` | The eight conditions of the readers, as code. No command | |
 | `optional/restricted-sources/linkedin.py` | The reader for LinkedIn: the library of the script reader first, then the guest search of the site for the titles that the library did not reach | `search PACK DAYS`, `page URL`. Exit 3: blocked or refused. Exit 1: each other problem |
 | `optional/restricted-sources/arbeitsagentur.py` | The reader for the Bundesagentur für Arbeit | `search PACK DAYS`, `page URL`. The same exit codes |
-| `optional/restricted-sources/indeed.py` | The script reader for Indeed | `search PACK DAYS`. `page URL` always ends with exit 3 |
-| `optional/restricted-sources/glassdoor.py` | The script reader for Glassdoor | `search PACK DAYS`. `page URL` always ends with exit 3 |
+| `optional/restricted-sources/indeed.py` | The script reader for Indeed | `search PACK DAYS`, `page URL`. Exit 3: refused. Exit 1: each other problem |
+| `optional/restricted-sources/glassdoor.py` | The script reader for Glassdoor | `search PACK DAYS`, `page URL`. Exit 3: refused. Exit 1: each other problem |
 | `optional/restricted-sources/script_reader.py` | The reader behind the two files above, and the first part of the reader for LinkedIn: one search through a library that is installed, not copied. No command of its own | |
 | `optional/restricted-sources/install_script_reader.py` | The install step for that library | No argument: say if the install is needed. `run`: install. Exit 3: no switch, so nothing was installed. Exit 1: the install failed |
 | `optional/restricted-sources/browser_agent.py` | The browser reader for Indeed, Glassdoor and XING: the task and the rules for one agent in a browser | `task SOURCE PACK DAYS` (exit 3: no search now), `may SOURCE PACK URL` (exit 0 or 1), `blocked SOURCE`, `leads SOURCE PACK` |

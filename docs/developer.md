@@ -56,11 +56,11 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 
 ### The readers and the check before each request
 
-Three checks stand before each request to a job source. No reader goes around them.
+Three checks stand before a request to a job source: the first and the third for each reader, the second for the page reader. No reader goes around them.
 
-1. **The status.** `scripts/sources.py` is the one place that decides if a reader may open a host. A reader asks `may_open(items, url, reader)` first. The file holds the one list of hosts that are not read, and the names of the five sites (`RESTRICTED`). No other file holds a list of hosts.
-2. **robots.txt.** A reader opens an address with `fetch()` of `scripts/robots.py`, or asks `permitted()` before it opens the address by other means. The same file sets the one client name of each request. With the switch of the user for a source, the robots.txt of the host of that source is not asked.
-3. **The block.** A 401, a 403, a 429, a redirect to a login page or a page with a bot check is a block. The reader stops that host for the run. One more try comes first for a plain request that got an error: a status of 400 or more that is not 404 or 410, or no answer. The reader waits 3 seconds and asks the same address one more time with the same client name (`again` in `scripts/job_fetch.py`). A login page and a bot check get no second request.
+1. **The status.** `scripts/sources.py` is the one place that decides if a reader may open a host. A reader of a list (a feed, an API, an employer board, a list page, an agent in a browser) asks `may_open(items, url, reader)` first. The page reader asks `page_open(items, url)` for the page of one job: the ad page of a lead and the page of a role in the weekly check are read on each host, also when the source of that host is off or has a status for another reader type only. A host of one of the five sites and a host that is blocked for pages stay closed there. The file holds the one list of hosts that are not read, and the names of the five sites (`RESTRICTED`). No other file holds a list of hosts.
+2. **robots.txt.** The page reader asks `permitted()` of `scripts/robots.py` before each page: a list page, an ad page, the page of a role. One group of the file counts: the group for the name of the tool when the file has one, else the group for all agents. A status from 400 to 499 that is not 401 or 403 says that the host has no robots.txt. The readers of the feeds, the job APIs and the employer boards open an address with `fetch(url, robots.INTERFACE)`: robots.txt is not asked for an interface that a service makes for programs, and the log of the run says so. The same file sets the one client name of each request. With the switch of the user for the reader type pages of a source, the robots.txt of the host of that source is not asked.
+3. **The block.** A 401, a 403 or a 429 is a block of that one request. One more try comes first for a plain request that got an error: a status of 400 or more that is not 404 or 410, or no answer. The reader waits 3 seconds and asks the same address one more time with the same client name (`again` in `scripts/job_fetch.py`). A block that the second request got too fails that one page, that one employer board or that one feed. The reader stops no host: the next page, the next board and the next feed are asked, also on the same host. The page reader gives the status of a refused page back to its caller, and it does not follow a redirect to a login page.
 
 More rules of the readers:
 
@@ -78,7 +78,7 @@ The scorer gets the scoring rules and three facts of the profile, never the CV. 
 
 ### One application
 
-`.claude/commands/apply.md` holds the steps. Its tools: `scripts/limits.py`, `scripts/job_applied.py`, `scripts/apply_form.py`, `scripts/form_browser.sh`, `scripts/tracker.py` and `scripts/board.py`. The documents come from the skill `application-tailor`. It compiles with `scripts/latex_build.py`, and the verifier runs `scripts/verify_application.py`.
+`.claude/commands/apply.md` holds the steps, from the ad to the sent application. Its tools: `scripts/job_cards.py`, the command of the page reader (`scripts/job_fetch.py`), `scripts/limits.py`, `scripts/job_applied.py`, `scripts/apply_form.py`, `scripts/form_browser.sh`, the login helper `scripts/fill_login.js`, `scripts/documents.py`, `scripts/tracker.py` and `scripts/board.py`. The email of an application is the file `.claude/commands/apply-email.md` with `scripts/apply_email.py`. Four values of the profile switch a part off: `profile.apply.submit`, `profile.apply.consent`, `profile.apply.accounts` and `profile.email.send`. The documents come from the skill `application-tailor`; for a senior role the skill `positioning` runs before it, and the letter is written with the skill `writing-process:cover-letter` when the plugin is installed. It compiles with `scripts/latex_build.py`, and the verifier runs `scripts/verify_application.py`.
 
 - The limits of a CV and a letter are values of the region file, never of a skill or a script.
 - `scripts/latex_build.py` gives LaTeX three places to search: the folder of the file, the personal folder, and `latex/`.
@@ -93,7 +93,7 @@ The scorer gets the scoring rules and three facts of the profile, never the CV. 
 
 A pack is a folder of `regions/` with one or two files:
 
-- `region.json`: the conventions. Fields that a script reads: `countries` (the country codes that the pack is for), `country_names`, `paper`, `date_format`, `week_start`, `latex_language`, `section_order`, `page_limits`, `documents`, the word lists (`posted_words`, `closed_words`, the pay words, the login words, the city names) and the phrase lists (`avoid_phrases`, `gap_phrases`, `offer_phrases`). The block `rules` holds one rule for each topic: its text, its links and its state, "confirmed" or "not confirmed".
+- `region.json`: the conventions. Fields that a script reads: `countries` (the country codes that the pack is for), `country_names`, `paper`, `date_format`, `week_start`, `latex_language`, `section_order`, `page_limits`, `documents`, the word lists (`posted_words`, `closed_words`, the words for no pay, the login words, the city names) and the phrase lists (`avoid_phrases`, `gap_phrases`, `offer_phrases`). The block `rules` holds one rule for each topic: its text, its links and its state, "confirmed" or "not confirmed".
 - `sources.json`: the job sources, and the state of the region of the last test. `regions/de/` and `regions/uk/` have one.
 
 Four more files of `regions/` hold shipped data for each pack: `regions/default-rules.json` (the careful default and the value names of each topic), and the word lists `regions/ad-words.json`, `regions/language-words.json` and `regions/login-words.json`.
@@ -135,7 +135,7 @@ A source of the reader type `api` or `pages` with none of the three fields gets 
 ### A new ATS, or a new kind of feed
 
 1. Write a parse function in the file of the reader: `parse_<name>` in `scripts/fetch_ats.py`, or in `scripts/job_sources.py`. It gets the text of the answer and returns the jobs.
-2. Add the name to the function `fetch` of that file. For an ATS, add it also to the list `ATS`, and to `NEEDS_SWITCH` when its terms are unclear.
+2. Add the name to the function `fetch` of that file. For an ATS, add it also to the list `ATS`. No ATS has a switch of its own: each board has the status and the switch of its entry.
 3. Make no request by yourself: the function gets `http`, and the caller opens each address through `scripts/robots.py` after the check of `scripts/sources.py`.
 4. Write the tests on invented data in the form of the answers of the real service: `scripts/test_fetch_ats.py`, `scripts/test_job_sources.py`.
 5. A kind that never ran against the real service stays in the list `UNTESTED` of `scripts/job_sources.py`: it is off until one live test.
@@ -146,7 +146,7 @@ A source of the reader type `api` or `pages` with none of the three fields gets 
 Such a reader is a file of `optional/restricted-sources/`. The base install imports no code of that folder: the search runs the file as a command.
 
 1. The file has the name of the source, as `RESTRICTED` of `scripts/sources.py` holds it. It has two commands: `search PACK DAYS` prints one status line as JSON, then one JSON line for each lead. `page URL` prints the status and the text of one job page, and ends with exit 3 after a block or a refusal.
-2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal ends the door for the run, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
+2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal counts for its one request and has no way around it, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
 3. Add one file to `optional/restricted-sources/entries/`: the source entry that setup writes into the sources file of the user. `"default": true` makes the reader on by default.
 4. Add the fixed text of the source to `optional/restricted-sources/texts.json`. Setup shows it with the reader.
 5. Write the tests in the same folder, on invented data. `scripts/run_tests.py` runs them when the folder is there.

@@ -211,6 +211,31 @@ class HostList(unittest.TestCase):
         blocked = source("http://board-one/feed", api=status("blocked"))
         self.assertFalse(sources.may_open([blocked, below], "http://api.board-one/search", "api"))  # a block above closes it
 
+    def test_the_page_of_one_job_is_open_on_the_host_of_a_source_that_is_off_or_of_another_reader_type(self):
+        """The list is for what a search reads as a list. The ad page of a lead and the page of a role in the
+        weekly check are read on each host: robots.txt decides after that."""
+        api = {**source("http://ats-one/v1/boards/one/jobs", api=status("unclear", switched_on=True, by_default=True)), "reader": "api"}
+        browser = {**source("http://board-two/", browser=status("forbidden", switched_on=True, by_default=True)), "reader": "browser"}
+        off = source("http://board-three/jobs", pages=status("unclear"))
+        user_off = source("http://board-four/jobs", pages=status("allowed", switched_on=False))
+        items = [api, browser, off, user_off]
+        for url in ("http://ats-one/one/job/1", "http://board-two/job/2", "http://de.board-two/job/2", "http://board-three/job/3",
+                    "http://board-four/job/4", "http://employer-nine/job/9"):
+            self.assertTrue(sources.page_open(items, url), url)
+        self.assertFalse(sources.may_open(items, "http://board-three/job/3", "pages"))  # the list itself stays as it is
+
+    def test_the_page_of_one_job_is_closed_on_a_blocked_host_on_one_of_the_five_sources_and_for_no_host(self):
+        blocked = source("http://board-one/jobs", pages=status("blocked"))
+        api_blocked = {**source("http://board-two/api", api=status("blocked")), "reader": "api"}
+        five = {**source("http://lists.xing/jobs", browser=status("forbidden", switched_on=True)), "reader": "browser"}
+        items = [blocked, api_blocked, five]
+        for url in ("http://board-one/job/1", "http://de.board-one/job/1", "http://lists.xing/jobs/1", "http://www.linkedin/jobs/view/1",
+                    "no address", "ftp://board-nine/x"):
+            self.assertFalse(sources.page_open(items, url), url)
+        self.assertTrue(sources.page_open(items, "http://board-two/job/2"))  # the block is for the API, not for the pages
+        five["status"]["pages"] = status("forbidden", switched_on=True)
+        self.assertTrue(sources.page_open(items, "http://lists.xing/jobs/1"))  # the entry of the reader holds a status for pages
+
     def test_a_name_that_is_no_reader_type_is_refused(self):
         with self.assertRaises(sources.SourcesError):
             sources.may_open([], "http://board-one/jobs", "page")

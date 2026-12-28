@@ -138,12 +138,12 @@ class Leads(Case):
             {"company": "Kranwerk", "title": "Teamleiter Lager", "location": "Musterstadt", "url": SITE + "/viewjob?jk=inv0005",
              "posted": None, "jd": None}])
 
-    def test_a_lead_with_the_link_of_another_job_board_counts_when_that_host_is_not_off(self):
-        board, closed = "https://board.example/job/3", "https://closed.example/job/4"
-        off = {"reader": "pages", "address": "https://closed.example/jobs", "country": "DE", "status": {}}
-        lines = [line("Lagerleiter", url=board), line("Lagerleiter", url=closed), line("Lagerleiter", url="https://www.linkedin.com/jobs/view/5")]
+    def test_a_lead_with_the_link_of_another_job_board_counts_when_that_host_is_not_one_of_the_five_sources(self):
+        board, other = "https://board.example/job/3", "https://closed.example/job/4"
+        off = {"reader": "pages", "address": "https://closed.example/jobs", "country": "DE", "status": {}}  # a source that is off
+        lines = [line("Lagerleiter", url=board), line("Lagerleiter", url=other), line("Lagerleiter", url="https://www.linkedin.com/jobs/view/5")]
         _, _, found = browser_agent.leads([*self.items, off], "xing", lines, TITLES, [], TODAY)
-        self.assertEqual([lead["url"] for lead in found], [board])
+        self.assertEqual([lead["url"] for lead in found], [board, other])  # the page reader says for each link if it gets a request
 
     def test_a_block_line_stops_the_source_for_the_day_and_keeps_only_the_leads_before_it(self):
         lines = [line("Lagerleiter"), '{"blocked": "a login wall"}', line("Teamleiter Lager", url=SITE + "/viewjob?jk=inv0009")]

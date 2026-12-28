@@ -23,7 +23,8 @@ import settings  # noqa: E402
 import setup_state  # noqa: E402
 
 COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
-FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check")  # the one screen of the forms step
+FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check", "travel", "gender",
+                "disability")  # the one screen of the forms step
 # The kinds of data that setup never asks for. A salary expectation is not one of them.
 SENSITIVE = re.compile(r"gender|disabilit|health|birth|nationalit|marital|religio|criminal|(?:current|past|last|present)(?: or past)? (?:salary|pay)", re.I)
 
@@ -281,7 +282,11 @@ class CommandFile(unittest.TestCase):
             self.assertIsNone(SENSITIVE.search(line), line)
             self.assertIsNone(re.search(r"password|API key|login code", line), line)
         never = next(line for line in self.text.splitlines() if line.startswith("- **Never asked in setup:**"))
-        self.assertEqual(len(SENSITIVE.findall(never)), 9)  # the list names each kind, and it is no question
+        self.assertEqual(len(SENSITIVE.findall(never)), 7)  # the list names each kind, and it is no question
+        self.assertIsNone(re.search("gender|disabilit", never))  # these two have an optional line on one screen
+        optional = next(line for line in self.text.splitlines() if line.startswith("- **One optional line in setup"))
+        self.assertEqual(len(SENSITIVE.findall(optional)), 2)
+        self.assertIn('"prefer not to say" is an answer', optional)
 
     def test_a_new_session_reads_the_chat_language_and_the_start_step_saves_it(self):
         frame = self.text[:self.text.index("## The steps")]
@@ -313,15 +318,41 @@ class CommandFile(unittest.TestCase):
                       "do not promise the local test form", "list of `/setup check`, with the same count"):
             self.assertIn(words, step)
 
-    def test_the_forms_step_names_its_four_answers_and_the_two_lists_are_there(self):
+    def test_the_forms_step_names_its_seven_answers_and_the_lists_are_there(self):
         step = self.text[self.text.index("## /setup forms"):self.text.index("## /setup trial")]
+        self.assertEqual(len(FORM_ANSWERS), 7)
         for name in FORM_ANSWERS:
             self.assertIn(f"`profile.form_answers.{name}`", step)
         self.assertIn("profile.form_answers.<name> '<the answer>'", step)  # single quotes: the shell changes no sign
-        for words in ("setup_state.py later forms", "remember this", "Sending and submitting", "stays as it is"):
+        for words in ("setup_state.py later forms", "the command `remember` of `scripts/apply_form.py`",
+                      "Sending and submitting", "stays as it is"):
             self.assertIn(words, step)
-        for words in ("- **A clear yes each time:**", "- **Never, with no switch in setup:**", "- **Never asked in the chat:**"):
+        for words in ("- **A clear yes each time:**", "- **Never, with no switch in setup:**", "- **Never asked in the chat:**",
+                      "- **One answer in setup, and then no question for each time:**"):
             self.assertIn(words, self.text)
+
+    def test_setup_asks_one_time_for_the_four_switches_of_an_application_with_on_as_the_proposal(self):
+        screen = self.text[self.text.index("### Screen: Sending and submitting"):self.text.index("### Screen: Sensitive answers")]
+        for words in ("Submit:", "Consent:", "New accounts:", "Email:", "I solve no captcha", "Keep all four on? (ok / change / later)"):
+            self.assertIn(words, screen)
+        step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
+        for key in ("profile.apply.submit", "profile.apply.consent", "profile.apply.accounts", "profile.email.send"):
+            self.assertIn(f"`{key}`", step)
+            self.assertEqual(settings.FIELDS[key], ("switch", False))  # no value is no fault: the default is on
+        self.assertIn("you do not show it again", step)
+        never = next(line for line in self.text.splitlines() if line.startswith("- **Never, with no switch in setup:**"))
+        self.assertIn("solve a captcha, use a proxy or a stealth mode", never)
+
+    def test_the_accounts_step_offers_the_timer_in_the_main_order_with_on_as_the_proposal(self):
+        step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
+        self.assertIn("7. **The scheduled tracker update.**", step)
+        self.assertIn(".claude/commands/setup-timer.md", step)
+        self.assertIn('Its proposal is "on"', step)
+        self.assertNotIn("`/setup timer`, and `/setup portfolio`", self.text)  # the timer is no optional part after the trial
+        with open(os.path.join(ROOT, ".claude", "commands", "setup-timer.md"), encoding="utf-8") as f:
+            timer = f.read()
+        for words in ("The proposal is: on", "friday", "(ok / change / later)"):
+            self.assertIn(words, timer)
 
 
 class FormAnswers(Case):

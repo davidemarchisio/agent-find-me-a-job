@@ -1,5 +1,5 @@
 ---
-description: The optional timer part of setup. It turns the scheduled tracker update on, with the day and the hour of the user, or off. Linux and WSL only.
+description: The timer part of setup. It turns the scheduled tracker update on, with the day and the hour of the user, or off. Linux and WSL only.
 argument-hint: "[off]"
 ---
 
@@ -8,16 +8,16 @@ argument-hint: "[off]"
 Argument: `$ARGUMENTS`
 
 For: the scheduled tracker update. One time each week, with no session open, a run reads the replies to the applications in the job mail and writes the stages into the tracker.
-Time: short. The user answers two questions and gives one yes.
+Time: short. The user answers one proposal.
 
-This part is optional. The timer is off until the user runs this command. The tool is `scripts/tracker_timer.py`. Run each command as one plain command from the root of the repo.
+The accounts step of setup runs this part in its main order, and `/setup timer` runs it alone at a later time. The proposal is: on. The tool is `scripts/tracker_timer.py`. Run each command as one plain command from the root of the repo.
 
 This part is built and not tested: no run of it had a real mail account, and no timer of it ran on a computer. Say this to the user at the start.
 
 ## Rules
 
 1. **Linux and WSL only.** On macOS, say "The timer is not in this version", and stop.
-2. **A timer needs a clear yes each time.** Write no unit before the yes of step 3.
+2. **One proposal, and the user answers it.** Write no unit before the "ok" of step 3. "later" and no answer leave the timer off.
 3. **Exit 3 means stop.** Say the message of the tool to the user, and stop. Do not try another way to make a timer.
 4. Never write or change a unit by hand. Only the tool writes the two units, and only the tool removes them.
 
@@ -37,18 +37,13 @@ python3 scripts/tracker_timer.py status
 
 When the timer is on, tell the user its day and its hour, and ask if the user wants another time. With a no, stop.
 
-## Step 2. Two questions
+## Step 2. The time
 
-Ask in one turn:
+The proposed time is friday at 18: the end of a working week, when the replies of the week are in the mailbox. The user can name another day of the week and another hour from 0 to 23. The computer must be on at that time.
 
-- "On which day of the week?"
-- "At which hour, from 0 to 23?"
+## Step 3. What the user must know, and the proposal
 
-Propose a time when the computer is on. Never choose the time for the user.
-
-## Step 3. What the user must know, and the yes
-
-Tell the user, before the question:
+Tell the user, before the proposal:
 
 - Each week at that time, a run reads the job mail and the calendar with four tools that only read. It has no shell and no file tool. It cannot label, move, answer or delete a mail.
 - The run uses tokens of the plan of the user. Its count is in the token record, with the source `tracker-timer`.
@@ -57,7 +52,11 @@ Tell the user, before the question:
 - The run writes its lines to the file `tracker-update.log` in the logs folder of the personal folder.
 - `/setup timer off` removes the timer.
 
-Then ask: "Turn the timer on?" With no clear yes, stop: nothing was written.
+Then show the proposal: "The timer for the tracker update: on, each friday at 18. (ok / change / later)"
+
+- "ok": go to step 4 with the proposed time.
+- "change": take the day and the hour of the user, and go to step 4. When the user wants no timer, stop: nothing was written.
+- "later", or no answer: stop. Nothing was written, and `/setup timer` offers the timer again.
 
 ## Step 4. Turn it on
 

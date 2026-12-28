@@ -33,7 +33,7 @@ Three rules of `AGENTS.md` matter most while you install:
 - **No password, no key and no login code goes into a file of this folder or into the chat.** The user types a password into the page. If the user types one into the chat, save it nowhere, repeat it nowhere, and tell the user to change it.
 - **A page of a job source is read only through the readers of the system.** In setup that is `python3 scripts/setup_sources.py fetch PACK URL`. Open no page of a job source with a fetch tool of your own, with a command of the shell, or in a browser. A refusal of a reader is final.
 
-More that you never do: run a command with admin rights, solve a puzzle that tests for a person, make an account without the yes of the user for that one account, send an email, submit a form, invent a fact or a number.
+More that you never do while you install: run a command with admin rights, solve a puzzle that tests for a person, make an account, send an email, submit a form, invent a fact or a number. After setup, the application command sends and submits as the file `.claude/commands/apply.md` says.
 
 ## 3. Run setup
 
@@ -111,10 +111,10 @@ Setup needs the user at these places. Ask at that place, say what you wait for, 
 | `region` | Gives one approval before the research: it is the first costly step. Accepts or changes the rules. Reads one sample letter. |
 | `targets` | Accepts or changes the titles. Names wanted and unwanted work, the lowest pay (or "skip"), and the rules of the user (or "none"). |
 | `sources` | Chooses which sources of the group "your choice" to switch on; the default is none. Says which readers of the five large sites, and which job sites for an agent in a browser, to switch off: both groups are on by default. Names the ads in the wrong place of the score check. |
-| `accounts` | Answers "May I read your job mail?" and "Create these labels?". Installs the browser extension of the agent program in the profile of the job browser, and signs in to it. With no extension, setup records "forms by hand" and goes on. |
-| `forms` | Answers four optional lines, or writes "skip". |
+| `accounts` | Answers "May I read your job mail?" and "Create these labels?". Installs the browser extension of the agent program in the profile of the job browser, and signs in to it. With no extension, setup records "forms by hand" and goes on. Answers the proposal of the screen "Sending and submitting": the agent submits, ticks a required consent box, makes new accounts with the login helper and sends the email of an application, and the user can switch each of the four off. Answers the proposal for the timer of the tracker update. |
+| `forms` | Answers seven optional lines, or writes "skip". |
 | `trial` | Gives one approval to start. Gives two values of `/usage` before and after, or none. Accepts or changes the limits. |
 
-Setup never asks for these: gender, disability status, health, date of birth, nationality, marital status, religion, criminal record, current or past salary.
+Setup never asks for these: health, date of birth, nationality, marital status, religion, criminal record, current or past salary. The gender and the disability status have one optional line each on the screen of the forms step, because many forms have a field for them.
 
 After setup, the user takes a new version with `/update` (the file `.claude/commands/update.md`). The daily use is in `docs/daily-use.md`.

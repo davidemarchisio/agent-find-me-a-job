@@ -122,11 +122,14 @@ class TimerTest(Base):
                     act()
         self.assertEqual(self.texts(), [None, None])
 
-    def test_the_command_file_names_the_tool_and_the_yes(self):
+    def test_the_command_file_names_the_tool_and_proposes_the_timer_as_on(self):
         with open(COMMAND, encoding="utf-8") as f:
             text = f.read()
-        for words in ("scripts/tracker_timer.py on --day", "scripts/tracker_timer.py off", "Turn the timer on?"):
+        for words in ("scripts/tracker_timer.py on --day", "scripts/tracker_timer.py off", "The proposal is: on",
+                      "The timer for the tracker update: on, each friday at 18. (ok / change / later)",
+                      "Write no unit before the \"ok\" of step 3"):
             self.assertIn(words, text)
+        self.assertNotIn("The timer is off until the user runs this command", text)
 
 
 class RunTest(Base):

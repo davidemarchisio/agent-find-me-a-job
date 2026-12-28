@@ -556,7 +556,8 @@ class SetupTest(Runs):
         self.tool("setup_limited.py", "text", "de")
         ad = os.path.join(self.my, "search", "ad.md")
         self.run_command(["cp", os.path.join(PERSON, "applications", APPLICATION, "ad.md"), ad])
-        self.tool("setup_limited.py", "link", "https://www.beispiel-logistik.example/stellen/1")
+        # The page reader reads the link. The invented host has no address: exit 1, and the job is saved all the same.
+        self.tool("setup_limited.py", "link", "https://www.beispiel-logistik.example/stellen/1", code=1)
         for company in ("Beispiel Logistik AG", "Musterlager GmbH", "Probe Spedition KG"):
             self.tool("setup_limited.py", "lead", "--company", company, "--title", "Lagerleiter", "--text-file", ad)
         self.tool("setup_limited.py", "files")

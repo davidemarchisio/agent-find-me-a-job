@@ -133,8 +133,8 @@ class StartTest(Case):
         self.assertIn(f"herdr workspace create --label apply --cwd {ROOT} --env {settings.VARIABLE}={self.my} --no-focus", log)
         self.assertIn("herdr tab rename w9:t1 1", log)
         self.assertEqual(len(self.log("herdr pane split")), 2)
-        self.assertIn("herdr agent start card1 --kind claude --pane w9:p1 -- -n 1 --model a-model /apply 1", log)
-        self.assertIn("herdr agent start card3 --kind claude --pane w:p2 -- -n 3 --model a-model /apply 3", log)
+        self.assertIn("herdr agent start card1 --kind claude --pane w9:p1 -- -n 1 --model a-model --permission-mode auto /apply 1", log)
+        self.assertIn("herdr agent start card3 --kind claude --pane w:p2 -- -n 3 --model a-model --permission-mode auto /apply 3", log)
         self.assertEqual(self.log("herdr agent prompt"), [])
         self.assertEqual(log[-1], "herdr tab focus w9:t1")
         self.assertIn("#2: session started", self.out)
@@ -142,7 +142,6 @@ class StartTest(Case):
     def test_start_lays_out_five_panes_as_an_even_grid(self):
         # 5 cards: 3 columns of the same width (1/3, then 1/2 of the rest), then the first two columns in two rows
         self.cards(5)
-        settings.set("profile.limits.applications_week", 9)
         self.assertEqual(self.call(batch_herdr.start, ["1", "2", "3", "4", "5"]), 0)
         self.assertEqual([line.split(" --cwd")[0] for line in self.log("herdr pane split")],
                          ["herdr pane split w9:p1 --direction right --ratio 0.333333",
@@ -181,7 +180,18 @@ class StartTest(Case):
         self.assertEqual([line.split()[3] for line in self.log("herdr agent start")], ["card1"])
         self.assertIn("#2: the session did not start (try 1): Herdr made no pane", self.out)
 
-    def test_a_start_over_the_limit_of_the_week_gives_exit_3(self):
+    def test_with_no_limit_in_the_profile_each_card_starts_also_after_many_applications(self):
+        self.assertIsNone(batch.limits.applications_limit())  # the example person set no limit
+        for number in range(6):  # six applications of this week
+            with contextlib.redirect_stdout(io.StringIO()):
+                batch.tracker.main(["add", "--company", f"Beispiel {number} AG", "--role", "Lagerleiter",
+                                    "--stage", batch.tracker.NOT_SENT])
+        self.cards(2)
+        self.assertEqual(self.call(batch_herdr.start, ["1", "2"]), 0)
+        self.assertEqual([line.split()[3] for line in self.log("herdr agent start")], ["card1", "card2"])
+        self.assertNotIn("limit of applications", self.out)
+
+    def test_a_start_over_the_limit_that_the_user_set_gives_exit_3(self):
         self.cards(2)
         settings.set("profile.limits.applications_week", 1)
         self.assertEqual(self.call(batch_herdr.start, ["1", "2"]), batch.limits.STOP)
@@ -192,7 +202,7 @@ class StartTest(Case):
         self.state(workspaces='{"result":{"workspaces":[{"workspace_id":"w1","label":"apply"}]}}')
         self.assertEqual(self.call(batch_herdr.start, ["1"]), 0)
         self.assertEqual(self.log("herdr workspace create"), [])
-        self.assertIn("herdr agent start card1 --kind claude --pane w1:p1 -- -n 1 --model a-model /apply 1", self.log())
+        self.assertIn("herdr agent start card1 --kind claude --pane w1:p1 -- -n 1 --model a-model --permission-mode auto /apply 1", self.log())
 
 
 class SentTest(Case):
@@ -294,10 +304,9 @@ class WaitingTest(Case):
 
 
 class LoopTest(Case):
-    def test_the_loop_writes_each_cycle_with_its_cards_and_stops_at_the_limit_of_the_week(self):
+    def test_the_loop_writes_each_cycle_with_its_cards_and_stops_at_a_limit_that_the_user_set(self):
         self.cards(3)
-        settings.set("computer.loops.batch_sessions", 2)
-        settings.set("profile.limits.applications_week", 5)
+        settings.set("computer.loops.herdr_sessions", 2)
 
         def pause():  # the two sessions claim their cards; one of them is seen from now on
             if batch.statuses()["1"] == "todo":
@@ -315,13 +324,26 @@ class LoopTest(Case):
         self.assertEqual(log[-4:], ["closing look 1 of 3 done", "closing look 2 of 3 done", "closing look 3 of 3 done",
                                     "run finished"])
         self.assertEqual(self.log("herdr agent prompt"), [])  # a session that works is left alone
-        # The limit of the week: one session runs with no row in the tracker, so a week of one application is full.
+        # A limit that the user set: one session runs with no row in the tracker, so a week of one application is full.
         settings.set("profile.limits.applications_week", 1)
         self.cards(1)
         self.assertEqual(self.call(batch_herdr.loop, 2, pause=pause), batch.limits.STOP)
         self.assertIn("The loop stops.", self.out)
         self.assertNotIn("cycle 2 of 2", self.out)
         self.assertEqual(len(self.log("herdr agent start")), 2)
+
+    def test_the_loop_of_herdr_takes_nine_cards_of_each_horizon_and_waits_ten_minutes(self):
+        self.assertEqual(settings.get("computer.loops.herdr_sessions"), 9)
+        self.assertEqual(settings.get("computer.loops.herdr_pause_seconds"), 600)
+        self.assertEqual(settings.get("computer.loops.batch_sessions"), 5)  # the loop of tmux keeps its sizes
+        for number, when in enumerate(["later", "next", "now"] * 4):  # 12 cards, in the order of the board
+            board.cli("add", f"Beispiel {number} AG application: Lagerleiter (German) 80%",
+                      "--initiative", "application", "--when", when)
+        waits = []
+        with mock.patch.object(batch_herdr.time, "sleep", waits.append):
+            self.assertEqual(self.call(batch_herdr.loop, 2), 0)
+        self.assertEqual([line.split()[3] for line in self.log("herdr agent start")][:9], [f"card{n}" for n in range(1, 10)])
+        self.assertEqual(waits[0], 600)
 
     def log_line(self, number):
         with open(os.path.join(self.my, "logs", batch.LOG), encoding="utf-8") as f:

@@ -8,8 +8,5 @@
   "site_words": ["careers", "jobs", "www", "com", "org", "net", "online"],
   "shared_first_words": ["bank", "the", "dr", "university", "it", "max", "global"],
   "no_city_words": ["europe", "eu", "home office", "homeoffice", "worldwide"],
-  "unpaid_words": ["unpaid", "volunteer", "pro bono", "no salary", "no compensation", "not paid"],
-  "pay_hour_words": ["hour", "hourly", "hr", "/h", "p.h."],
-  "pay_month_words": ["month", "monthly", "/mo", "p.m."],
-  "pay_year_words": ["year", "yearly", "annual", "annually", "annum", "/yr", "p.a."]
+  "unpaid_words": ["unpaid", "volunteer", "pro bono", "no salary", "no compensation", "not paid"]
 }

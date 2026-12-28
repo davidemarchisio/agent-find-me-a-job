@@ -1,6 +1,6 @@
 # agent-find-me-a-job
 
-A job search and application system for one person, on the computer of that person. An agent program runs it. It finds job ads, scores them against your profile, writes a CV and a letter for one ad from your facts, prepares the answers of the form, and stops before each submission for your yes. Start with `/setup` in Claude Code.
+A job search and application system for one person, on the computer of that person. An agent program runs it. It finds job ads, scores them against your profile, writes a CV and a letter for one ad from your facts, fills the form of the employer in a browser of its own, and submits the application. You can switch the submission off: then it stops before the last button. Start with `/setup` in Claude Code.
 
 This file is the entry page. It says what works, what was tested and what it costs, before your first step. The folder `docs/` has the full documentation.
 
@@ -11,7 +11,7 @@ For the user:
 - [Install and first setup](docs/install.md): what you need, and the nine steps of setup.
 - [The daily use](docs/daily-use.md): the search, the job cards, one application from the ad to the sent form, the tracker, the timer, the mail labels, the interview guide.
 - [Sources and regions](docs/sources-and-regions.md): add, remove and switch a source, the five large sites, and the three states of a region.
-- [Limits, cost and your data](docs/limits-cost-privacy.md): the four limits, what the system costs, the folder `my/`, and what leaves your computer.
+- [Limits, cost and your data](docs/limits-cost-privacy.md): the limits, what the system costs, the folder `my/`, and what leaves your computer.
 - [When a step fails](docs/when-a-step-fails.md): each fixed message that stops work, with the one step that you do.
 
 For the user and the developer:
@@ -78,8 +78,8 @@ Read this first: the three full runs of this version are missing. In such a run 
 | The limits of tokens and of applications | all | tested | `scripts/test_limits.py` |
 | CV and letter: the compile and its checks, the checks of one application | all | tested | `scripts/test_latex_build.py`, `scripts/test_verify_application.py` |
 | Application by a form: the local test form | Windows with WSL 2 | tested | `scripts/test_apply_form.py` |
-| Application by a form of an employer | all | built, not tested | Nothing went to a real employer |
-| Application by email | all | built, not tested | `scripts/test_apply_email.py`. No run had a real mail account |
+| Application by a form of an employer: the agent fills the form and submits it | all | built, not tested | Nothing went to a real employer. `scripts/test_apply_form.py` tests the answers, the local test form and the text of the command |
+| Application by email, which the agent sends | all | built, not tested | `scripts/test_apply_email.py`. No run had a real mail account |
 | The login helper with a password manager | Windows with WSL 2 | built, not tested live | `scripts/test_fill_login.py` uses local login pages and a simulated password manager |
 | The tracker with its CSV file | all | tested | `scripts/test_tracker.py` |
 | Google Sheet as the second storage of the tracker | all | built, not tested | `scripts/test_tracker_sheet.py` uses a simulated Sheet. The head of `scripts/tracker_sheet.py` says how to switch it on |
@@ -114,7 +114,7 @@ What is known with no figure:
 
 - Each step uses the tokens of your Claude plan. The provider publishes no token number for a plan.
 - The cost grows with the number of sources and of ads, not with the plan.
-- The limits of your profile stop the work before a costly step: `python3 scripts/limits.py status` shows them. The start values are in `docs/limits-cost-privacy.md`: 60 million tokens a week for the agents in a browser, which holds the agents and the leakage sample.
+- The limit of the agents search stops the work before a costly step: `python3 scripts/limits.py status` shows it and the values that only warn. Its start value is in `docs/limits-cost-privacy.md`: 60 million tokens a week for the agents in a browser, which holds the agents and the leakage sample. The applications of one week have no limit, unless you set one.
 - Setup saves after each part. A usage limit of the plan loses nothing.
 
 ## Job sources: the duty to name them
@@ -125,7 +125,7 @@ Some sources permit the reading and ask for a name or a link. The system keeps t
 - **Adzuna:** "Adzuna" as the source name.
 - **Remotive:** "Remotive" as the source name, with its link, https://remotive.com/. No pack of this version holds this source. The duty holds when setup adds it.
 - **Himalayas:** a link to Himalayas. No pack of this version holds this source. The duty holds when setup adds it.
-- **freehire.me:** freehire.me is for your own search only. Show its ads to no other person.
+- **freehire.me:** freehire.me is for your own search only. Show its ads to no other person. The Germany pack holds this source: without a plan of the service, its interface is for personal and non-commercial use.
 - **EURES:** if you switch it on, EURES / ELA is named as the source.
 
 ## Change your sources
@@ -135,6 +135,14 @@ The sources of your pack are in your own file, `my/region/<pack>/sources.json`. 
 - **Add a source:** `python3 scripts/setup_sources.py add PACK JSON`, in a run of `/setup sources`. The easy way: ask your assistant to add the site. It reads the terms of the site first and saves the source with its status.
 - **Remove a source that you added:** `python3 scripts/setup_sources.py remove PACK ADDRESS`. A source of the shared pack and a reader of the five sites are not removed: switch them off.
 - **Switch a source on or off:** `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off`. For a reader of the five sites: `python3 scripts/setup_sources.py optional PACK SOURCE READER on` or `off`. A blocked source and a source with no reader have no switch.
+
+Each source that setup finds is on by default, and so is each source of the pack. The status of a source stays as its terms say: a source whose terms are unclear or forbid automated reading is shown as "unclear, on by default" or "forbidden, on by default", with the quoted sentence, and never as "allowed". The use of such a source is your own choice, and you can switch each off. Three more facts of the search:
+
+- robots.txt is asked by the page reader, for each page of a site. It is not asked for a feed, a job API or the list of an employer board, which a service makes for programs.
+- The switch of a source is for its list. The search reads the ad page of a job, and the page of an open role in the weekly check, also when the source of that host is off. A blocked host gets no request.
+- A source that is read as a list page is read through an outside reader (`r.jina.ai`, a service of another company with no account) when you picked no reader for it. That service sees the address of the list page. `python3 scripts/setup_sources.py outside PACK ADDRESS off` reads the source with the local reader.
+
+The Germany pack reads two feeds beside its other sources: freehire.me, and the RSS feed of the job offers of service.bund.de. The second has the status "unclear" and was not read in the build of this version: one earlier test of its address got no answer.
 
 ### The job sites that an agent in a browser reads
 
@@ -152,13 +160,13 @@ The weekly search starts one agent in a browser for each of these sites of the G
 | academics.de | forbidden, on by default | The robots.txt, which holds the deciding sentence. The page of the terms was not found |
 | XING | forbidden, on by default | The terms. Its reader is in the folder `optional/restricted-sources/`: see the next section |
 
-The agent reads list pages only and uses no login. The page reader then reads the ad page of each job that the agent found, so each of these sites has a second status, for the reader type `pages`, with the same state and the same switch by default.
+The agent reads list pages only and uses no login. The page reader then reads the ad page of each job that the agent found, when the robots.txt of the host permits it. Each of these sites has a second status, for the reader type `pages`, with the same state and the same switch by default. An employer whose career site no script can read is read in the same way: setup saves it with the reader type `browser`, and the weekly search starts one agent for it.
 
 ## The five sources whose terms forbid automated reading
 
 This section and the texts of the folder of the readers report what the terms say and what happens in practice. They are not legal advice.
 
-**Notice.** The terms of these five sites forbid automated reading. Most job ads are on these sites, so the search reads them. The readers for them are in the folder `optional/restricted-sources/`, and one reader for each site is on by default, for the packs that the reader is made for (the sections below name them): setup writes it into your sources file with the switch on, and it shows you the text for that source. You can switch each reader off: `python3 scripts/setup_sources.py optional PACK` shows the readers, and `python3 scripts/setup_sources.py optional PACK SOURCE READER off` switches one off. The status of each source stays "forbidden", with the quoted sentence: "on by default" never changes the status to "allowed". Each reader uses no login, reads at a low volume, and stops after a block. The use is your own choice. The project is not connected with these sites, and no site approved it.
+**Notice.** The terms of these five sites forbid automated reading. Most job ads are on these sites, so the search reads them. The readers for them are in the folder `optional/restricted-sources/`, and one reader for each site is on by default, for the packs that the reader is made for (the sections below name them): setup writes it into your sources file with the switch on, and it shows you the text for that source. You can switch each reader off: `python3 scripts/setup_sources.py optional PACK` shows the readers, and `python3 scripts/setup_sources.py optional PACK SOURCE READER off` switches one off. The status of each source stays "forbidden", with the quoted sentence: "on by default" never changes the status to "allowed". Each reader uses no login, reads at a low volume, and has no way around a refusal. The use is your own choice. The project is not connected with these sites, and no site approved it.
 
 **Removal requests.** A site that wants a reader removed sends a removal request to the publisher of the repo: the page of the repo names the account. This version is a private share and has no public address. The first answer to a removal request is the removal of the folder of the readers. The talk comes after.
 

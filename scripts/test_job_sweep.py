@@ -81,7 +81,7 @@ class Swept(Case):
     def sweep(self, now=NOW):
         folder = job_run.run_folder(self.tmp / "runs", now.date(), "weekly")
         return job_run.run("weekly", now, folder, self.db, [], lambda jds: [], {}, self.board, fetch=self.check,
-                           sweep=self.check, off=lambda url: False, limits={}, aliases={})
+                           sweep=self.check, limits={}, aliases={})
 
     def rows(self):
         con = sqlite3.connect(self.db)
@@ -192,7 +192,7 @@ class Dry(Swept):
     def test_a_dry_run_names_each_role_with_its_reason_and_changes_no_row(self):
         data = self.db.read_bytes()
         cards = self.board("list")
-        got = job_sweep.dry(self.db, NOW, self.check, self.board, off=lambda url: False)
+        got = job_sweep.dry(self.db, NOW, self.check, self.board)
         self.assertEqual(sorted((r["title"], r["why"]) for r in got),
                          [("Gone", "url gone: 404"), ("Old", "deadline passed 2026-11-07"), ("Sent", "url gone: 404")])
         self.assertEqual({r["company"] for r in got}, {self.leads["Gone"]["company"]})
@@ -203,14 +203,14 @@ class Dry(Swept):
 
     def test_a_dry_run_reads_no_page_of_a_done_card(self):
         self.board("done", self.board.card("Gone")["id"])
-        got = job_sweep.dry(self.db, NOW, self.check, self.board, off=lambda url: False)
+        got = job_sweep.dry(self.db, NOW, self.check, self.board)
         self.assertEqual(sorted(r["title"] for r in got), ["Old", "Sent"])
 
     def test_a_dry_run_checks_each_row_when_the_board_gives_no_card_list(self):
         self.board("done", self.board.card("Gone")["id"])
         self.board.fail = "list"
         with contextlib.redirect_stderr(io.StringIO()) as said:
-            got = job_sweep.dry(self.db, NOW, self.check, self.board, off=lambda url: False)
+            got = job_sweep.dry(self.db, NOW, self.check, self.board)
         self.assertEqual(sorted(r["title"] for r in got), ["Gone", "Old", "Sent"])
         self.assertIn("checks each row", said.getvalue())
 
@@ -233,7 +233,7 @@ class Command(Swept):
     def command(self, *argv, code=0):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            got = job_sweep.main(list(argv), board=self.board, check=self.check, off=lambda url: False)
+            got = job_sweep.main(list(argv), board=self.board, check=self.check)
         self.assertEqual(got, code, out.getvalue())
         return out.getvalue()
 

@@ -14,17 +14,22 @@ The rules:
 - A rule is compared with the full address after the host: the path and the query. `*` is
   each text, `$` is the end of the address. The longest rule that matches decides, and
   Allow wins over a Disallow of the same length.
-- The group for the name that the readers send and the group for all agents are both read.
-  An address is permitted only when both permit it.
-- Each host has its own robots.txt, so each employer board on its own host is checked by
-  itself. The file is read one time for each host in one run and is not kept after the run.
-- No robots.txt (404 or 410): permitted. A robots.txt that cannot be read (a block, a server
-  error, no answer): forbidden.
+- One group of the file counts: the group for the name that the readers send when the file
+  has one, else the group for all agents. This is the rule of the robots.txt standard.
+- robots.txt is asked by the page reader, for each page of a site (scripts/job_fetch.py), and
+  by setup. It is not asked for a feed, a job API or the list of an employer board: these are
+  interfaces that a service makes for programs. Their readers call fetch() with
+  `covered=INTERFACE`, and the log of the run says so for each address.
+- Each host has its own robots.txt. The file is read one time for each host in one run and
+  is not kept after the run.
+- No robots.txt (a status from 400 to 499 that is not 401 or 403): permitted. A robots.txt
+  that the site refuses (401, 403) or that cannot be read (a server error, no answer):
+  forbidden.
 - When a site answers with a redirect, the new address goes through the same check first.
 - With `covered=True` no robots.txt is read. A caller sets it for a source that has the
-  switch of the user for this reader type, or a key that the service gave to the user.
+  switch for this reader type, or a key that the service gave to the user.
   The caller reads that from the status of the source. It covers the host of the source
-  and no other host.
+  and no other host. `covered=INTERFACE` covers each host that the service sends the reader to.
 - This file asks one time for each address. The request of a reader makes one more try after
   an error by itself (job_fetch.again). A block (401, 403, 429) raises Blocked: the reader stops.
 - The log of a run: when the variable AFMAJ_FETCH_LOG names a file, each address that a
@@ -43,6 +48,8 @@ import urllib.request
 USER_AGENT = "agent-find-me-a-job"  # the name of the tool: no person, no account
 HEADER = "User-Agent"  # the header of a request, and in lower case the field of a robots.txt
 REDIRECTS = (301, 302, 303, 307, 308)
+CLOSED = (401, 403)  # a robots.txt with this status closes the host: the site refuses the reader
+INTERFACE = "an interface for programs: robots.txt is not asked"  # the value of `covered` for a feed, a job API and an employer board
 MAX = 500 * 1024  # bytes of a robots.txt that are read
 SEEN = {}  # (scheme, host) -> the text of its robots.txt, None when it cannot be read
 LOG = "AFMAJ_FETCH_LOG"  # the variable that names the log of a run
@@ -54,6 +61,13 @@ class Forbidden(Exception):
 
 class Blocked(Exception):
     """The site refused the request. No more request in this run."""
+
+
+def _rules(text):
+    """The rules that count for the readers, each as (allow, pattern): the group for the name of the
+    tool when the file has one, else the group for all agents."""
+    named, for_all = _groups(text)
+    return named or for_all
 
 
 def _groups(text):
@@ -70,6 +84,8 @@ def _groups(text):
                 current.append(for_all)
             elif value and value.lower() in USER_AGENT:  # a part of the name counts too: more rules, never fewer
                 current.append(named)
+                if not named:
+                    named.append((True, ""))  # a named group with no rule still counts: it permits each address
         elif colon and field in ("allow", "disallow"):
             agent_lines = False
             if value:
@@ -108,12 +124,11 @@ def _permits(rules, target, form):
 
 
 def allowed(text, url):
-    """True when the text of a robots.txt permits the address, by both groups and in both forms
-    of the address: as written, and with each coded letter (%xx) decoded."""
+    """True when the text of a robots.txt permits the address, by the group that counts (_rules)
+    and in both forms of the address: as written, and with each coded letter (%xx) decoded."""
     parts = urllib.parse.urlsplit(url)
     target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
-    return all(_permits(rules, target, form)
-               for rules in _groups(text) for form in (str, urllib.parse.unquote))
+    return all(_permits(_rules(text), target, form) for form in (str, urllib.parse.unquote))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -151,7 +166,7 @@ def _read(scheme, host, get):
         return None
     if status == 200:
         return body[:MAX].decode("utf-8", "replace")
-    return "" if status in (404, 410) else None
+    return "" if 400 <= status < 500 and status not in CLOSED else None
 
 
 def _log(address, result):
@@ -171,7 +186,7 @@ def permitted(url, covered=False, get=None):
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return False
     if covered:
-        _log(url, "covered: robots.txt is not asked")
+        _log(url, covered if isinstance(covered, str) else "covered: robots.txt is not asked")
         return True
     key = (parts.scheme, parts.netloc.lower())
     if key not in SEEN:
@@ -197,7 +212,7 @@ def fetch(url, covered=False, get=None):
 
     def check(address):
         here = urllib.parse.urlsplit(address).netloc.lower()
-        if not permitted(address, covered and here == source, get):
+        if not permitted(address, covered if covered == INTERFACE or here == source else False, get):
             raise Forbidden(refusal(address))
 
     status, body = _follow(url, get, check)

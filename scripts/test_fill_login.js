@@ -28,9 +28,10 @@ const PERSON = path.join(__dirname, '..', 'examples', 'person-de');
 const USER = JSON.parse(fs.readFileSync(path.join(PERSON, 'profile.json'), 'utf8')).person.email;
 const OTHER = 'https://other.example/login';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fill-login-test-'));
-// Two personal folders: MY names the password manager, BARE does not (the default).
-const MY = path.join(tmp, 'my'), BARE = path.join(tmp, 'bare'), HOME = path.join(tmp, 'home');
-for (const my of [MY, BARE]) {
+// Three personal folders: MY names the password manager, BARE does not (the default), and ASKS names it with the
+// switch of the new accounts off: there the user says yes before each new account is made.
+const MY = path.join(tmp, 'my'), BARE = path.join(tmp, 'bare'), ASKS = path.join(tmp, 'asks'), HOME = path.join(tmp, 'home');
+for (const my of [MY, BARE, ASKS]) {
   fs.mkdirSync(my);
   fs.copyFileSync(path.join(PERSON, 'profile.json'), path.join(my, 'profile.json'));
   fs.cpSync(path.join(PERSON, 'region'), path.join(my, 'region'), { recursive: true });
@@ -241,8 +242,8 @@ else if (cmd === 'item') {
 const MARK = path.join(tmp, 'created');
 fs.mkdirSync(path.join(HOME, '.config', 'agent-find-me-a-job'), { recursive: true });
 fs.writeFileSync(path.join(HOME, '.config', 'agent-find-me-a-job', 'pass-token'), 'pst_fake::fake', { mode: 0o600 });
-set(MY, 'computer.tools.password_manager', FAKE);
-set(MY, 'computer.tools.password_vault', 'Portals');
+for (const my of [MY, ASKS]) { set(my, 'computer.tools.password_manager', FAKE); set(my, 'computer.tools.password_vault', 'Portals'); }
+set(ASKS, 'profile.apply.accounts', 'off');
 
 function run(folder, mode, urls, args, killAfter) {
   return new Promise(resolve => {
@@ -262,7 +263,7 @@ function run(folder, mode, urls, args, killAfter) {
   const server = await serve();
   const web = `http://127.0.0.1:${server.address().port}`;
   const port = await freePort();
-  for (const my of [MY, BARE]) set(my, 'computer.ports.form_browser', port);  // the helper reads the port from the settings
+  for (const my of [MY, BARE, ASKS]) set(my, 'computer.ports.form_browser', port);  // the helper reads the port from the settings
   const browserProcess = spawn(BROWSER, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${port}`,
     `--user-data-dir=${path.join(tmp, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
   const cleanup = () => { browserProcess.kill('SIGKILL'); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); };
@@ -307,14 +308,21 @@ function run(folder, mode, urls, args, killAfter) {
   const noItemMade = p => p.length === 0 && !fs.existsSync(MARK);
   const pwEmpty = pg => pg.evaluate(() => [...document.querySelectorAll('input[type=password]')].every(i => i.value === ''));
   const allEmpty = pg => pg.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox])')].every(i => i.value === ''));
-  await check('create: with no yes of the user no account and no item is made, and nothing is filled',
-    { pages: ['reg'], mode: 'create', expect: 'ask-user', posts: noItemMade, dom: allEmpty, args: createArgs([]) });
-  await check('create: a yes for another site is no yes',
+  await check('create: the default makes the account with no yes: a missing item is created, filled and submitted',
+    { pages: ['reg'], mode: 'create', expect: 'ok', posts: signedUp, args: createArgs([]) });
+  await check('create: the default uses an item that exists with no yes',
+    { pages: ['reg'], expect: 'ok', posts: p => signedUp(p) && !fs.existsSync(MARK), args: createArgs([]) });
+  await check('create: with the switch off and no yes of the user no account and no item is made, and nothing is filled',
+    { pages: ['reg'], mode: 'create', my: ASKS, expect: 'ask-user', posts: noItemMade, dom: allEmpty, args: createArgs([]) });
+  await check('create: with the switch off the yes for the site makes the account',
+    { pages: ['reg'], mode: 'create', my: ASKS, expect: 'ok', posts: signedUp, args: createArgs() });
+  await check('create: a yes for another site is no yes, with each value of the switch',
     { pages: ['reg'], mode: 'create', expect: 'ask-user', posts: noItemMade, dom: allEmpty, args: createArgs(['--yes', new URL(OTHER).hostname]) });
-  await check('create: an item that exists still needs the yes', { pages: ['reg'], expect: 'ask-user', posts: nothing, dom: allEmpty, args: createArgs([]) });
-  await check('create: the yes is for one host, so a tab of the item on another host gets nothing',
+  await check('create: with the switch off an item that exists still needs the yes',
+    { pages: ['reg'], my: ASKS, expect: 'ask-user', posts: nothing, dom: allEmpty, args: createArgs([]) });
+  await check('create: a new account is for one host, so a tab of the item on another host gets nothing',
     { pages: ['reg'], expect: 'no-tab', posts: nothing, dom: allEmpty,
-      args: ['--create', 'Some Item', '--url', web.replace('127.0.0.1', 'localhost'), '--email', USER, '--yes', 'localhost'] });
+      args: ['--create', 'Some Item', '--url', web.replace('127.0.0.1', 'localhost'), '--email', USER] });
   await check('a password field that the page put in the place of the filled one is emptied too', { pages: ['swapped'], expect: 'still-on-login', dom: pwEmpty });
   await check('--yes without --create', { pages: [], expect: 'usage', args: ['Some Item', '--yes', new URL(web).hostname] });
   await check('no password manager in the computer file: nothing is filled', { pages: ['one'], my: BARE, expect: 'no-manager', posts: nothing, dom: allEmpty });

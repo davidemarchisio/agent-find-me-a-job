@@ -51,19 +51,20 @@ PLACES = {
 # The default values that belong to no user: model names, loop sizes, thresholds.
 # Never a default for a personal setting: those are empty or come from the region pack.
 DEFAULTS = {
-    "profile.limits.daily_search_tokens": 4_000_000,
+    "profile.limits.daily_search_tokens": 0,  # 0: no warning for the tokens of one search
     # the agents of the weekly search and the leakage sample: 12 agents with the Germany pack, each up to its ceiling
     "profile.limits.agents_week_tokens": 60_000_000,
-    "profile.limits.week_tokens": 90_000_000,  # the agents value, and 7 searches by scripts at the value of one search
-    "profile.limits.applications_week": 5,
-    "profile.search.max_ad_days": 90,  # an ad that is older is dropped; 0: no age limit
+    "profile.limits.week_tokens": 0,  # the aim of one week: a warning from 80% of it; 0: no warning
+    "profile.limits.week_max_tokens": 0,  # the most of one week: a warning from 80% of it; 0: no warning
+    "profile.search.max_ad_days": 0,  # 0: no age limit. With a number, an ad that is older is dropped
     "profile.board.actor": "job-search",  # the name that the board writes beside each change of a card
     "profile.search.leakage_sample": 3,  # the sources of one leakage sample (scripts/job_leakage.py); 0: off
-    "profile.search.hours_week": 40,  # the hours of a week of work: compares a pay for each hour with one for each year
     "computer.loops.batch_wait_seconds": 600,  # the longest wait for one session of a batch (scripts/batch.py)
     "computer.loops.batch_cycles": 5,  # the cycles of the apply loop
     "computer.loops.batch_sessions": 5,  # the most new sessions of one cycle
     "computer.loops.batch_pause_seconds": 480,  # the wait of one cycle
+    "computer.loops.herdr_sessions": 9,  # the same two sizes for the loop of Herdr (scripts/batch_herdr.py)
+    "computer.loops.herdr_pause_seconds": 600,
     "computer.loops.source_candidates": 20,
     "computer.loops.agent_ceiling_tokens": 5_000_000,  # one search agent stops at this many tokens
     "computer.loops.agent_min_start_tokens": 1_000_000,  # no search agent starts with less of the allowance left
@@ -93,6 +94,7 @@ FIELDS = {
     "profile.targets.title_words": ("list", False),  # the title filter of the readers: a title holds one of these
     "profile.targets.skip_words": ("list", False),  # and none of these
     "profile.targets.levels": ("levels", False),  # the one list of title levels: each entry a level and its words
+    "profile.targets.senior_level": ("count", False),  # from this level a role is a senior role (.claude/commands/apply.md); none: the highest level of the list
     "profile.targets.tracks": ("map", False),  # each career track of the person and its description, for the title list
     "profile.targets.wanted": ("list", False),  # the work that the user wants more of; a source of the scoring rules
     "profile.targets.unwanted": ("list", False),  # the work that the user wants no more
@@ -100,7 +102,6 @@ FIELDS = {
     "profile.targets.pay_floor.currency": ("text", False),
     "profile.targets.pay_floor.period": ("period", False),
     "profile.search.max_ad_days": ("count", True),
-    "profile.search.hours_week": ("count", True),
     "profile.search.leakage_sample": ("count", False),
     "profile.cv_photo": ("text", False),  # yes or no: the user wants a photo on the CV; asked only where it is usual
     "profile.licences": ("list", False),  # each licence or registration of the person, by its name
@@ -116,15 +117,20 @@ FIELDS = {
     # "Create these labels?". The kinds: job, action, rejection.
     "profile.labels": ("map", False),  # each kind and the name of its label in the mailbox of the user
     "profile.label_ids": ("map", False),  # each kind and the ID that the mail service gave to its label
-    # The email of an application (scripts/apply_email.py). With no value of send, an email is prepared and not sent.
-    "profile.email.send": ("switch", False),  # on: the mail connection of the agent sends an email after the yes of the user
+    # The email of an application (scripts/apply_email.py). With no value of send, the mail connection of the agent sends it.
+    "profile.email.send": ("switch", False),  # off: an email is prepared and not sent, and the user sends it; none: on
+    # The application command (.claude/commands/apply.md). Setup asks for each of the three one time. With no value: on.
+    "profile.apply.submit": ("switch", False),  # off: the command fills the form and stops before the button that submits
+    "profile.apply.consent": ("switch", False),  # off: the command ticks no required box of the data and privacy policy
+    "profile.apply.accounts": ("switch", False),  # off: the login helper makes a new account only after a yes for that host
     "profile.email.mailbox_signature": ("switch", False),  # on: the mailbox adds a signature, so the text ends with the sign-off
     "profile.email.sign_off": ("map", False),  # each language of an email and its sign-off
     "profile.keys": ("map", False),  # the keys that a service gave to the user: <service>_id, <service>_key
     "profile.limits.daily_search_tokens": ("count", True),
     "profile.limits.agents_week_tokens": ("count", True),
     "profile.limits.week_tokens": ("count", True),
-    "profile.limits.applications_week": ("count", True),
+    "profile.limits.week_max_tokens": ("count", True),
+    "profile.limits.applications_week": ("count", False),  # no value: no limit. Only the user sets it
     "profile.board.actor": ("text", True),
     "profile.form_answers": ("map", False),
     "profile.interview.stories": ("list", False),  # the stories of the career that the user tells first in an interview
@@ -142,7 +148,9 @@ FIELDS = {
     "computer.loops.batch_cycles": ("count", True),
     "computer.loops.batch_sessions": ("count", True),
     "computer.loops.batch_pause_seconds": ("count", True),
-    "computer.batch.permissions": ("permissions", False),  # a session of a batch asks before a command, or not; only the user sets auto; none: ask
+    "computer.loops.herdr_sessions": ("count", True),
+    "computer.loops.herdr_pause_seconds": ("count", True),
+    "computer.batch.permissions": ("permissions", False),  # a session of a batch runs in the automatic permission mode (auto), or asks before a command (ask); none: auto
     "computer.batch.program": ("program", False),  # the program that shows the sessions of a batch; only the user sets herdr (scripts/batch_herdr.py); none: tmux
     "computer.loops.source_candidates": ("count", True),
     "computer.loops.agent_ceiling_tokens": ("count", True),  # scripts/job_agent_sources.py
@@ -189,9 +197,6 @@ FIELDS = {
     "region.foreign_places": ("list", False),  # a place with one of these names, and no name of the pack, is abroad
     "region.low_competition_languages": ("list", False),  # an ad in one of these languages has few applicants
     "region.unpaid_words": ("list", False),  # the words of a pay that say that there is no pay
-    "region.pay_hour_words": ("list", False),  # the words of a pay for each hour, month and year
-    "region.pay_month_words": ("list", False),
-    "region.pay_year_words": ("list", False),
     "region.work_words": ("list", False),  # the words of a title for the place of work: remote, hybrid
     "region.site_words": ("list", False),  # the words of a site address that are no part of the employer name
     "region.shared_first_words": ("list", False),  # a first word that many employers share

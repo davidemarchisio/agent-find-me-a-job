@@ -182,8 +182,7 @@ class Run(Case):
 class Weekly(Case):
     def weekly(self, board, **opts):
         checked = []
-        self.search("weekly", [src("feed:a", [])], board, sweep=lambda url: checked.append(url) or (404, ""),
-                    off=opts.pop("off", lambda url: False), **opts)
+        self.search("weekly", [src("feed:a", [])], board, sweep=lambda url: checked.append(url) or (404, ""), **opts)
         return checked
 
     def test_the_sweep_sets_gone_roles_to_expired_and_only_the_weekly_search_runs_it(self):
@@ -192,7 +191,7 @@ class Weekly(Case):
         self.assertEqual(len(checked), 4)  # both open roles, both gone at both reads
         self.assertEqual(set(self.status().values()), {"expired"})
         logs = {f.name[11:]: json.loads((f / "pass.json").read_text()) for f in (self.tmp / "runs").iterdir()}
-        self.assertEqual((logs["weekly"]["expired"], logs["weekly"]["not_confirmed"]), (2, 0))
+        self.assertEqual(logs["weekly"]["expired"], 2)
         self.assertNotIn("expired", logs["daily"])
 
     def test_the_sweep_skips_done_cards_and_runs_with_no_card_list(self):
@@ -206,29 +205,23 @@ class Weekly(Case):
             self.weekly(ListBoard(OSError("board down")))
         self.assertEqual(set(self.status().values()), {"expired"})
 
-    def test_a_card_of_the_same_run_gets_the_note(self):
-        board = ListBoard([])
-        real = board.__call__
-
-        def with_new_cards(*args):  # the list holds each card that this board made
-            got = real(*args)
-            if args[0] == "add":
-                board.tasks.append({"id": got["id"], "status": "todo"})
-            return got
-        self.search("weekly", [src("feed:a", [lead()])], with_new_cards, sweep=lambda url: (200, "Apply now"), off=lambda url: True)
-        self.assertEqual([c[1] for c in board.calls if c[0] == "note" and job_pass.NOT_CONFIRMED in c[2]], ["101"])
-
-    def test_a_role_that_is_not_confirmed_open_gets_one_note_on_its_card(self):
+    def test_a_role_whose_page_the_reader_refuses_stays_open_with_no_note_and_the_other_role_is_closed(self):
         self.search()
         board = ListBoard([{"id": 101, "status": "todo"}, {"id": 102, "status": "todo"}])
-        off = lambda url: "Kranwerk" in url  # noqa: E731 - the source of one of the two roles is off
-        for _ in range(2):
-            self.weekly(board, off=off)
-        notes = [call for call in board.calls if call[0] == "note" and job_pass.NOT_CONFIRMED in call[2]]
-        self.assertEqual([call[1] for call in notes], ["102"])
+        asked = []
+
+        def sweep(url):  # the page reader refuses the pages of one of the two roles
+            asked.append(url)
+            if "Kranwerk" in url:
+                raise PermissionError("the host is on the list of hosts that are not read")
+            return 404, ""
+
+        self.search("weekly", [src("feed:a", [])], board, sweep=sweep)
+        self.assertTrue([url for url in asked if "Kranwerk" in url])  # the sweep sends each address to the reader
         self.assertEqual(self.status(), {"Lagerleiter": "expired", "Teamleiter Lager": "open"})
-        log = json.loads((self.tmp / "runs" / "2026-11-09-weekly-2" / "pass.json").read_text())
-        self.assertEqual(log["not_confirmed"], 1)
+        self.assertEqual([call for call in board.calls if call[0] == "note" and "not confirmed" in call[2]], [])
+        log = json.loads((self.tmp / "runs" / "2026-11-09-weekly" / "pass.json").read_text())
+        self.assertEqual((log["expired"], "not_confirmed" in log), (1, False))
 
 
 class Log(Case):
@@ -287,6 +280,28 @@ class Log(Case):
 
 
 class Folders(Case):
+    def test_a_search_with_no_name_is_the_weekly_search_when_the_last_weekly_search_is_7_days_old_or_older(self):
+        day = dt.date(2026, 11, 16)
+        self.assertEqual(job_run.due(self.tmp, day), ("weekly", "weekly: no weekly search ran yet"))
+        for name in ("2026-11-15-daily", "2026-11-01-agents", "notes-weekly", "2026-11-02-weekly"):
+            (self.tmp / name).mkdir()
+        self.assertEqual(job_run.last_weekly(self.tmp), dt.date(2026, 11, 2))
+        self.assertEqual(job_run.due(self.tmp, day), ("weekly", "weekly: the last weekly search was on 2026-11-02 (14 days ago)"))
+        (self.tmp / "2026-11-09-weekly-2").mkdir()  # the second weekly search of its day
+        self.assertEqual(job_run.due(self.tmp, day), ("weekly", "weekly: the last weekly search was on 2026-11-09 (7 days ago)"))
+        self.assertEqual(job_run.due(self.tmp, dt.date(2026, 11, 15)),
+                         ("daily", "daily: the last weekly search was on 2026-11-09 (6 days ago)"))
+        self.assertEqual(job_run.WEEKLY_EVERY, 7)
+
+    def test_the_command_due_prints_the_one_line_and_starts_no_search(self):
+        (self.tmp / "runs").mkdir()
+        with mock.patch.object(job_run.settings, "path", lambda name, *more: str(self.tmp / "runs")), \
+                mock.patch.object(job_run, "run", side_effect=AssertionError("a search started")), \
+                mock.patch("builtins.print") as shown:
+            job_run.main(["due"])
+        shown.assert_called_once_with("weekly: no weekly search ran yet")
+        self.assertEqual(list((self.tmp / "runs").iterdir()), [])
+
     def test_resumable_takes_the_newest_folder_only_when_its_run_stopped(self):
         def folder(name, log=None):
             (self.tmp / name).mkdir()
@@ -338,7 +353,7 @@ class Folders(Case):
 PUBLIC = lambda host, port=None, **more: [(0, 0, 0, "", ("93.184.216.34", 0))]  # noqa: E731 - a public address
 BOARD = "https://boards.kranwerk.example/v1/boards/kranwerk/jobs"
 FEED = "https://stellen.amt.example/feed.xml"
-CLOSED = "https://stellen.gesperrt.example/feed.xml"  # its robots.txt forbids each address
+CLOSED = "https://stellen.gesperrt.example/feed.xml"  # the service refuses the request of the reader
 UNCLEAR = "https://stellen.unklar.example/feed.xml"  # not switched on
 AD = "<html><main><h1>%s</h1><p>" + "Wir suchen eine Leitung für unser Lager mit zwei Schichten. " * 12 + "</p></main></html>"
 
@@ -374,7 +389,8 @@ def invented_pack(my):
         BOARD: (200, json.dumps({"jobs": jobs}).encode()),
         "https://www.kranwerk.example/jobs/1": (200, (AD % "Teamleiter Lager").encode()),  # the own site of the employer
         FEED: (200, ("<rss><channel>%s</channel></rss>" % (item % ("Lagerleiter", 1))).encode()),
-        "https://stellen.gesperrt.example/robots.txt": (200, b"User-agent: *\nDisallow: /"),
+        "https://stellen.gesperrt.example/robots.txt": (200, b"User-agent: *\nDisallow: /"),  # for pages: a feed reader does not ask it
+        CLOSED: (403, b""),
     })
 
 
@@ -399,7 +415,9 @@ class Command(unittest.TestCase):
         scorer = types.SimpleNamespace(make_scorer=make_scorer, make_same_role=lambda log: None, rubric_warning=lambda: None,
                                        rules=lambda: "the rules")
         titles = types.SimpleNamespace(age_warning=lambda now: None)
-        metrics = types.SimpleNamespace(render=lambda runs: "the run list")
+        self.recorded = []  # (the name of the run folder, the session) of each call of run_metrics.record
+        metrics = types.SimpleNamespace(render=lambda runs: "the run list",
+                                        record=lambda folder, sid: self.recorded.append((folder.name, sid)))
         patches = [mock.patch.dict(os.environ, {settings.VARIABLE: str(self.my)}),
                    mock.patch.dict(sys.modules, {"job_scorer": scorer, "job_aliases": titles, "run_metrics": metrics}),
                    *offline(self.table)]
@@ -407,8 +425,44 @@ class Command(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         os.environ.pop(robots.LOG, None)
+        os.environ.pop(job_run.SESSION, None)  # a test that runs inside a session of the agent program records none
         robots.SEEN.clear()
         self.addCleanup(robots.SEEN.clear)
+
+    def search(self, label):
+        with mock.patch.object(job_run, "pass_sources", lambda label, today, folder=None: [src("feed:a", [lead()])]), \
+                mock.patch.object(job_run.job_cards, "board_cli", FakeBoard()), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}), mock.patch("builtins.print"):
+            job_run.main([label])
+
+    def test_a_search_adds_its_session_to_the_run_by_itself(self):
+        self.table.pages[lead()["url"]] = (200, b"Apply now")
+        self.search("daily")  # a plain shell: no session, and nothing is recorded
+        self.assertEqual(self.recorded, [])
+        os.environ[job_run.SESSION] = "session-one"
+        self.search("daily")
+        self.search("weekly")
+        day = f"{dt.date.today():%Y-%m-%d}"
+        self.assertEqual(self.recorded, [(f"{day}-daily-2", "session-one"), (f"{day}-weekly", "session-one")])
+
+    def test_the_agents_search_records_no_session_and_a_failed_record_stops_no_search(self):
+        os.environ[job_run.SESSION] = "session-one"
+        job_run.record_session(Path("a-folder"), "agents")  # the weekly search started it: its session would count two times
+        self.assertEqual(self.recorded, [])
+        sys.modules["run_metrics"].record = mock.Mock(side_effect=SystemExit("session.txt of the run is not a file"))
+        with mock.patch("builtins.print") as printed:
+            job_run.record_session(Path("a-folder"), "daily")
+        self.assertIn("the session was not added to the run: SystemExit", printed.call_args.args[0])
+
+    def test_the_record_writes_the_session_file_of_the_run_folder(self):
+        with mock.patch.dict(sys.modules):
+            del sys.modules["run_metrics"]  # the stand-in: the function then loads the file of the run list
+            folder = self.my / "search" / "runs" / "2026-11-09-daily"
+            folder.mkdir(parents=True)
+            os.environ[job_run.SESSION] = "session-one"
+            job_run.record_session(folder, "daily")
+            job_run.record_session(folder, "daily")  # a search that continues adds no second line
+            self.assertEqual((folder / "session.txt").read_text(encoding="utf-8"), "session-one\n")
 
     def log(self, label="daily", n=""):
         return json.loads((self.my / "search" / "runs" / f"{dt.date.today():%Y-%m-%d}-{label}{n}" / "pass.json").read_text())
@@ -435,15 +489,19 @@ class Command(unittest.TestCase):
         cards = json.loads((self.my / "board.json").read_text())["tasks"]
         self.assertEqual(sorted(card["title"] for card in cards), ["Hafenamt Musterstadt application: Lagerleiter (German) 80%",
                                                                    "Kranwerk application: Teamleiter Lager (German) 80%"])
-        # The log of the addresses holds no fetch of a forbidden address.
+        # The log of the addresses holds each address that a reader asked for. robots.txt is asked for the ad page
+        # of a lead, and not for a feed or a board: the feed of a host whose robots.txt forbids each page is asked.
         folder = self.my / "search" / "runs" / f"{dt.date.today():%Y-%m-%d}-daily"
         lines = [json.loads(line) for line in (folder / "fetch.jsonl").read_text().splitlines()]
-        forbidden = [line["address"] for line in lines if line["robots"].startswith("forbidden")]
-        self.assertEqual(forbidden, [CLOSED])
-        self.assertNotIn(CLOSED, self.table.calls)
+        result = {line["address"]: line["robots"] for line in lines}
+        self.assertEqual((result[BOARD], result[FEED], result[CLOSED]), (robots.INTERFACE,) * 3)
+        self.assertEqual(result["https://www.kranwerk.example/jobs/1"], "permitted")  # the page reader asked the robots.txt
+        self.assertIn("https://www.kranwerk.example/robots.txt", self.table.calls)
+        self.assertIn(CLOSED, self.table.calls)
+        self.assertNotIn("https://stellen.gesperrt.example/robots.txt", self.table.calls)
         self.assertFalse([url for url in self.table.calls if "unklar" in url])  # no request to a source that is off
         self.assertLessEqual({url for url in self.table.calls if not url.endswith("/robots.txt")},
-                             {line["address"] for line in lines if line["robots"] == "permitted"})
+                             {line["address"] for line in lines if line["robots"] in ("permitted", robots.INTERFACE)})
 
     def test_a_stopped_search_continues_in_its_folder_and_reads_only_the_sources_that_are_left(self):
         fetched, stop = [], ["s3"]
@@ -491,7 +549,7 @@ class Command(unittest.TestCase):
                 mock.patch("builtins.print", lambda *args, **more: printed.append(args[0])):
             job_run.main(["weekly"])
         log = self.log("weekly")
-        self.assertEqual((log["pass"], log["expired"], log["not_confirmed"]), ("weekly", 0, 0))  # its page is live
+        self.assertEqual((log["pass"], log["expired"]), ("weekly", 0))  # its page is live
         self.assertEqual(printed[-1], "the run list")
 
     def test_no_search_starts_without_the_scorer_and_without_the_applied_roles(self):
@@ -528,7 +586,8 @@ class Command(unittest.TestCase):
         found = job_run.pass_sources("daily", dt.date.today())
         self.assertEqual([(s["name"], s["enabled"]) for s in found],
                          [(job_pass.HAND, True), ("ats:Kranwerk", True), ("feed:Amt", True), ("feed:Gesperrt", True), ("feed:Unklar", False)])
-        self.assertEqual([ln["refused"] for ln in found[0]["fetch"]()], [job_sources.REFUSED])
+        leads = found[0]["fetch"]()  # a lead by hand with a link to a source that is off is kept
+        self.assertEqual([(ln["title"], "refused" in ln) for ln in leads], [("Buchhalter", False)])
 
 
 if __name__ == "__main__":

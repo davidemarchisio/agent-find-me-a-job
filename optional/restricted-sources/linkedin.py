@@ -34,13 +34,15 @@ The rules:
 - The requests of the library do not go through a door: script_reader.py says how the eight
   conditions hold for them. Each request of the guest search, of an ad text and of the read
   of one page goes through one door of conditions.py. The door asks an address one more time
-  after an error. A refusal at a door ends the parts of the door for this run only
-  (conditions.py, condition 2): the jobs that were found stay leads, nothing is kept for the
-  day, and the next search asks each part again.
-- The guest search asks one time for each title: the first page of the answers, with no next
-  page.
+  after an error. A refusal at the door counts for its one request (conditions.py,
+  condition 2): the request is left out and the search goes on. A refused page of the guest
+  search ends its title, and the next title is asked. The jobs that were found stay leads,
+  and nothing is kept for the day.
+- The guest search reads each title page by page, up to MAX_PAGES pages. The next page starts
+  after the cards of the pages before, and a page with no card ends the title.
 - An ad text through the door is one request for each job with no ad text. Each such job
-  passed the title filter.
+  passed the title filter. A request that the site refuses leaves that job with no ad text,
+  and the ad text of the next job is asked.
 - The place of the guest search is a country name of the pack. The site knows a country by one name
   only, and for a name that it does not know it answers with jobs of another country and
   gives no error. So the search asks with the names in their order, until an answer holds a
@@ -53,7 +55,9 @@ The rules:
 - All parts use the pages that the site shows to a visitor. The switch of this reader opens
   them for this script only (reader type api): the page reader and an agent in a browser
   stay closed for this site.
-- The link of a lead is the job page on the host of the entry, with no part of the query.
+- The link of a lead of the guest search is the job page on the host of the entry, with no part
+  of the query. A lead of the library has the link to the ad at the employer when the site
+  gives one (script_reader.rows): the search then reads the ad on the page of the employer.
 
 Test: python3 optional/restricted-sources/test_linkedin.py
 """
@@ -77,6 +81,7 @@ HOST = ".linkedin.com"  # the end of the host of a job page: the site itself, or
 SITE = "https://www.linkedin.com"
 GUEST = "https://www.linkedin.com/jobs-guest/jobs/api"
 ACCEPT = {"Accept": "text/html"}
+MAX_PAGES = 10  # the pages of the guest search for one title
 JOB = re.compile(r"[^/]*/jobs/view/(?:[^/]*-)?(\d+)/?")  # a host, then view/<number> or view/<words>-<number>
 LINK = re.compile(r'base-card__full-link[^>]*href="([^"]+)"')
 TITLE = re.compile(r'base-search-card__title">\s*(.*?)\s*</h3>', re.S)
@@ -107,32 +112,62 @@ def cards(page):
 
 
 def _guest(ask, titles, days, words, skip, names, leads):
-    """The guest search for some titles: it adds the jobs that pass the title filter to leads."""
+    """The guest search for some titles: it adds the jobs that pass the title filter to leads.
+    Each title is read page by page, up to MAX_PAGES pages: the next page starts after the cards
+    of the pages before, and a page with no card ends the title. A request that the site refuses,
+    or that fails, ends its title: the jobs of the pages before stay, and the next title is asked.
+    Returns (the number of titles that were read to their end, the problems as texts)."""
     countries = {name.strip().casefold() for name in names}
+    done, problems = 0, []
+
+    def page(title, name, start):
+        query = {"keywords": title, **({"location": name} if name else {}), "f_TPR": f"r{days * 86400}", "start": start}
+        status, answer = ask(f"{GUEST}/seeMoreJobPostings/search?{urllib.parse.urlencode(query)}", ACCEPT)
+        if status != 200:
+            raise OSError(f"status {status}")
+        return answer
+
     for title in titles:
-        first = None
-        for name in names or [""]:
-            query = {"keywords": title, **({"location": name} if name else {}), "f_TPR": f"r{days * 86400}", "start": 0}
-            status, answer = ask(f"{GUEST}/seeMoreJobPostings/search?{urllib.parse.urlencode(query)}", ACCEPT)
-            if status != 200:
-                return f"status {status}"
-            found = list(cards(answer))
-            first = found if first is None else first
-            if any(lead["location"].rsplit(",", 1)[-1].strip().casefold() in countries for lead in found):
-                names, first = [name], found  # the site knows this name: the next titles ask with it only
-                break
-        for lead in first:
-            if lead["url"] not in leads and fetch_ats.on_track(lead["title"], words or titles, skip):
-                leads[lead["url"]] = lead
-    return ""
+        try:
+            first = None
+            for name in names or [""]:
+                answer = page(title, name, 0)
+                found = list(cards(answer))
+                first = (name, answer, found) if first is None else first
+                if any(lead["location"].rsplit(",", 1)[-1].strip().casefold() in countries for lead in found):
+                    names, first = [name], (name, answer, found)  # the site knows this name: the next titles ask with it only
+                    break
+            name, answer, found = first
+            start = 0
+            for number in range(MAX_PAGES):
+                for lead in found:
+                    if lead["url"] not in leads and fetch_ats.on_track(lead["title"], words or titles, skip):
+                        leads[lead["url"]] = lead
+                start += answer.count("<li>")  # each card counts, also one that cannot be read: the next page must not move
+                if "<li>" not in answer or number == MAX_PAGES - 1:
+                    break
+                answer = page(title, name, start)
+                found = list(cards(answer))
+            done += 1
+        except conditions.Refused:
+            raise
+        except OSError as stop:  # also a refusal of the site (Blocked): this title ends here, the next title is asked
+            problems.append(str(stop) if isinstance(stop, conditions.Blocked) or str(stop).startswith("status ") else type(stop).__name__)
+    return done, problems
 
 
 def _texts(ask, leads):
-    """The ad text of each job with none: one request for each. Each of them passed the title filter."""
+    """The ad text of each job with none: one request for each. Each of them passed the title filter.
+    A request that the site refuses, or that fails, leaves its job with no ad text, and the next job is asked."""
     for lead in leads:
         number = _number(lead["url"]) if lead["jd"] is None else None
         if number:
-            status, answer = ask(f"{GUEST}/jobPosting/{number}", ACCEPT)
+            try:
+                status, answer = ask(f"{GUEST}/jobPosting/{number}", ACCEPT)
+            except conditions.Refused:
+                raise
+            except OSError:  # also a refusal of the site (Blocked)
+                continue
             text = AD.search(answer) if status == 200 else None
             lead["jd"] = text[1].strip() if text else None
 
@@ -140,7 +175,7 @@ def _texts(ask, leads):
 def search(items, titles, days, words=(), skip=(), place="", codes=(), library=None, environ=None, **door):
     """(status, error, leads) of one search: the library first, then the guest search for the
     titles that the library did not reach, then the ad text of each job that has none. A
-    refusal at the door ends the parts of the door: the leads that were found are given."""
+    request that the site refuses at the door is left out: the leads that were found are given."""
     names = [name for name in ([place] if isinstance(place, str) else place) if isinstance(name, str) and name.strip()]
     sleep = door.get("sleep", time.sleep)
     more = {name: value for name, value in (("library", library), ("environ", environ)) if value is not None}
@@ -156,9 +191,12 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
             sleep(conditions.SLOW)  # the library made the last request, with no door: the first request of the door waits too
             ask = conditions.door(items, SOURCE, READER, **door)
             if left:
-                problem = _guest(ask, left, days, words or titles, skip, names, leads)
-                read = read or not problem
-                notes = [problem, *notes] if problem else [f"the guest search read {len(left)} of {len(titles)} titles", *notes]
+                done, problems = _guest(ask, left, days, words or titles, skip, names, leads)
+                read = read or bool(done)
+                refused = [f"the guest search left out {len(problems)} titles ({problems[0]})"] if problems else []
+                notes = [*([f"the guest search read {done} of {len(titles)} titles"] if done else []), *refused, *notes]
+                if problems and not done and not leads and any("refused" in problem for problem in problems):
+                    status = "blocked"
             _texts(ask, list(leads.values()))
     except (conditions.Blocked, conditions.Refused) as stop:
         notes.insert(0, str(stop))

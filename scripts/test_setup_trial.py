@@ -93,8 +93,14 @@ class Acceptance(Case):
         self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, setup used 1000 tokens, "
                          "one search 0 (no search ran), and one application 500. That was 4% of your 5-hour limit and 1% of "
                          "your weekly limit.")
-        self.assertEqual(lines[1], "Limits now: 5 applications a week and 60000000 tokens for the weekly agents search. "
-                         "These two stop work. The daily and week values for the search only warn.")
+        self.assertEqual(lines[1], "Limits now: 60000000 tokens for the weekly agents search. This limit stops work. The limit "
+                         "of applications of one week: none, until you set one. The token values for the search only warn.")
+        self.assertIn("The application of the trial is one application of this week.", "\n".join(lines))
+        self.assertIn("The values that only warn (0: no warning): 0 tokens for one search, and for all searches of one week "
+                      "0 tokens as the aim and 0 tokens as the most.", lines)
+        settings.set("profile.limits.applications_week", "7")  # only the user sets this limit
+        self.assertIn("The limit of applications of one week: 7.", trial.fixed_text(self.pack)[1])
+        settings.clear("profile.limits.applications_week")
         text = "\n".join(lines)
         for words in ("session ends with no warning", "API prices", "Do you accept these limits? (ok / change)",
                       "/setup portfolio", "/setup cowork", "/setup timer", "/setup check", "Open points: ",

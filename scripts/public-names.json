@@ -209,7 +209,7 @@
     {
       "name": "service.bund.de",
       "kind": "job source",
-      "values": ["service.bund.de"],
+      "values": ["service.bund.de", "www.service.bund.de"],
       "link": "https://service.bund.de/"
     },
     {
@@ -223,6 +223,12 @@
       "kind": "job source",
       "values": ["arbeitnow.com", "www.arbeitnow.com"],
       "link": "https://www.arbeitnow.com/"
+    },
+    {
+      "name": "freehire.me",
+      "kind": "job source",
+      "values": ["freehire.me"],
+      "link": "https://freehire.me/"
     },
     {
       "name": "StepStone",

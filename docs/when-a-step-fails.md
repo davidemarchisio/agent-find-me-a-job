@@ -4,7 +4,7 @@ This file is for the user. It lists the fixed messages of the tools that stop wo
 
 Three rules hold for each message:
 
-- **A refusal is final.** When a reader says "forbidden", "blocked" or "not read", no other address, no other tool and no other client name is tried for that host in that run.
+- **A refusal is final for its address.** When a reader says "forbidden", "blocked" or "not read", no other tool, no other client name and no other way is tried for that address in that run. The search goes on with the next page, the next employer board or the next feed, also on the same host.
 - **Exit 3 means "save and stop".** A limit is reached, or a tool refuses. All that was saved stays saved.
 - **No message holds a value of yours.** A message names the field and the kind of the problem.
 
@@ -31,9 +31,9 @@ A step of setup that stopped at a limit goes on later: type `/setup` again. Setu
 
 | Message | Why | The one step |
 |---|---|---|
-| "The limit of applications is reached: <n> of <n> in the week from <day>. This limit stops work: no new application starts before <day>." | The limit of applications of the week | Wait for the named day, or change the limit: `python3 scripts/settings.py set profile.limits.applications_week NUMBER` |
+| "The limit of applications is reached: <n> of <n> in the week from <day>. This limit stops work: no new application starts before <day>." | The limit of applications of the week that you set. With no value in the profile there is no such limit | Wait for the named day, change the limit (`python3 scripts/settings.py set profile.limits.applications_week NUMBER`), or remove it (`python3 scripts/settings.py clear profile.limits.applications_week`) |
 | "The token limit of the agents search is reached: <n>M of <n>M in this week. This limit stops work: save and stop. The agents search goes on from <day>." | The limit of the agents | Wait for the named day, or change the limit: `python3 scripts/settings.py set profile.limits.agents_week_tokens NUMBER` |
-| A warning that the tokens of a search are over the daily value | A limit that only warns | Nothing: the search is never stopped for it |
+| A warning that the tokens of a search are over the daily value | A value that only warns, and only when you set it | Nothing: the search is never stopped for it |
 | The session ends with no message | The usage limit of your Claude plan | Start a new session when the plan permits it. Your work is saved after each part |
 
 ## The search
@@ -43,9 +43,9 @@ A step of setup that stopped at a limit goes on later: type `/setup` again. Setu
 | "no scoring rules: setup makes them from the CV, and without them no job is scored" | The file of the scoring rules is missing | Run `/setup targets` |
 | "an agents search runs now: this one stops" | Only one agents search runs at a time | Wait for the end of the other search |
 | A source in the list "failed" | The source gave an error, or it was forbidden or blocked. The search went on without it | Nothing in this search. A source that gives no ad in 3 searches is named for a new test: `/setup sources` |
-| "The title list was never built or reviewed with a model: run python3 scripts/job_aliases.py review" | A warning: the title list is old or was never reviewed | Run the named command, read the proposal, then `python3 scripts/job_aliases.py accept` |
+| "The title list was never built or reviewed with a model: run python3 scripts/job_aliases.py build when there is no list, and python3 scripts/job_aliases.py review when there is one" | A warning: the title list is old or was never reviewed | Run the named command. The first `build` writes the list at once. After a `review`, read the proposal, then run `python3 scripts/job_aliases.py accept` |
 | "The sources of the scoring rules could not be checked ..." or "The scoring rules are older than their sources ..." | A warning: your CV or your targets changed after the scoring rules were made | Make the scoring rules again: `/setup targets` |
-| "refused: the link goes to a site of a job source that is not switched on. I do not open it. Give me the employer's own link or the text of the ad." | A job that you gave by a link | Give the link of the employer, or paste the text of the ad |
+| "the page reader did not read the page of this link (...). ... The link can still be saved ..." | A job that you gave by a link: the site refused the page reader, its robots.txt does not permit the page, or the page needs a login | Say the employer and the title, or paste the text of the ad. The link is saved with them |
 | "no state of the search yet: run a search first" | A tool reads the state of the search, and no search ran | Run a search |
 | "no sweep closed a role: nothing to undo" | The undo of the expiry sweep found no sweep | Nothing |
 | "The leakage sample is off: you set it to 0." | You turned the sample off | Nothing, or turn it on with the command that the message names |
@@ -55,8 +55,13 @@ A step of setup that stopped at a limit goes on later: type `/setup` again. Setu
 
 | Message | Why | The one step |
 |---|---|---|
-| "unknown answer: <field> (the profile holds no answer)" and "Stop the form. Ask the user at each of these fields. Guess nothing." | Your profile holds no answer for a field of the form | Give the answer. Say "remember this" to save it |
-| "unknown answer: <field> (a sensitive answer, saved only when the user says "remember this")" | A sensitive field | Give the answer at that field, for this form |
+| "unknown answer: <field> (the profile holds no answer)" and "Guess no answer. ..." | Your profile holds no answer for a field of the form | Nothing, when the form does not require the field: it stays empty. When the form requires it, the job card is blocked with that one question: give the answer, and it is saved for the later forms |
+| "unknown answer: <field> (a sensitive answer: only the user gives it)" | A sensitive field that setup never asks for | The same: the card is blocked only when the form requires the field |
+| The card is blocked with "Read the filled form and submit it" | You switched the submission off (`profile.apply.submit`) | Read the form in the open tab and submit it, or type `/apply-submit <number>`. Then say that it is sent |
+| The card is blocked with "Read the filled form, tick the consent and submit it" | You switched the consent off (`profile.apply.consent`) | The same |
+| The card is blocked with the text of a declaration | A required declaration that is no data and privacy policy and no terms of a portal | Read it, tick it yourself if you agree, and submit the form |
+| The card is blocked with "Check the form on <host>: the submission was not confirmed" | After the one press of the button, the page did not confirm the submission | Read the open tab. The agent presses no button a second time |
+| The card is blocked with "Apply on <host> yourself" | The apply page is on a site of a job source that is off | Apply there yourself, and say that it is sent |
 | Exit 3 of `python3 scripts/job_applied.py check` | The application was sent before | Nothing: an application is never sent twice. The card is closed |
 | The card is blocked with "The company limits applications. Earliest date: <date>" | A company limit of `my/search/open-processes.md` holds | Wait for that date |
 | "not passed: <problem>" of `python3 scripts/latex_build.py compile` | The PDF failed a check: the page limit, a missing character, or the text of the PDF. No PDF stays | The agent cuts text. A margin or a font size is never changed to make a document fit |
@@ -65,7 +70,9 @@ A step of setup that stopped at a limit goes on later: type `/setup` again. Setu
 | "documents: not in the list: <file>", or another line of `python3 scripts/documents.py pick` with exit 1 | A file is not in the document list, its entry is not approved, or the file changed after the approval | Read `python3 scripts/documents.py list`, correct the entry, and say yes: then `python3 scripts/documents.py approve` runs. Until then no file is attached |
 | Exit 3 of `python3 scripts/text_script.py` | The ad is mainly in a script that you switched off | No document is made for that ad |
 | The card is blocked with "Fill the form with the answer file of the folder and submit it" | No fault: "forms by hand" | Fill the form with `my/applications/<folder>/form-answers.md`, submit it, and say that it is sent |
-| A page shows a puzzle that tests for a person, a login or a new account | The agent solves no such puzzle and never types a password | Do that step yourself in the form browser, then say so |
+| The card is blocked with "The page of <host> shows a puzzle: solve it in the form browser" | The agent solves no puzzle that tests for a person | Solve it in the form browser, then start the card again |
+| The card is blocked with "Sign in on <host> in the form browser" | The page asks for a login, and the login helper is off | Sign in yourself in the form browser, then start the card again |
+| The card is blocked with "Type the login code of <host> into the open page" | The site sent a login code by email | Type the code, then start the card again |
 
 ## An application by email
 
@@ -74,8 +81,8 @@ Each refusal of `python3 scripts/apply_email.py` ends with exit 3.
 | Message | The one step |
 |---|---|
 | "the profile holds no sign-off for this language. Ask the user for it and save it: ..." | Give the sign-off for that language. The tool prints the command that saves it |
-| "emails are prepared and not sent (the field profile.email.send is not on): ..." | Send the email from your own mailbox, or switch sending on yourself |
-| "no yes of the user for this email as it is now. ..." | Read the email and say yes to this one email |
+| "emails are prepared and not sent (the field profile.email.send is off): ..." | You switched sending off. Send the email from your own mailbox, or switch sending on: `python3 scripts/settings.py set profile.email.send on` |
+| "this email was given to the mail connection before. ..." | When the email went out: `/apply-email sent <folder>`. After a send call that failed, the agent prepares the email again |
 | "an attachment is not in the folder now: run prepare again" | The agent prepares the email again |
 | "the tracker holds a row of a sent application for this company and this role: ..." | Nothing: the application was sent before |
 | "the email of this application went out: an application is never sent twice" | Nothing |
@@ -87,7 +94,7 @@ Each refusal of `python3 scripts/apply_email.py` ends with exit 3.
 | Code | The one step |
 |---|---|
 | `no-manager` | The computer file names no password manager: sign in by hand |
-| `ask-user` | A new account needs your yes for this site |
+| `ask-user` | You switched the new accounts off (`profile.apply.accounts`): a new account needs your yes for this site |
 | `captcha`, `code` | Solve the captcha or type the emailed code yourself, then the helper runs again |
 | `still-on-login` | The login failed. Sign in by hand |
 | `no-browser`, `no-tab` | Start the form browser, and open the login page of the site in it |

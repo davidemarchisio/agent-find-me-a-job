@@ -52,7 +52,8 @@ PARTS = {
     "forms": ("profile.form_answers",),  # one of FORM_ANSWERS: the CV step saves other form answers
     "trial": ("leads", "processes", "tracker", "setup-state.trial.shown"),  # the last screen of the trial was shown
 }
-FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check")  # the screen of the forms step
+FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check", "travel", "gender",
+                "disability")  # the screen of the forms step
 OPEN = "open"  # the word on the screen for a step set to "later"
 CHAT = {True: "saved. Read it with `python3 scripts/settings.py get profile.chat_language`, and write to the user in it",
         False: "not saved. Write in the language that the user writes in, and save its name as profile.chat_language"}
