@@ -85,6 +85,7 @@ import sources  # noqa: E402
 READER = "api"  # the reader type of this file in the status of the sources
 WAIT = {"lever": 1.0}  # seconds between two calls to one ATS
 MAX_BYTES = 64 * 1024 * 1024
+TIMEOUT = 120  # seconds for one answer: the feed of a large job board holds some thousand jobs and needs most of a minute
 WORKDAY_PAGE, WORKDAY_MAX_PAGES = 20, 100
 SR_PAGE, SR_MAX_PAGES = 100, 100
 SR_JOB = "https://jobs.smartrecruiters.com/%s/%s"  # the public link of a job: the list holds none
@@ -107,7 +108,7 @@ def _once(url, body=None):
         data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
     try:
-        with job_fetch._opener(job_fetch._NoRedirect(), job_fetch._Handlers()).open(request, timeout=30) as answer:
+        with job_fetch._opener(job_fetch._NoRedirect(), job_fetch._Handlers()).open(request, timeout=TIMEOUT) as answer:
             return answer.status, answer.read(MAX_BYTES)
     except urllib.error.HTTPError as error:
         with error:
