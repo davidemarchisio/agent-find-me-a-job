@@ -53,7 +53,8 @@ employer and for a recruiter that names no client. Without it the search drops s
 The rules:
 - A site is read only when its own status for the reader type pages is on (scripts/sources.py).
 - Each address is opened through scripts/job_fetch.py: no private address, no host on the
-  list of hosts that are not read, robots.txt for each address, and no new try after a block.
+  list of hosts that are not read, robots.txt for each address, one more try after an error
+  of a plain request, and no new request to a host after a block.
 - The page of each job with a wanted title is opened for its job data (JSON-LD, the type
   JobPosting): title, place, dates, employer and the full text. A page with no job data, a
   dead page and a page that must not be opened keep the data of the list, with no text.

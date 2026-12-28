@@ -2,31 +2,34 @@
 """The conditions of the readers of this part. They are code, not a setting.
 
 A script reader of this folder opens each address through one door of this file, and through
-nothing else. An agent in a browser takes its one search with claim() and reports a block
-with block().
+nothing else. An agent in a browser takes its one search of the week with claim() and reports
+a block with block().
 
 Python:  open = door(items, source, reader)   items: the sources of the pack, from sources.load(pack)
          open(url, headers=None)              (status, text) of one request
-         claim(source, days=1)                take the one search of the day (days=7: of the week)
-         block(source)                        record a block of today
+         claim(source, days=7)                an agent in a browser: take the one search of the week
+         block(source)                        an agent in a browser: record a block of today
          check_options(names)                 raises when an option of a library must not be passed
 
 The conditions, with the place of each:
 1. No login. A door sends no cookie and no login header, and it keeps no cookie between
    two requests. check_options() refuses each option of a library that carries one.
-2. A block is a "no". After a 401, a 403, a redirect to a login page or a page with a bot
-   check, the door raises Blocked, and the source is stopped for that day: for this door,
-   for a new door and for each other reader of the same source. No new try. A 429 says "too
-   many requests": it is a signal of the rate. The door waits RATE_WAIT seconds, asks the
-   same address one more time with the same client name, and waits at least SLOW seconds
-   between two requests from then on. A second 429 for the same address is a block. A reader
-   that sends its requests through a library has no door: for it a 429 is a block at once.
-   One exception is in script_reader.py: a source that is asked in pages gets the one wait
-   and the one new try for a list too.
+2. A refusal ends the door, for the run only. After a 401, a 403, a redirect to a login page
+   or a page with a bot check, the door raises Blocked and opens no more address in this run.
+   A door writes no record of a refusal and reads none: the next run asks the site again.
+   One more try comes first, for an answer with a status of 400 or more and for a request
+   with no answer: the door waits job_fetch.RETRY_PAUSE seconds and asks the same address one
+   more time with the same client name. A 429 says "too many requests": there the wait is
+   RATE_WAIT seconds, and the door waits at least SLOW seconds between two requests from then
+   on. The second answer counts: a second 401, 403 or 429 is a block. A 404 and a 410 say
+   "not there" and get no second request. A redirect to a login page and a page with a bot
+   check get none too: the door has no way around them. A reader that sends its requests
+   through a library has no door: script_reader.py says what holds there.
 3. No proxy, no changed network path, no hidden client, no solved puzzle. A door has no such
    option, and it reads no network setting of the environment. check_options() refuses them.
-4. Low volume. One search a day for each source, for an agent in a browser one a week. At
-   least WAIT seconds between two requests of a door. A reader can ask for more, never less.
+4. Volume. At least WAIT seconds between two requests of a door, and for a source of LEAST
+   the seconds that are named there. A reader can ask for more, never less. A door has no
+   limit of searches in a day. An agent in a browser has one search a week.
 5. Own use only. A door gives the text to its caller and writes it nowhere. No file of this
    folder publishes an ad or passes it on.
 6. The status stays true. A door opens a host only for a status that the user switched on
@@ -40,8 +43,9 @@ The conditions, with the place of each:
 A door opens only a host that holds the name of its source and that the user switched on for
 its reader type. So the switch of one reader opens no host for another reader.
 
-The record of the searches and blocks is one file in the folder of the logs. It holds the
-key of a source, a date and one word. It holds no address and no search word.
+The record of the agents in a browser is one file in the folder of the logs: the searches of
+the week and the blocks of a day. It holds the key of a source, a date and one word. It holds
+no address and no search word. A door does not use it.
 
 Test: python3 optional/restricted-sources/test_conditions.py
 """
@@ -61,6 +65,7 @@ import settings  # noqa: E402
 import sources  # noqa: E402
 
 WAIT = 1.0  # the least seconds between two requests of one door
+LEAST = {"arbeitsagentur": 0.3}  # a source with its own least wait: the search interface of the agency
 RATE, RATE_WAIT, SLOW = 429, 10.0, 3.0  # "too many requests": the wait before the one new try, and the wait after it
 SCRIPT_READERS = ("api", "pages")  # the reader types that open an address by a door
 RECORD = "restricted-sources.json"  # in the folder of the logs
@@ -77,7 +82,7 @@ class Refused(PermissionError):
 
 
 class Done(Exception):
-    """The one search of this source for the day, or for the week, was made."""
+    """The one search of this source for the week was made: an agent in a browser."""
 
 
 def check_options(names):
@@ -135,24 +140,24 @@ def blocked_today(source, today=None):
 
 
 def free(source, days=1, today=None):
-    """Raise Blocked after a block of today, and Done when the search of the day (days=1) or
-    of the week (days=7) was made. It writes nothing."""
+    """For an agent in a browser: raise Blocked after a block of today, and Done when the one
+    search of the last `days` days was made (7: of the week). It writes nothing."""
     since, state = _since(_source(source), today or datetime.date.today())
     if since is not None and since < 1 and state == "blocked":
-        raise Blocked("this source refused a request today: no new try today")
+        raise Blocked("this source refused the agent today: no search today")
     if since is not None and since < max(1, days):
         raise Done("the one search of this source was made")
 
 
 def claim(source, days=1, today=None):
-    """Take the one search of the source, when it is free(). The record is written before
-    the first request, so a search that stops in the middle counts too."""
+    """For an agent in a browser: take the one search of the source, when it is free(). The
+    record is written before the first request, so a search that stops in the middle counts too."""
     free(source, days, today)
     _note(source, today or datetime.date.today(), "searched")
 
 
 def block(source, today=None):
-    """Record a block: the source is stopped for that day, for each reader."""
+    """For an agent in a browser: record a block. The agent has no search of this source on that day."""
     _note(_source(source), today or datetime.date.today(), "blocked")
 
 
@@ -172,20 +177,13 @@ def _get(url, headers):
             return error.code, (error.headers.get("Location") or "").encode()
 
 
-def door(items, source, reader, wait=WAIT, search=True, days=1, today=None, get=_get, sleep=time.sleep, clock=time.monotonic):
-    """The door of one script reader for one run. With search=True it takes the one search of
-    the day at its first request: a call that a condition refuses takes no search. With
-    search=False it is for the read of one page outside a search: it takes no search, and a
-    block of today still closes it."""
+def door(items, source, reader, wait=0.0, get=_get, sleep=time.sleep, clock=time.monotonic):
+    """The door of one script reader for one run: for a search, and for the read of one page.
+    It takes no search and keeps no record: a refusal stops this door, and a new door asks again."""
     _source(source)
     if reader not in SCRIPT_READERS:
         raise Refused("a door is for a script reader")
-    wait = max(wait, WAIT)
-    if search:
-        free(source, days, today)
-    elif blocked_today(source, today):
-        raise Blocked("this source refused a request today: no new try today")
-    state = {"stopped": False, "last": None, "taken": not search, "wait": wait}
+    state = {"stopped": False, "last": None, "wait": max(wait, LEAST.get(source, WAIT))}
 
     def allowed(url):
         if state["stopped"]:
@@ -198,8 +196,14 @@ def door(items, source, reader, wait=WAIT, search=True, days=1, today=None, get=
 
     def stop(kind):
         state["stopped"] = True
-        block(source, today)
-        raise Blocked(f"the site refused the request ({kind}): the source is stopped for today")
+        raise Blocked(f"the site refused the request ({kind}): the source is stopped for the run")
+
+    def ask(url, sent):
+        """One request: (status, body). No answer is (None, the error)."""
+        try:
+            return get(url, sent)
+        except (urllib.error.URLError, TimeoutError) as error:
+            return None, error
 
     def open(url, headers=None):  # noqa: A001 - the name says what it does
         sent = dict(headers or {})
@@ -209,17 +213,17 @@ def door(items, source, reader, wait=WAIT, search=True, days=1, today=None, get=
         again = True
         for _ in range(job_fetch.HOPS):
             allowed(url)
-            if not state["taken"]:
-                claim(source, days, today)
-                state["taken"] = True
             if state["last"] is not None:
                 sleep(max(0.0, state["wait"] - (clock() - state["last"])))
-            status, body = get(url, sent)
-            if status == RATE and again:  # too many requests: one wait, one more try, and slower from here on
-                again = False
-                state["wait"] = max(state["wait"], SLOW)
-                sleep(RATE_WAIT)
-                status, body = get(url, sent)
+            status, body = ask(url, sent)
+            if again and (status is None or status >= 400 and status not in job_fetch.GONE):
+                again = False  # an error: one wait and one more try for this address, and no third
+                if status == RATE:  # too many requests: a longer wait, and slower from here on
+                    state["wait"] = max(state["wait"], SLOW)
+                sleep(RATE_WAIT if status == RATE else job_fetch.RETRY_PAUSE)
+                status, body = ask(url, sent)
+            if status is None:
+                raise body
             state["last"] = clock()
             target = ""
             if status in robots.REDIRECTS:

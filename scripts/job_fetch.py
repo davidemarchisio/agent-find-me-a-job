@@ -18,9 +18,14 @@ The rules:
   The list comes from sources.py. No host has an exception in this file.
 - robots.txt is asked through robots.py, for each address.
 - A redirect is not followed blind: each new address goes through the same three checks.
-- A block is a "no". After a 401, a 403, a 429, a redirect to a login page or a page with a
-  bot check, the reader raises Blocked and stops that host for the run: no new request goes
-  to it. There is no second try, with no reader.
+- One more try after an error. When a plain request gets a status of 400 or more, or no
+  answer, the reader waits RETRY_PAUSE seconds and asks the same address one more time, with
+  the same client name. The second answer counts. A 404 and a 410 say "not there" and get no
+  second request. again() is this rule, and the readers of the feeds and of the employer
+  boards use it too. A read through a browser is asked one time.
+- A block is a "no". After a 401, a 403, a 429 that the second request got too, a redirect
+  to a login page or a page with a bot check, the reader raises Blocked and stops that host
+  for the run: no new request goes to it, with no reader.
 - The reader sends the one client name of robots.py. It uses no login and no cookie, and it
   has no way around a block: no changed network path, no hidden client, no solved puzzle.
 - The outside service sees the address of each page that it reads. So the local reader is
@@ -37,6 +42,7 @@ import shutil
 import socket
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,6 +58,8 @@ MAX_BYTES = 16_000_000  # some job pages hold more than 1 MB of images before th
 TIMEOUT = 20
 HOPS = 6
 BLOCK = (401, 403, 429)
+RETRY_PAUSE = 3  # seconds before the one new try of a request that got an error
+GONE = (404, 410)  # "not there" is an answer and no error: no new try
 WALL = re.compile(r"/(?:login|log-in|signin|sign-in|authwall|checkpoint)(?:[/.]|$)", re.I)
 TARGET_ERROR = re.compile(r"(?m)^Warning: Target URL returned error (\d{3})\b")  # a line of the outside service
 BOT_CHECK = ("challenge-platform", "px-captcha", "captcha-delivery", "verify you are human",
@@ -59,7 +67,7 @@ BOT_CHECK = ("challenge-platform", "px-captcha", "captcha-delivery", "verify you
 
 
 class Blocked(robots.Blocked, PermissionError):
-    """The site refused the request, or the host is stopped for the run. No new try."""
+    """The site refused the request, or the host is stopped for the run. No more request in this run."""
 
 
 def _host(url):
@@ -121,9 +129,32 @@ def _opener(*handlers):
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
 
 
-def _get(url):
-    """One request on the real network: (status, the first MAX_BYTES of the body).
-    A redirect is not followed: its body is the new address."""
+def again(get, sleep=None):
+    """`get` with one more try after an error. get(...) gives (status, body). After a status of
+    400 or more that is not in GONE, and after a request with no answer (URLError, TimeoutError),
+    it waits RETRY_PAUSE seconds and makes the same call one more time: so one lost connection
+    does not lose a source. The second answer is given as it is, and its error is raised."""
+    def one(*args):
+        try:
+            answer = get(*args)
+            if answer[0] < 400 or answer[0] in GONE:
+                return answer
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        (sleep or time.sleep)(RETRY_PAUSE)
+        return get(*args)
+
+    return one
+
+
+def _get(url, sleep=None):
+    """A request on the real network, with one more try after an error (again):
+    (status, the first MAX_BYTES of the body). A redirect is not followed: its body is the new address."""
+    return again(_once, sleep)(url)
+
+
+def _once(url):
+    """One request on the real network."""
     request = urllib.request.Request(url, headers={robots.HEADER: robots.USER_AGENT})
     try:
         with _opener(_NoRedirect(), _Handlers()).open(request, timeout=TIMEOUT) as answer:

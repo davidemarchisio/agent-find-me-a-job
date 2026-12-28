@@ -14,7 +14,7 @@ Commands: linkedin.py search PACK DAYS    one status line as JSON {"status", "er
                                           posted, jd (the ad text, or null)
           linkedin.py page URL            {"status", "text"} of the page of one job, as JSON.
                                           Exit 3: blocked or refused, with no request or after
-                                          the one refused request. Exit 1: each other problem.
+                                          a refusal of the site. Exit 1: each other problem.
 Python:   search(items, titles, days, words, skip, place, codes)   (status, error, leads); place: one
                                                             country name, or the names of the pack;
                                                             codes: the country codes of the pack
@@ -33,9 +33,10 @@ The rules:
   goes to the guest search, and the next title is asked.
 - The requests of the library do not go through a door: script_reader.py says how the eight
   conditions hold for them. Each request of the guest search, of an ad text and of the read
-  of one page goes through one door of conditions.py. A refusal at a door ends the parts of
-  the door for this run and for the day (conditions.py): the jobs that were found stay
-  leads, and the next search asks the library again.
+  of one page goes through one door of conditions.py. The door asks an address one more time
+  after an error. A refusal at a door ends the parts of the door for this run only
+  (conditions.py, condition 2): the jobs that were found stay leads, nothing is kept for the
+  day, and the next search asks each part again.
 - The guest search asks one time for each title: the first page of the answers, with no next
   page.
 - An ad text through the door is one request for each job with no ad text. Each such job
@@ -47,7 +48,7 @@ The rules:
   titles. With a pack of two names this is one more request, or one more for each title when
   no answer holds such a job. With no such answer the jobs of the first name are taken.
 - The read of one job page is for the expiry check and for a lead with no ad text, such as
-  a lead from an alert email. A block of a door of today closes it.
+  a lead from an alert email. A refusal in a search does not close it: each read asks the site.
   An address that is not the page of one job on a host of this site is refused.
 - All parts use the pages that the site shows to a visitor. The switch of this reader opens
   them for this script only (reader type api): the page reader and an agent in a browser
@@ -141,14 +142,14 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
     titles that the library did not reach, then the ad text of each job that has none. A
     refusal at the door ends the parts of the door: the leads that were found are given."""
     names = [name for name in ([place] if isinstance(place, str) else place) if isinstance(name, str) and name.strip()]
-    today, sleep = door.get("today"), door.get("sleep", time.sleep)
+    sleep = door.get("sleep", time.sleep)
     more = {name: value for name, value in (("library", library), ("environ", environ)) if value is not None}
-    status, error, found, left = script_reader.reach(SOURCE, items, titles, days, words, skip, names, today=today,
+    status, error, found, left = script_reader.reach(SOURCE, items, titles, days, words, skip, names,
                                                      sleep=sleep, codes=codes, **more)
     if status == "off":
         return status, error, found
     leads = {lead["url"]: lead for lead in found}
-    door = {**door, "wait": max(door.get("wait", 0), conditions.SLOW), "search": False}  # this site refuses fast requests
+    door = {**door, "wait": max(door.get("wait", 0), conditions.SLOW)}  # this site refuses fast requests
     notes, read = [error] if error else [], status == "ok"
     try:
         if left or any(lead["jd"] is None for lead in found):
@@ -159,7 +160,7 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
                 read = read or not problem
                 notes = [problem, *notes] if problem else [f"the guest search read {len(left)} of {len(titles)} titles", *notes]
             _texts(ask, list(leads.values()))
-    except (conditions.Done, conditions.Blocked, conditions.Refused) as stop:
+    except (conditions.Blocked, conditions.Refused) as stop:
         notes.insert(0, str(stop))
         if not leads and not read:
             return ("off" if isinstance(stop, conditions.Refused) else "blocked"), "; ".join(notes), []
@@ -172,11 +173,11 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
 
 def page(items, url, **door):
     """(status, text) of the page of one job. 404 says that the ad is gone. It raises
-    conditions.Refused for another address, and conditions.Blocked after a block."""
+    conditions.Refused for another address, and conditions.Blocked after a refusal of the site."""
     number = _number(url)
     if not number:
         raise conditions.Refused("not the page of one job of this source")
-    return conditions.door(items, SOURCE, READER, search=False, **door)(f"{GUEST}/jobPosting/{number}", ACCEPT)
+    return conditions.door(items, SOURCE, READER, **door)(f"{GUEST}/jobPosting/{number}", ACCEPT)
 
 
 def main(args):

@@ -372,7 +372,7 @@ A feed or an API can give an ad with no full text. Then the test opens the page 
 
 Set `"local": true` only for a source of the country. A source with no mark is global. The tool answers "saved: candidate N of 20. You can leave now." Say that sentence to the user.
 
-**Step 4. Test each source that is on.** A source is on when its state is `allowed`. A reader of rule 3 that is on by default is on too: test each of them that has the reader type `api`, with the same two commands and the address that the start command printed. The `read` command makes the one search of the day of that reader, and a search of the same day gets the same ads with no second request. A reader of rule 3 with the reader type `browser` that is on has its own test with three commands: see "The test of a browser reader" below. Each other source of the reader type `browser` has no test in this version. Do not test a source that is off.
+**Step 4. Test each source that is on.** A source is on when its state is `allowed`. A reader of rule 3 that is on by default is on too: test each of them that has the reader type `api`, with the same two commands and the address that the start command printed. The `read` command makes one search of that reader. No reader of this type has a limit of the day: a search after the test asks the site again. A reader of rule 3 with the reader type `browser` that is on has its own test with three commands: see "The test of a browser reader" below. Each other source of the reader type `browser` has no test in this version. Do not test a source that is off.
 
 ```
 python3 scripts/setup_sources.py read PACK ADDRESS

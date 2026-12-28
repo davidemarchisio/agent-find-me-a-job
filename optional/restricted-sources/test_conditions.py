@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 from unittest import mock
 
@@ -23,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 sys.dont_write_bytecode = True
 import conditions  # noqa: E402
+import job_fetch  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
@@ -40,16 +42,22 @@ def source(address, reader, on=True):
     return {"reader": reader, "address": address, "country": "DE", "status": {reader: status}}
 
 
-ITEMS = [source(GUEST, "api"), source("http://lists.xing/jobs", "browser"), source("http://app.indeed/search", "api", on=False)]
+AGENCY = "http://rest.arbeitsagentur/jobs?q=1"
+ITEMS = [source(GUEST, "api"), source("http://lists.xing/jobs", "browser"), source("http://app.indeed/search", "api", on=False),
+         source(AGENCY, "api")]
 
 
 def site(*answers):
-    """A site with fixed answers, one for each request: (status, body). It keeps each request."""
+    """A site with fixed answers, one for each request: (status, body), or an error that the
+    request raises. It keeps each request."""
     left, asked = list(answers), []
 
     def get(url, headers):
         asked.append((url, headers))
-        return left.pop(0) if left else (200, TEXT)
+        answer = left.pop(0) if left else (200, TEXT)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     get.asked = asked
     return get
@@ -65,38 +73,61 @@ class Case(unittest.TestCase):
         os.environ.pop(robots.LOG, None)
         self.waits = []
 
-    def door(self, get, source="linkedin", reader="api", today=TODAY, **more):
-        return conditions.door(ITEMS, source, reader, today=today, get=get, sleep=self.waits.append,
-                               clock=lambda: 100.0, **more)
+    def door(self, get, source="linkedin", reader="api", **more):
+        return conditions.door(ITEMS, source, reader, get=get, sleep=self.waits.append, clock=lambda: 100.0, **more)
 
 
 class Block(Case):
-    def refused(self, *answer):
-        get = site(answer)
+    def refused(self, *answers):
+        get = site(*answers)
         open_ = self.door(get)
         with self.assertRaises(conditions.Blocked):
             open_(GUEST)
         return get, open_
 
-    def test_a_block_stops_the_source_for_the_run_and_for_the_day(self):
-        get, open_ = self.refused(403, b"")
+    def test_a_refusal_stops_the_door_for_the_run_and_the_next_run_asks_again(self):
+        get, open_ = self.refused((403, b""), (403, b""))
+        self.assertEqual((len(get.asked), self.waits), (2, [job_fetch.RETRY_PAUSE]))  # one wait and one more try
         with self.assertRaises(conditions.Blocked):
-            open_(GUEST)  # no new try by the same door
-        for search in (True, False):  # no new door, for a search or for one page
-            with self.assertRaises(conditions.Blocked):
-                self.door(get, search=search)
-        with self.assertRaises(conditions.Blocked):
-            conditions.claim("linkedin", days=7, today=TODAY)  # no second reader of the same source
-        self.assertEqual(len(get.asked), 1)
+            open_(GUEST)  # no more request by the same door
+        self.assertEqual(len(get.asked), 2)
+        self.assertFalse(os.path.exists(conditions._record()))  # a door writes no record
+        self.assertFalse(conditions.blocked_today("linkedin", TODAY))
+        self.assertEqual(self.door(get)(GUEST), (200, TEXT.decode()))  # a new door, the next run: the site is asked again
+        self.assertEqual(len(get.asked), 3)
 
-    def test_each_kind_of_block_counts(self):
-        for answer in ((403, b""), (401, b""), (302, b"/authwall?next=1"), (200, b"<p>Verify you are human</p>"),
-                       (200, b"<div class='px-captcha'></div>")):
-            with self.subTest(answer=answer):
-                os.remove(conditions._record()) if os.path.exists(conditions._record()) else None
-                get, _ = self.refused(*answer)
-                self.assertEqual(len(get.asked), 1)
-                self.assertTrue(conditions.blocked_today("linkedin", TODAY))
+    def test_each_kind_of_refusal_stops_the_door_and_writes_no_record(self):
+        for answers, requests in ((((403, b""), (403, b"")), 2), (((401, b""), (401, b"")), 2), (((500, b""), (403, b"")), 2),
+                                  (((302, b"/authwall?next=1"),), 1), (((200, b"<p>Verify you are human</p>"),), 1),
+                                  (((200, b"<div class='px-captcha'></div>"),), 1)):  # no second request at a wall or a puzzle
+            with self.subTest(answers=answers):
+                get, _ = self.refused(*answers)
+                self.assertEqual(len(get.asked), requests)
+                self.assertFalse(os.path.exists(conditions._record()))
+
+    def test_an_error_gets_one_wait_and_one_more_try_with_the_same_client_name(self):
+        lost = urllib.error.URLError("the connection was lost")
+        for first in ((403, b""), (401, b""), (500, b""), (503, b""), lost, TimeoutError()):
+            with self.subTest(first=first):
+                self.waits.clear()
+                get = site(first)
+                self.assertEqual(self.door(get)(GUEST), (200, TEXT.decode()))
+                self.assertEqual((len(get.asked), self.waits), (2, [job_fetch.RETRY_PAUSE]))
+                self.assertEqual(get.asked[0], get.asked[1])  # the same address and the same headers
+
+    def test_the_second_answer_counts_and_there_is_no_third_request(self):
+        get = site((500, b""), (502, b""))
+        self.assertEqual(self.door(get)(GUEST), (502, ""))
+        get_lost = site(urllib.error.URLError("lost"), urllib.error.URLError("lost again"))
+        with self.assertRaises(urllib.error.URLError):
+            self.door(get_lost)(GUEST)
+        self.assertEqual((len(get.asked), len(get_lost.asked)), (2, 2))
+
+    def test_an_address_that_is_gone_gets_no_second_request(self):
+        for status in job_fetch.GONE:
+            get = site((status, b""))
+            self.assertEqual(self.door(get)(GUEST), (status, ""))
+            self.assertEqual((len(get.asked), self.waits), (1, []))
 
     def test_too_many_requests_gets_one_wait_and_one_more_try_and_then_a_slower_door(self):
         get = site((200, TEXT), (429, b""), (200, TEXT))
@@ -106,37 +137,37 @@ class Block(Case):
         self.assertEqual(self.waits, [conditions.WAIT, conditions.RATE_WAIT])
         open_(GUEST)
         self.assertEqual(self.waits[-1], conditions.SLOW)  # slower from here on
-        self.assertFalse(conditions.blocked_today("linkedin", TODAY))
         self.assertEqual(len(get.asked), 4)
 
-    def test_too_many_requests_two_times_for_one_address_is_a_block(self):
+    def test_too_many_requests_two_times_for_one_address_is_a_block_for_the_run(self):
         get = site((429, b""), (429, b""))
         with self.assertRaises(conditions.Blocked) as refused:
             self.door(get)(GUEST)
         self.assertIn("429", str(refused.exception))
+        self.assertIn("for the run", str(refused.exception))
         self.assertEqual(len(get.asked), 2)
-        self.assertTrue(conditions.blocked_today("linkedin", TODAY))
-        with self.assertRaises(conditions.Blocked):
-            self.door(get)
+        self.assertFalse(os.path.exists(conditions._record()))
+        self.assertEqual(self.door(get)(GUEST), (200, TEXT.decode()))  # the next run asks again
 
-    def test_a_block_ends_with_the_day(self):
-        self.refused(403, b"")
-        self.assertEqual(self.door(site(), today=TODAY + datetime.timedelta(days=1))(GUEST), (200, TEXT.decode()))
+    def test_a_block_of_an_agent_in_a_browser_does_not_close_a_door(self):
+        conditions.block("linkedin")  # the day of the computer: the day of the door
+        self.assertTrue(conditions.blocked_today("linkedin"))
+        self.assertEqual(self.door(site())(GUEST), (200, TEXT.decode()))
 
-    def test_the_record_holds_no_address_and_no_search_word(self):
-        self.refused(403, b"")
+    def test_the_record_of_an_agent_in_a_browser_holds_no_address_and_no_search_word(self):
+        conditions.block("xing", TODAY)
         with open(conditions._record(), encoding="utf-8") as f:
             record = json.load(f)
-        self.assertEqual(list(record), ["linkedin"])
-        self.assertEqual(record["linkedin"], dict(day=TODAY.isoformat(), state="blocked"))
+        self.assertEqual(record, {"xing": dict(day=TODAY.isoformat(), state="blocked")})
 
-    def test_a_record_that_cannot_be_read_gives_no_search(self):
+    def test_a_record_that_cannot_be_read_gives_an_agent_in_a_browser_no_search_and_closes_no_door(self):
         os.makedirs(os.path.dirname(conditions._record()))
         for text in ("{", "[]", "null"):
             with open(conditions._record(), "w", encoding="utf-8") as f:
                 f.write(text)
             with self.assertRaises(conditions.Refused):
-                self.door(site())
+                conditions.claim("xing", days=7, today=TODAY)
+            self.assertEqual(self.door(site())(GUEST), (200, TEXT.decode()))  # a door does not read the record
 
 
 class NoProxyNoLogin(Case):
@@ -187,7 +218,7 @@ class Hosts(Case):
         for address in ("http://www.linkedin/jobs", "http://lists.xing/jobs", "http://employer.site/jobs",
                         "http://linkedin.other.site/jobs"):
             with self.assertRaises(conditions.Refused):
-                self.door(get, search=False)(address)
+                self.door(get)(address)
         with self.assertRaises(conditions.Refused):
             self.door(get, source="indeed")("http://app.indeed/search")  # the user did not switch it on
         with self.assertRaises(conditions.Refused):
@@ -214,18 +245,11 @@ class Hosts(Case):
 
 
 class Volume(Case):
-    def test_one_search_a_day_for_each_source(self):
-        self.door(site())  # a door with no request takes no search
-        refused = self.door(site())
-        with self.assertRaises(conditions.Refused):
-            refused("http://www.linkedin/jobs")  # a refused call takes no search
-        with self.assertRaises(conditions.Refused):
-            refused(GUEST, {"Cookie": "x"})
-        self.door(site())(GUEST)
-        with self.assertRaises(conditions.Done):
-            self.door(site())
-        self.door(site(), search=False)  # the read of one page is no search
-        self.door(site(), today=TODAY + datetime.timedelta(days=1))
+    def test_a_door_has_no_limit_of_searches_in_a_day(self):
+        for _ in range(3):  # three searches on one day: each asks the site
+            self.assertEqual(self.door(site())(GUEST), (200, TEXT.decode()))
+        self.assertFalse(os.path.exists(conditions._record()))  # a door takes no search and writes no record
+        conditions.claim("linkedin", days=7, today=TODAY)  # the record of an agent in a browser is its own
 
     def test_an_agent_in_a_browser_has_one_search_a_week(self):
         conditions.claim("xing", days=7, today=TODAY)
@@ -239,10 +263,17 @@ class Volume(Case):
         self.assertEqual(self.waits, [])
         open_(GUEST)
         self.assertEqual(self.waits, [conditions.WAIT])
-        slow = self.door(site(), wait=3, search=False)
+        slow = self.door(site(), wait=3)
         slow(GUEST)
         slow(GUEST)
         self.assertEqual(self.waits[-1], 3)
+
+    def test_a_source_with_its_own_least_wait_cannot_ask_for_less(self):
+        self.assertEqual(conditions.LEAST, {"arbeitsagentur": 0.3})
+        open_ = self.door(site(), source="arbeitsagentur", wait=0.1)
+        open_(AGENCY)
+        open_(AGENCY)
+        self.assertEqual(self.waits, [0.3])
 
 
 class Part(unittest.TestCase):

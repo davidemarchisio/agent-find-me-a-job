@@ -42,7 +42,9 @@ The rules:
   with the switch of the user for that board, also when the file says "allowed".
 - Each address is opened through scripts/robots.py, so robots.txt is asked for each board.
   With the switch of the user, the robots.txt of the host of that board is not asked.
-- Each address gets one try. After a block, no new request goes to that host in this run.
+- An address that gets an error (a status of 400 or more, or no answer) gets one more try
+  after job_fetch.RETRY_PAUSE seconds, with the same client name. A 404 and a 410 get none.
+  After a block that the second request got too, no new request goes to that host in this run.
 - lever: 1 second between two calls.
 - The place filter: a job is kept when the board names no country for it, or names a country
   of the pack: a code of region.<pack>.countries or a name of region.<pack>.country_names.
@@ -89,9 +91,15 @@ TT = "{https://teamtailor.com/locations}"  # the XML namespace of the feed
 TT_PAGE, TT_MAX_PAGES = 100, 20
 
 
-def _get(url, body=None):
-    """One request on the real network: (status, body). With a body it is a POST with JSON.
-    A redirect is not followed: its body is the new address."""
+def _get(url, body=None, sleep=None):
+    """A request on the real network, with one more try after an error (job_fetch.again):
+    (status, body). With a body it is a POST with JSON. A redirect is not followed: its body is
+    the new address."""
+    return job_fetch.again(_once, sleep)(url, body)
+
+
+def _once(url, body=None):
+    """One request on the real network."""
     headers = {robots.HEADER: robots.USER_AGENT, "Accept": "application/json, application/xml, */*"}
     data = None
     if body is not None:

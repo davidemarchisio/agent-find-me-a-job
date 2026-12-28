@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The reader for the Bundesagentur für Arbeit: the search of its job board, and the ad text of one job. No login.
 
-It is the only reader for this site. After a block there is no second reader.
+It is the only reader for this site. After a refusal there is no second reader.
 
 Commands: arbeitsagentur.py search PACK DAYS   one status line as JSON {"status", "error"}, then
                                                one line for each job: company, title, location,
                                                url, posted, jd (always null: see the rules)
           arbeitsagentur.py page URL           {"status", "text"} of the ad of one job, as JSON.
                                                Exit 3: blocked or refused, with no request or
-                                               after the one refused request. Exit 1: each other
+                                               after a refusal of the site. Exit 1: each other
                                                problem.
 Python:   search(items, titles, days, words, skip)   (status, error, leads)
           page(items, url)                           (status, text)
@@ -16,22 +16,24 @@ Python:   search(items, titles, days, words, skip)   (status, error, leads)
 
 The status of a search:
     ok        it was read
-    done      the one search of today was made before: no request
     off       this reader is off: the user switched it off, or setup did not write it. No request
-    blocked   the site refused a request, today or in this run: no new request
+    blocked   the site refused a request in this run: no new request in this run
     failed    each other problem
 
 The rules:
-- Each request goes through one door of conditions.py: the eight conditions hold here. So two
-  requests are at least 1 second apart (conditions.WAIT), and this file cannot ask for less.
-  Each command also waits that time before it ends, so the first request of the next call of
-  this file is not earlier.
-- One search a day. One search asks one time for each title of the user: the first ROWS jobs
-  of the answer, with no next page. It asks for no ad text. So a search is as many requests as
-  the user has titles.
+- Each request goes through one door of conditions.py: the eight conditions hold here. Two
+  requests are at least PAUSE seconds apart: the least wait that conditions.LEAST names for
+  this source, and this file cannot ask for less. Each command also waits that time before it
+  ends, so the first request of the next call of this file is not earlier.
+- A search has no limit of the day: each search asks the site. One search asks for each title
+  of the user, in pages of ROWS jobs. It asks for the next page while a page is full and the
+  site names more jobs, and for MAX_PAGES pages of one title at most. It asks for no ad text.
+- An error ends the search. The door asks an address one more time after an error
+  (conditions.py, condition 2). When the second answer is an error too, the search ends, and
+  the jobs that it read before stay leads. The next search asks again: nothing is kept for the day.
 - The ad text of one job is one request, and the search of the system asks for it only for a
   job that it took in and that has no ad text yet. The same command serves the weekly check
-  that an ad is still open. It takes no search of the day. A block of today closes it too.
+  that an ad is still open.
 - The only key is CLIENT: the public client name of the web app of the agency. That web app
   sends this name with each request of its own search. It is no secret and it belongs to no
   user. No other key is in this file, and a door refuses each login header.
@@ -65,7 +67,8 @@ SITE = "https://www.arbeitsagentur.de/jobsuche/jobdetail/"
 SEARCH = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs"
 DETAIL = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails/"
 CLIENT = {"X-API-Key": "jobboerse-jobsuche", "Accept": "application/json"}
-ROWS = 100  # the jobs of one answer
+ROWS, MAX_PAGES = 100, 10  # the jobs of one page, and the most pages of one title
+PAUSE = conditions.LEAST[SOURCE]  # the seconds between two requests
 MAX_DAYS = 100  # the most days that the search takes
 NUMBER = re.compile(r"[A-Za-z0-9-]+")  # the reference number of a job
 PAGE = re.compile(r"(?:www\.)?arbeitsagentur\.de/jobsuche/jobdetail/([A-Za-z0-9-]+)/?")  # the host and the path of the page of one job
@@ -98,22 +101,32 @@ def rows(answer):
                    "posted": posted if sources.DATE.fullmatch(posted) else None, "jd": None}
 
 
+def _more(answer, page):
+    """True when the search has a next page: this page is full, and the site names no total that is reached."""
+    data = json.loads(answer)
+    found = data.get("ergebnisliste") if isinstance(data, dict) else None
+    total = data.get("maxErgebnisse") if isinstance(data, dict) else None
+    reached = isinstance(total, int) and not isinstance(total, bool) and page * ROWS >= total
+    return isinstance(found, list) and len(found) >= ROWS and not reached
+
+
 def search(items, titles, days, words=(), skip=(), **door):
-    """(status, error, leads) of the one search of today. After a block the leads that were
-    found before it are given, and no new request is made."""
+    """(status, error, leads) of one search: each title, page after page. After an error or a
+    block the search ends: the leads that were found before it are given."""
     leads = {}
     try:
-        ask = conditions.door(items, SOURCE, READER, **door)
+        ask = conditions.door(items, SOURCE, READER, **{"wait": PAUSE, **door})
         for title in titles:
-            query = {"was": title, "veroeffentlichtseit": min(days, MAX_DAYS), "angebotsart": 1, "size": ROWS, "page": 1}
-            status, answer = ask(f"{SEARCH}?{urllib.parse.urlencode(query)}", CLIENT)
-            if status != 200:
-                return "failed", f"status {status}", list(leads.values())
-            for lead in rows(answer):
-                if fetch_ats.on_track(lead["title"], words or titles, skip):
-                    leads.setdefault(lead["url"], lead)
-    except conditions.Done as error:
-        return "done", str(error), list(leads.values())
+            for page in range(1, MAX_PAGES + 1):
+                query = {"was": title, "veroeffentlichtseit": min(days, MAX_DAYS), "angebotsart": 1, "size": ROWS, "page": page}
+                status, answer = ask(f"{SEARCH}?{urllib.parse.urlencode(query)}", CLIENT)
+                if status != 200:
+                    return "failed", f"status {status}", list(leads.values())
+                for lead in rows(answer):
+                    if fetch_ats.on_track(lead["title"], words or titles, skip):
+                        leads.setdefault(lead["url"], lead)
+                if not _more(answer, page):
+                    break
     except conditions.Blocked as error:
         return "blocked", str(error), list(leads.values())
     except conditions.Refused as error:
@@ -126,12 +139,12 @@ def search(items, titles, days, words=(), skip=(), **door):
 def page(items, url, **door):
     """(status, text) of the ad of one job: the ad text as HTML, and no other field of the answer.
     404 says that the ad is gone. It raises conditions.Refused for another address, and
-    conditions.Blocked after a block."""
+    conditions.Blocked after a refusal of the site."""
     number = _number(url)
     if not number:
         raise conditions.Refused("not the page of one job of this source")
     code = base64.b64encode(number.encode()).decode()  # letters, digits and "=": a number holds no other sign
-    status, answer = conditions.door(items, SOURCE, READER, search=False, **door)(DETAIL + code, CLIENT)
+    status, answer = conditions.door(items, SOURCE, READER, **{"wait": PAUSE, **door})(DETAIL + code, CLIENT)
     if status != 200:
         return status, ""
     data = json.loads(answer)
@@ -148,7 +161,7 @@ def main(args):
                     sources.load(args[1]), optional("profile.targets.titles", []), int(args[2]),
                     optional("profile.targets.title_words", []), optional("profile.targets.skip_words", []))
             finally:
-                time.sleep(conditions.WAIT)  # the next request is a new call of this file: the wait is here
+                time.sleep(PAUSE)  # the next request is a new call of this file: the wait is here
             print(json.dumps({"status": status, "error": error}))
             for lead in leads:
                 print(json.dumps(lead))
@@ -157,7 +170,7 @@ def main(args):
             try:
                 status, text = page(sources.load_all(), args[1])
             finally:
-                time.sleep(conditions.WAIT)  # the same wait after the read of one ad
+                time.sleep(PAUSE)  # the same wait after the read of one ad
             print(json.dumps({"status": status, "text": text}))
             return 0
     except (conditions.Blocked, conditions.Refused) as error:

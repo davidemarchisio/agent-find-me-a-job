@@ -25,7 +25,8 @@ The rules:
   switch of the user for this reader type, or a key that the service gave to the user.
   The caller reads that from the status of the source. It covers the host of the source
   and no other host.
-- One try for each address. A block (401, 403, 429) raises Blocked: the reader stops.
+- This file asks one time for each address. The request of a reader makes one more try after
+  an error by itself (job_fetch.again). A block (401, 403, 429) raises Blocked: the reader stops.
 - The log of a run: when the variable AFMAJ_FETCH_LOG names a file, each address that a
   reader asks for gets one line there, as JSON: the time, the address and the robots.txt
   result. A forbidden address is not opened. The robots.txt of a host gets its own line.
@@ -52,7 +53,7 @@ class Forbidden(Exception):
 
 
 class Blocked(Exception):
-    """The site refused the request. No new try."""
+    """The site refused the request. No more request in this run."""
 
 
 def _groups(text):

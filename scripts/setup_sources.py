@@ -112,10 +112,10 @@ The rules:
   ats, page) gets the state "needs a reader". The other reader types have no test here.
 - One case is different: a source of the reader type api that a reader of the optional part
   reads, and that is on (on by default, or switched on by the user). `read` gives the leads of
-  the one search of the day of that reader, over PART_DAYS days, and `test` tests them as the
-  items of a source with no search by word. The page of a lead with no ad text is read by the
-  reader of its site. The search of the same day gets the same leads with no second request
-  (job_sources.part_search). So a reader that is on by default counts for the state of the region.
+  one search of that reader, over PART_DAYS days (job_sources.part_search), and `test` tests
+  them as the items of a source with no search by word. The page of a lead with no ad text is
+  read by the reader of its site. A search after it asks the site again: no lead is kept for
+  the day. So a reader that is on by default counts for the state of the region.
 - A second case: a source of the reader type browser that the browser reader of the optional
   part reads (the file BROWSER_FILE there), and that is on. An agent in a browser reads its
   list pages, so the test has three commands. `task` prints the task of the agent: it takes

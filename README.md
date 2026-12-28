@@ -188,7 +188,7 @@ By hand: read the site yourself, set a job alert, add a job by hand.
 
 Status: forbidden by its terms. Clause 2a (3) forbids robots and the use of programming interfaces without authorisation. This line reports the clause: this file holds no word-for-word sentence of it.
 
-Reader: on by default, for the Germany pack. It calls the search interface of the job board of the agency, at most one search a day. Tested live on 2026-12-26: 75 ads, and the ad text of one job.
+Reader: on by default, for the Germany pack. It calls the search interface of the job board of the agency, page after page for each of your titles. Each search asks the site: it has no limit of the day. Tested live on 2026-12-26: 75 ads, and the ad text of one job.
 
 By hand: read the job search of the agency yourself, set a job alert, add a job by hand.
 

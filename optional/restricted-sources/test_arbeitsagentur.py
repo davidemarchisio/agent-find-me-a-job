@@ -2,8 +2,8 @@
 """Tests of the reader arbeitsagentur.py: the search of the job board and the ad text of one job.
 
 No test opens an address: each answer of the site is invented here, in the form of the
-answers that the reader knows. No ad, company or person is real. The record of the searches
-is in a temporary folder.
+answers that the reader knows. No ad, company or person is real. The folder of the user is a
+temporary folder.
 
 Run: python3 optional/restricted-sources/test_arbeitsagentur.py
 """
@@ -17,6 +17,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,9 +43,16 @@ def job(number, title, company, **more):
             "stellenlokationen": [{"adresse": {"ort": "Musterstadt", "land": "Deutschland"}}], **more}
 
 
-def listing(*jobs):
-    """One answer of the search."""
-    return (200, json.dumps({"ergebnisliste": list(jobs), "maxErgebnisse": len(jobs)}).encode())
+def listing(*jobs, total=None):
+    """One answer of the search. total: the count of all jobs that the site names."""
+    return (200, json.dumps({"ergebnisliste": list(jobs), "maxErgebnisse": len(jobs) if total is None else total}).encode())
+
+
+def full(first, total=None):
+    """One full page of the search: ROWS jobs, with the numbers from first on."""
+    jobs = [job("10000-%d-S" % number, "Lagerleiter", "Kranwerk") for number in range(first, first + arbeitsagentur.ROWS)]
+    answer = {"ergebnisliste": jobs, **({} if total is None else {"maxErgebnisse": total})}
+    return (200, json.dumps(answer).encode())
 
 
 FIRST = listing(job("10000-4001-S", "Lagerleiter (m/w/d)", "Kranwerk"),
@@ -74,7 +82,10 @@ def site(*answers):
 
     def get(url, headers):
         asked.append((url, headers))
-        return left.pop(0) if left else AD
+        answer = left.pop(0) if left else AD
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     get.asked = asked
     return get
@@ -91,7 +102,7 @@ class Case(unittest.TestCase):
         self.items, self.waits = [entry()], []
 
     def more(self, get):
-        return {"today": TODAY, "get": get, "sleep": self.waits.append, "clock": lambda: 100.0}
+        return {"get": get, "sleep": self.waits.append, "clock": lambda: 100.0}
 
     def search(self, get, titles=TITLES, **values):
         return arbeitsagentur.search(self.items, titles, 3, **{**self.more(get), **values})
@@ -107,28 +118,46 @@ class Search(Case):
             {"company": "Nordhafen Umschlag Betrieb", "title": "Teamleiter Lager", "location": "", "url": OTHER_BOARD,
              "posted": "2030-06-28", "jd": None}])  # an ad of another job board: the link goes there
 
-    def test_one_request_for_each_title_and_none_for_an_ad_text(self):
+    def test_one_request_for_each_title_with_a_short_page_and_none_for_an_ad_text(self):
         get = site(FIRST, SECOND)
         self.search(get)
         asked = [url for url, _ in get.asked]
         self.assertEqual([url.split("?")[0] for url in asked], [arbeitsagentur.SEARCH] * 2)
         self.assertTrue(asked[1].endswith("?was=Teamleiter+Lager&veroeffentlichtseit=3&angebotsart=1&size=100&page=1"), asked[1])
 
+    def test_a_full_page_is_followed_by_the_next_page_until_the_total_is_reached(self):
+        get = site(full(1000, total=250), full(2000, total=250), listing(job("10000-3000-S", "Lagerleiter", "Kranwerk"), total=250))
+        status, _, leads = self.search(get, titles=TITLES[:1])
+        self.assertEqual((status, len(leads)), ("ok", 201))
+        self.assertEqual([url.rsplit("&", 1)[1] for url, _ in get.asked], ["page=1", "page=2", "page=3"])
+        get = site(full(1000, total=200), full(2000, total=200))  # the total is reached with page 2: no page 3
+        self.assertEqual(len(self.search(get, titles=TITLES[:1])[2]), 200)
+        self.assertEqual(len(get.asked), 2)
+
+    def test_with_no_total_the_pages_end_at_a_short_page_or_at_the_page_limit(self):
+        get = site(full(1000), listing())
+        self.assertEqual((self.search(get, titles=TITLES[:1])[0], len(get.asked)), ("ok", 2))
+        get = site(*(full(number * 1000) for number in range(1, 20)))
+        status, _, leads = self.search(get, titles=TITLES[:1])
+        self.assertEqual((status, len(get.asked), len(leads)), ("ok", arbeitsagentur.MAX_PAGES, arbeitsagentur.MAX_PAGES * arbeitsagentur.ROWS))
+        self.assertEqual((arbeitsagentur.ROWS, arbeitsagentur.MAX_PAGES), (100, 10))
+
     def test_the_search_asks_for_no_more_days_than_the_site_takes(self):
         get = site(FIRST)
         arbeitsagentur.search(self.items, TITLES[:1], 365, **self.more(get))
         self.assertIn("veroeffentlichtseit=100&", get.asked[0][0])
 
-    def test_two_requests_are_at_least_one_second_apart(self):
+    def test_two_requests_are_the_pause_of_this_source_apart(self):
         get = site(FIRST, SECOND)
         self.search(get)
-        self.assertEqual(self.waits, [1.0])  # between the first request and the second
-        self.assertGreaterEqual(conditions.WAIT, 1.0)
+        self.assertEqual(self.waits, [0.3])  # between the first request and the second
+        self.assertEqual((arbeitsagentur.PAUSE, conditions.LEAST[arbeitsagentur.SOURCE]), (0.3, 0.3))
 
     def test_the_reader_cannot_ask_for_a_shorter_wait_and_it_waits_only_the_rest(self):
-        get, clock = site(FIRST, SECOND), iter((50.0, 50.25, 51.0))  # after request 1, before request 2, after request 2
-        self.search(get, wait=0.3, clock=lambda: next(clock))
-        self.assertEqual(self.waits, [0.75])  # 0.25 second passed: the rest of the one second
+        get, clock = site(FIRST, SECOND), iter((50.0, 50.125, 51.0))  # after request 1, before request 2, after request 2
+        self.search(get, wait=0.05, clock=lambda: next(clock))
+        self.assertEqual(len(self.waits), 1)
+        self.assertAlmostEqual(self.waits[0], 0.175)  # 0.125 second passed: the rest of the pause
 
     def test_each_request_carries_the_one_client_name_and_the_public_name_of_the_web_app_and_no_cookie(self):
         get = site(FIRST, SECOND)
@@ -142,14 +171,14 @@ class Search(Case):
         status, _, leads = self.search(get, titles=TITLES[:1], skip=["m/w/d"])
         self.assertEqual((status, leads, len(get.asked)), ("ok", [], 1))
 
-    def test_the_second_search_of_the_day_makes_no_request(self):
+    def test_a_search_has_no_limit_of_the_day_and_keeps_no_record(self):
         self.search(site(FIRST, SECOND))
-        get = site(FIRST)
-        self.assertEqual(self.search(get)[::2], ("done", []))
-        self.assertEqual(get.asked, [])
-        self.assertEqual(self.search(get, today=TODAY + datetime.timedelta(days=1))[0], "ok")
+        get = site(FIRST, SECOND)
+        status, _, leads = self.search(get)  # the same day: the site is asked again
+        self.assertEqual((status, len(leads), len(get.asked)), ("ok", 2, 2))
+        self.assertFalse(os.path.exists(conditions._record()))
 
-    def test_a_reader_that_is_off_makes_no_request_and_takes_no_search(self):
+    def test_a_reader_that_is_off_makes_no_request(self):
         self.items = [entry(on=False)]
         get = site(FIRST)
         self.assertEqual(self.search(get)[::2], ("off", []))
@@ -157,13 +186,31 @@ class Search(Case):
         self.items = [entry()]
         self.assertEqual(self.search(get)[0], "ok")
 
-    def test_an_answer_that_is_no_list_fails_with_no_second_try(self):
-        for answer, error in (((500, b""), "status 500"), ((200, b"<html>"), "JSONDecodeError")):
-            with self.subTest(answer=answer):
+    def test_an_error_gets_one_more_try_and_the_search_goes_on(self):
+        for error in ((500, b""), (403, b""), urllib.error.URLError("the connection was lost")):
+            with self.subTest(error=error):
                 self.setUp()
-                get = site(answer)
-                self.assertEqual(self.search(get)[:2], ("failed", error))
-                self.assertEqual(len(get.asked), 1)
+                get = site(error, FIRST, SECOND)
+                status, _, leads = self.search(get)
+                self.assertEqual((status, len(leads), len(get.asked)), ("ok", 2, 3))
+                self.assertEqual(self.waits, [job_fetch.RETRY_PAUSE, arbeitsagentur.PAUSE])
+                self.assertEqual(get.asked[0], get.asked[1])  # the same address, the same client name
+
+    def test_an_error_two_times_ends_the_search_and_keeps_the_leads_before_it(self):
+        lost = urllib.error.URLError("the connection was lost")
+        for answers, error in ((((500, b""), (500, b"")), "status 500"), ((lost, lost), "URLError")):
+            with self.subTest(error=error):
+                self.setUp()
+                get = site(FIRST, *answers, SECOND)
+                status, said, leads = self.search(get)
+                self.assertEqual((status, said, [lead["url"] for lead in leads]), ("failed", error, [VIEW]))
+                self.assertEqual(len(get.asked), 3)  # the first title, the second title two times, and no more
+                self.assertEqual(self.search(site(FIRST, SECOND))[0], "ok")  # the next search asks again
+
+    def test_an_answer_that_is_no_list_fails_with_no_second_request(self):
+        get = site((200, b"<html>"))
+        self.assertEqual(self.search(get)[:2], ("failed", "JSONDecodeError"))
+        self.assertEqual(len(get.asked), 1)
 
     def test_an_answer_with_no_job_is_an_empty_list(self):
         for body in (b"{}", b"[]", b'{"ergebnisliste": null}'):
@@ -171,28 +218,30 @@ class Search(Case):
 
 
 class Block(Case):
-    def test_a_block_stops_the_reader_for_the_run_and_for_the_day(self):
-        for answer in ((403, b""), (401, b""), (200, b"<p>Verify you are human</p>")):
-            with self.subTest(answer=answer):
+    def test_a_refusal_ends_the_search_of_this_run_only(self):
+        for answers in (((403, b""), (403, b"")), ((401, b""), (401, b"")), ((200, b"<p>Verify you are human</p>"),)):
+            with self.subTest(answers=answers):
                 self.setUp()
-                get = site(FIRST, answer)
-                status, _, leads = self.search(get)
+                get = site(FIRST, *answers)
+                status, error, leads = self.search(get)
                 self.assertEqual(status, "blocked")
-                self.assertEqual(len(get.asked), 2)
+                self.assertIn("for the run", error)
+                self.assertEqual(len(get.asked), 1 + len(answers))
                 self.assertEqual([lead["url"] for lead in leads], [VIEW])  # the lead that was found before stays
-                self.assertEqual(self.search(get)[0], "blocked")  # no new search today
-                with self.assertRaises(conditions.Blocked):  # and no ad text today
-                    arbeitsagentur.page(self.items, VIEW, **self.more(get))
-                self.assertEqual(len(get.asked), 2)
+                self.assertFalse(os.path.exists(conditions._record()))  # nothing is kept for the day
+                again = site(FIRST, SECOND)
+                self.assertEqual(self.search(again)[0], "ok")  # the next search of the same day asks the site
+                self.assertEqual(arbeitsagentur.page(self.items, VIEW, **self.more(again))[0], 200)  # and so does an ad text
+                self.assertEqual(len(again.asked), 3)
 
-    def test_a_block_at_the_ad_text_stops_the_search_of_the_day(self):
-        get = site((403, b""))
+    def test_a_refusal_at_the_ad_text_does_not_stop_the_next_search(self):
+        get = site((403, b""), (403, b""))
         with self.assertRaises(conditions.Blocked):
             arbeitsagentur.page(self.items, VIEW, **self.more(get))
-        self.assertEqual(self.search(get)[0], "blocked")
-        self.assertEqual(len(get.asked), 1)
+        self.assertEqual(len(get.asked), 2)  # the one more try
+        self.assertEqual(self.search(site(FIRST, SECOND))[0], "ok")
 
-    def test_the_file_of_this_reader_names_no_second_reader_no_new_try_and_one_key(self):
+    def test_the_file_of_this_reader_names_no_second_reader_and_one_key_and_the_door_makes_the_new_try(self):
         with open(os.path.join(HERE, "arbeitsagentur.py"), encoding="utf-8") as f:
             text = f.read()
         for word in ("retry", "prox", "cookie", "password", "token", "bearer", "oauth", "client_secret"):
@@ -203,14 +252,13 @@ class Block(Case):
 
 
 class Page(Case):
-    def test_the_ad_of_one_job_is_one_request_and_takes_no_search(self):
+    def test_the_ad_of_one_job_is_one_request(self):
         get = site(AD)
         status, text = arbeitsagentur.page(self.items, VIEW, **self.more(get))
         self.assertEqual((status, text),
                          (200, "<p>Sie leiten das Lager in Musterstadt.<br>\nSchicht &amp; Team &lt;8 Personen&gt;.</p>"))
         self.assertEqual([url for url, _ in get.asked],
                          [arbeitsagentur.DETAIL + base64.b64encode(b"10000-4001-S").decode()])
-        self.assertEqual(self.search(site(FIRST, SECOND))[0], "ok")  # the search of the day is still free
 
     def test_the_number_of_a_job_is_sent_in_base64_as_it_is(self):
         get = site(AD)
@@ -278,7 +326,7 @@ class Switch(Case):
         arbeitsagentur.page(self.items, VIEW, **self.more(get))
         self.assertEqual({url.split("/")[2] for url, _ in get.asked}, {"rest.arbeitsagentur.de"})
         with self.assertRaises(conditions.Refused):  # the door itself refuses the host of the website
-            conditions.door(self.items, arbeitsagentur.SOURCE, arbeitsagentur.READER, search=False, **self.more(get))(VIEW)
+            conditions.door(self.items, arbeitsagentur.SOURCE, arbeitsagentur.READER, **self.more(get))(VIEW)
 
     def test_the_entry_is_off_and_forbidden_and_the_switch_does_not_change_the_state(self):
         off, on = entry(on=False)["status"]["api"], self.items[0]["status"]["api"]
@@ -335,7 +383,7 @@ class Command(Case):
             code, out, _ = self.run_main("search", "de", "3")
         self.assertEqual((code, [json.loads(line) for line in out.splitlines()]), (0, [{"status": "ok", "error": ""}, lead]))
         self.assertEqual(search.call_args.args[2], 3)
-        self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)])  # the wait before the next call of the file
+        self.assertEqual(sleep.call_args_list, [mock.call(arbeitsagentur.PAUSE)])  # the wait before the next call of the file
 
     def test_the_ad_text_prints_the_page_and_waits_before_the_next_call(self):
         with mock.patch.object(arbeitsagentur.sources, "load_all", return_value=self.items), \
@@ -349,7 +397,7 @@ class Command(Case):
             for error in (ValueError("no JSON"), PermissionError("a file of this computer")):
                 with mock.patch.object(arbeitsagentur, "page", side_effect=error):
                     self.assertEqual(self.run_main("page", VIEW)[0], 1)
-        self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)] * 5)
+        self.assertEqual(sleep.call_args_list, [mock.call(arbeitsagentur.PAUSE)] * 5)
 
     def test_a_wrong_call_prints_the_help_and_makes_no_request(self):
         for args in ((), ("search", "de"), ("search", "de", "0"), ("page",), ("other", "x")):

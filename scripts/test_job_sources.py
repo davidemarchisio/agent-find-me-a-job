@@ -284,11 +284,32 @@ class Rules(Case):
         on = source(FEED, FEED_ENTRY, state="unclear", switched_on=True)
         self.assertEqual(statuses(read([on], net)), [("Quelle", "ok")])
 
-    def test_a_block_gets_no_second_try_and_stops_the_host_for_the_run(self):
+    def test_a_block_stops_the_host_for_the_run(self):
         net = Net({FEED: (429, b"")})
         lines = read([source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, name="again")], net)
         self.assertEqual(statuses(lines), [("Quelle", "blocked"), ("again", "blocked")])
         self.assertEqual(net.asked(), [FEED])
+
+    def test_an_error_gets_one_more_try_after_the_pause_and_a_block_two_times_stops_the_host(self):
+        self.assertIs(job_sources.read.__defaults__[-2], fetch_ats._get)  # the request of a search: the one with the new try
+        again, pause = job_sources.job_fetch.again, job_sources.job_fetch.RETRY_PAUSE
+        for first in ((403, b""), (429, b""), (500, b"")):
+            with self.subTest(first=first):
+                robots.SEEN.clear()
+                left, waits, asked = [first], [], []
+
+                def get(url, left=left, asked=asked):
+                    asked.append(url)
+                    return (404, b"") if url.endswith("/robots.txt") else left.pop(0) if left else rss()
+
+                lines = read([source(FEED, FEED_ENTRY)], again(get, waits.append))
+                self.assertEqual(statuses(lines), [("Quelle", "ok")])
+                self.assertEqual(([url for url in asked if url == FEED], waits), ([FEED] * 2, [pause]))
+        robots.SEEN.clear()
+        net, waits = Net({FEED: (403, b"")}), []
+        lines = read([source(FEED, FEED_ENTRY), source(FEED, FEED_ENTRY, name="again")], again(net, waits.append))
+        self.assertEqual(statuses(lines), [("Quelle", "blocked"), ("again", "blocked")])
+        self.assertEqual((net.asked(), len(waits)), ([FEED] * 2, 1))  # the second try, and no third request
 
     def test_a_redirect_to_a_host_that_is_stopped_gets_no_request(self):
         net = Net({API.replace("{n}", "0"): (403, b""), FEED: (302, API.replace("{n}", "0").encode())})
@@ -469,33 +490,29 @@ class Part(Case):
                 with self.assertRaises(PermissionError):
                     job_sources.page_check(self.items, self.refuse)(self.JOB)
 
-    def test_a_block_with_no_lead_is_the_error_of_the_source_and_a_search_that_was_made_gives_none(self):
+    def test_a_block_with_no_lead_is_the_error_of_the_source_and_a_block_with_leads_gives_them(self):
         self.person(reader=(0, "blocked", 0))
         with self.assertRaisesRegex(RuntimeError, "^blocked: why$"):
             job_sources.search_sources(TODAY, 3)[0]["fetch"]()
         self.person(reader=(0, "blocked", 1))
         self.assertEqual(len(job_sources.search_sources(TODAY, 3)[0]["fetch"]()), 1)
-        self.person(reader=(0, "done", 0))
-        self.assertEqual(job_sources.search_sources(TODAY, 3)[0]["fetch"](), [])
         with self.assertRaisesRegex(RuntimeError, "^failed: "):
             job_sources.part_search(os.devnull, "de", 3)
 
-    def test_the_leads_of_the_one_search_of_the_day_are_kept_for_the_next_call_of_that_day(self):
+    def test_each_search_of_a_day_asks_the_reader_and_no_lead_is_kept_for_the_day(self):
         self.person()
         day = lambda n: (TODAY - dt.timedelta(days=n)).isoformat()  # noqa: E731
         new, old = ({"title": "Lagerleiter", "url": f"https://guest.linkedin/jobs/view/{n}", "posted": day(n)} for n in (1, 5))
 
         def answer(*lines):
             return mock.Mock(return_value=mock.Mock(returncode=0, stdout="\n".join(map(json.dumps, lines))))
-        search = lambda name, days, run, today=TODAY: job_sources.part_search(name + ".py", "de", days, run=run, today=today)  # noqa: E731
-        no_day = {"title": "Lagerleiter", "url": "https://guest.linkedin/jobs/view/9", "posted": ""}
-        self.assertEqual(search("linkedin", 8, answer({"status": "ok"}, new, old, no_day)), [new, old, no_day])  # the test of setup
-        done = answer({"status": "done", "error": "the one search of today was made"})
-        self.assertEqual(search("linkedin", 3, done), [new, no_day])  # the search of the same day: no lead older than its days
-        self.assertEqual(search("linkedin", 8, done, TODAY + dt.timedelta(days=1)), [])  # the leads of another day
-        self.assertEqual(search("indeed", 8, done), [])  # another reader
-        self.assertEqual(search("linkedin", 8, answer({"status": "ok"})), [])
-        self.assertEqual(search("linkedin", 8, done), [new, old, no_day])  # an answer with no lead replaces no kept lead
+        search = lambda name, days, run: job_sources.part_search(name + ".py", "de", days, run=run)  # noqa: E731
+        first, second = answer({"status": "ok"}, new, old), answer({"status": "ok"}, new)
+        self.assertEqual(search("arbeitsagentur", 8, first), [new, old])  # the test of setup
+        self.assertEqual(search("arbeitsagentur", 3, second), [new])  # the search of the same day: the answer of its own call
+        self.assertEqual((first.call_count, second.call_count), (1, 1))
+        self.assertEqual(search("arbeitsagentur", 8, answer({"status": "ok"})), [])
+        self.assertEqual(os.listdir(job_sources.settings.path("logs")) if os.path.isdir(job_sources.settings.path("logs")) else [], [])
 
     def test_the_page_of_a_job_of_the_part_goes_to_its_reader_and_each_other_page_to_the_page_reader(self):
         self.person()

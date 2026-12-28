@@ -115,6 +115,69 @@ class Pages(Case):
         self.assertEqual(net.asked, [])
 
 
+class Again(Case):
+    """One more try after an error: the rule of the plain requests of the page reader, the feeds and the employer boards."""
+
+    def site(self, *answers):
+        left, asked = list(answers), []
+
+        def get(*args):
+            asked.append(args)
+            answer = left.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        get.asked = asked
+        return get
+
+    def test_an_error_gets_one_more_try_after_the_pause(self):
+        self.assertEqual(job_fetch.RETRY_PAUSE, 3)
+        lost = urllib.error.URLError("the connection was lost")
+        for first in ((403, b""), (429, b""), (401, b""), (500, b""), (503, b""), lost, TimeoutError()):
+            with self.subTest(first=first):
+                get, waits = self.site(first, (200, b"page")), []
+                self.assertEqual(job_fetch.again(get, waits.append)(PAGE, None), (200, b"page"))
+                self.assertEqual((get.asked, waits), ([(PAGE, None)] * 2, [job_fetch.RETRY_PAUSE]))  # the same call a second time
+
+    def test_the_second_answer_counts_and_there_is_no_third_request(self):
+        get = self.site((500, b""), (403, b""))
+        self.assertEqual(job_fetch.again(get, lambda seconds: None)(PAGE), (403, b""))
+        lost = self.site(urllib.error.URLError("lost"), urllib.error.URLError("lost again"))
+        with self.assertRaisesRegex(urllib.error.URLError, "lost again"):
+            job_fetch.again(lost, lambda seconds: None)(PAGE)
+        self.assertEqual((len(get.asked), len(lost.asked)), (2, 2))
+
+    def test_a_good_answer_a_redirect_and_an_address_that_is_gone_get_one_request(self):
+        for answer in ((200, b"page"), (302, b"/login"), (404, b""), (410, b"")):
+            get, waits = self.site(answer), []
+            self.assertEqual(job_fetch.again(get, waits.append)(PAGE), answer)
+            self.assertEqual((len(get.asked), waits), (1, []))
+
+    def test_an_address_that_is_refused_gets_no_second_request(self):
+        get = self.site(ValueError("connected to an address that is not public"))
+        with self.assertRaises(ValueError):
+            job_fetch.again(get, lambda seconds: None)(PAGE)
+        self.assertEqual(len(get.asked), 1)
+
+    def test_the_request_of_the_page_reader_makes_the_new_try(self):
+        waits = []
+        with mock.patch.object(job_fetch, "_once", side_effect=[(503, b""), (200, b"page")]) as once:
+            self.assertEqual(job_fetch._get(PAGE, waits.append), (200, b"page"))
+        self.assertEqual((once.call_args_list, waits), ([mock.call(PAGE)] * 2, [job_fetch.RETRY_PAUSE]))
+
+    def test_a_refusal_one_time_stops_no_host_and_a_refusal_two_times_stops_it(self):
+        robots.SEEN.clear()
+        get = self.site((404, b""), (403, b""), (200, b"open"), (403, b""), (403, b""))  # the robots.txt, then the page
+        check = job_fetch.make_check([], job_fetch.again(get, lambda seconds: None), PUBLIC)
+        self.assertEqual(check(PAGE), (200, "open"))
+        with self.assertRaises(job_fetch.Blocked):
+            check(PAGE)
+        with self.assertRaises(job_fetch.Blocked):
+            check(PAGE)  # the host is stopped for the run
+        self.assertEqual(len(get.asked), 5)
+
+
 class PrivateAddresses(Case):
     def test_a_private_address_is_refused_with_no_request(self):
         check, net = checker({**NO_RULES, PAGE: (200, b"x")}, PRIVATE)

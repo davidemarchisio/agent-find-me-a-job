@@ -7,12 +7,15 @@ invented and has no ending of a real domain. Each employer, title and place is i
 Run: python3 scripts/test_fetch_ats.py
 """
 import datetime as dt
+import inspect
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -405,7 +408,41 @@ class Robots(Case):
         lines = read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b"),
                       board("greenhouse", "http://ats-two/c", name="c")], net)
         self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "blocked"), ("c", "ok")])
-        self.assertEqual(net.asked(), ["http://ats-one/a", "http://ats-two/c"])  # one try, and no request to b
+        self.assertEqual(net.asked(), ["http://ats-one/a", "http://ats-two/c"])  # no request to b
+
+    def test_an_error_gets_one_more_try_after_the_pause_and_the_board_is_read(self):
+        again, pause = fetch_ats.job_fetch.again, fetch_ats.job_fetch.RETRY_PAUSE
+        for first in ((403, b""), (429, b""), (500, b""), urllib.error.URLError("the connection was lost"), TimeoutError()):
+            with self.subTest(first=first):
+                robots.SEEN.clear()
+                left, waits = [first], []
+
+                def page(url, body, left=left):
+                    one = left.pop(0) if left else answer({"jobs": []})
+                    if isinstance(one, Exception):
+                        raise one
+                    return one
+
+                net = Net({"http://ats-one/a": page})
+                lines = read([board("greenhouse", "http://ats-one/a", name="a")], again(net, waits.append))
+                self.assertEqual(statuses(lines), [("a", "ok")])
+                self.assertEqual((net.asked(), waits), (["http://ats-one/a"] * 2, [pause]))  # no new try for a missing robots.txt
+
+    def test_a_block_two_times_stops_the_host_and_there_is_no_third_request(self):
+        waits = []
+        net = Net({"http://ats-one/a": (403, b""), "http://ats-one/b": answer({"jobs": []})})
+        lines = read([board("greenhouse", "http://ats-one/a", name="a"), board("greenhouse", "http://ats-one/b", name="b")],
+                     fetch_ats.job_fetch.again(net, waits.append))
+        self.assertEqual(statuses(lines), [("a", "blocked"), ("b", "blocked")])
+        self.assertEqual((net.asked(), len(waits)), (["http://ats-one/a"] * 2, 1))
+
+    def test_the_request_of_this_file_makes_the_new_try_with_the_same_body(self):
+        waits = []
+        with mock.patch.object(fetch_ats, "_once", side_effect=[(500, b""), (200, b"{}")]) as once:
+            self.assertEqual(fetch_ats._get("http://ats-one/list", {"limit": 1}, waits.append), (200, b"{}"))
+        self.assertEqual(once.call_args_list, [mock.call("http://ats-one/list", {"limit": 1})] * 2)
+        self.assertEqual(waits, [fetch_ats.job_fetch.RETRY_PAUSE])
+        self.assertIs(inspect.signature(fetch_ats.read).parameters["get"].default, fetch_ats._get)  # the request of a search
 
     def test_a_board_that_fails_does_not_stop_the_others(self):
         net = Net({"http://ats-one/a": (200, b"no json"), "http://ats-one/b": (500, b""),

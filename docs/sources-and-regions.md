@@ -65,7 +65,7 @@ The terms of five job sites forbid automated reading: LinkedIn, Indeed, Glassdoo
 
 - One reader for each site is on by default, for the packs where it applies. Setup writes it into your sources file with the switch on, and it shows you the text for that source.
 - The status of each stays "forbidden". It is shown as "forbidden, on by default".
-- Each reader uses no login and has no way around a refusal. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. The reader of the Bundesagentur für Arbeit and the agent in a browser stop their source for that day after a block.
+- Each reader uses no login and has no way around a refusal. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. The reader of the Bundesagentur für Arbeit and the other parts of the LinkedIn reader ask an address one more time after an error. A second refusal stops that source for the run only, and the next search asks again. The agent in a browser stops its source for that day after a block.
 - The use is your own choice.
 
 See the readers, with the state and the fixed text of each:

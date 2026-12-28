@@ -61,8 +61,10 @@ The rules:
 - Each address is opened through scripts/robots.py, so robots.txt is asked for each source.
   It is not asked for the host of a source with the switch of the user, or with a key that
   the service gave to the user.
-- Each address gets one try. After a block, no new request goes to that host in this run,
-  also not from the redirect of another source.
+- An address that gets an error (a status of 400 or more, or no answer) gets one more try
+  after job_fetch.RETRY_PAUSE seconds, with the same client name: the request of
+  scripts/fetch_ats.py. A 404 and a 410 get none. After a block that the second request got
+  too, no new request goes to that host in this run, also not from the redirect of another source.
 - The output names the source and gives the link back: "source" is the name of the entry, and
   "url" is the link that the service gives for the job. For the kind adzuna the source name
   is always "Adzuna".
@@ -426,13 +428,10 @@ def _part(path, *args, run=subprocess.run):
     return done.returncode, done.stdout
 
 
-def part_search(path, pack, days, run=subprocess.run, today=None):
-    """The leads of the one search of today of a reader of the optional part. A reader that is off
-    gives none. A block or a failure with no lead raises. The leads of the search are kept for the
-    day, in one file of the folder of the logs for each reader and pack: when the reader answers
-    that the one search of today was made before (by the test of setup, or by another search), the
-    answer is the kept leads of today that are not older than `days` days. So a source that passed
-    its test in setup gives its ads to the search of the same day, with no second request."""
+def part_search(path, pack, days, run=subprocess.run):
+    """The leads of one search of a reader of the optional part. A reader that is off gives none.
+    A block or a failure with no lead raises. Each call asks the reader, and the reader asks its
+    site: no lead and no answer is kept for the day."""
     code, text = _part(path, "search", pack, str(days), run=run)
     try:
         status, *leads = [json.loads(line) for line in text.splitlines() if line.strip()] if code == 0 else [None]
@@ -441,24 +440,7 @@ def part_search(path, pack, days, run=subprocess.run, today=None):
         raise RuntimeError("failed: the reader of the optional part gave no status") from None
     if state in FAILED and not leads:
         raise RuntimeError(f"{state}: {error}")
-    leads = [lead for lead in leads if isinstance(lead, dict)]
-    today = today or dt.date.today()
-    kept = os.path.join(settings.path("logs"), f"part-leads-{pack}-{os.path.splitext(os.path.basename(path))[0]}.json")
-    if state == "done":
-        try:
-            with open(kept, encoding="utf-8") as f:
-                saved = json.load(f)
-            since = (today - dt.timedelta(days=days)).isoformat()
-            return [lead for lead in saved["leads"] if saved["day"] == today.isoformat() and isinstance(lead, dict)
-                    and (not lead.get("posted") or not isinstance(lead["posted"], str) or lead["posted"] >= since)]
-        except (OSError, ValueError, TypeError, KeyError):
-            return []
-    if leads:
-        os.makedirs(os.path.dirname(kept), exist_ok=True)
-        with open(kept + ".new", "w", encoding="utf-8") as f:
-            json.dump({"day": today.isoformat(), "leads": leads}, f, ensure_ascii=False)
-        os.replace(kept + ".new", kept)
-    return leads
+    return [lead for lead in leads if isinstance(lead, dict)]
 
 
 def page_check(items, check=None, run=subprocess.run):

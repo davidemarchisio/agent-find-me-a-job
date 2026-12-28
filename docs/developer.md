@@ -60,7 +60,7 @@ Three checks stand before each request to a job source. No reader goes around th
 
 1. **The status.** `scripts/sources.py` is the one place that decides if a reader may open a host. A reader asks `may_open(items, url, reader)` first. The file holds the one list of hosts that are not read, and the names of the five sites (`RESTRICTED`). No other file holds a list of hosts.
 2. **robots.txt.** A reader opens an address with `fetch()` of `scripts/robots.py`, or asks `permitted()` before it opens the address by other means. The same file sets the one client name of each request. With the switch of the user for a source, the robots.txt of the host of that source is not asked.
-3. **The block.** A 401, a 403, a 429, a redirect to a login page or a page with a bot check is a block. The reader stops that host for the run. There is no second try.
+3. **The block.** A 401, a 403, a 429, a redirect to a login page or a page with a bot check is a block. The reader stops that host for the run. One more try comes first for a plain request that got an error: a status of 400 or more that is not 404 or 410, or no answer. The reader waits 3 seconds and asks the same address one more time with the same client name (`again` in `scripts/job_fetch.py`). A login page and a bot check get no second request.
 
 More rules of the readers:
 
@@ -146,7 +146,7 @@ A source of the reader type `api` or `pages` with none of the three fields gets 
 Such a reader is a file of `optional/restricted-sources/`. The base install imports no code of that folder: the search runs the file as a command.
 
 1. The file has the name of the source, as `RESTRICTED` of `scripts/sources.py` holds it. It has two commands: `search PACK DAYS` prints one status line as JSON, then one JSON line for each lead. `page URL` prints the status and the text of one job page, and ends with exit 3 after a block or a refusal.
-2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a block is a "no", no proxy, low volume, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
+2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal ends the door for the run, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
 3. Add one file to `optional/restricted-sources/entries/`: the source entry that setup writes into the sources file of the user. `"default": true` makes the reader on by default.
 4. Add the fixed text of the source to `optional/restricted-sources/texts.json`. Setup shows it with the reader.
 5. Write the tests in the same folder, on invented data. `scripts/run_tests.py` runs them when the folder is there.

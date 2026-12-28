@@ -20,8 +20,8 @@ Python:   entry(items, source)               the switched-on source of the user,
 
 The rules:
 - One site for each agent. One search for each title of the user. One search a week
-  (conditions.claim with 7 days). The script reader of the same source uses the same record,
-  so a user switches on one reader of a site, not both.
+  (conditions.claim with 7 days). The record of the week and of a block is for the agents in
+  a browser only: a script reader of the same source does not read it and does not write it.
 - List pages only. The agent asks `may` before each address. The answer is yes only for the
   host of the entry that the user switched on, with https, and for a path of LIST: the start
   page and the pages of the job search. A job page, a login page and each other host get a no.
