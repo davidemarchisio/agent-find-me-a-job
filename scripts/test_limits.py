@@ -155,9 +155,9 @@ class Tokens(Case):
         self.applied("09.11.2026")
         self.assertEqual(self.command("status"), 0)
         self.assertIn("applications: 1 of 5 in this week. This limit stops work.", self.out)
-        self.assertIn("agents search: 0.0M of 15.0M tokens in this week. This limit stops work.", self.out)
+        self.assertIn("agents search: 0.0M of 60.0M tokens in this week. This limit stops work.", self.out)
         self.assertIn("one search by scripts: 4.0M tokens. This value only warns.", self.out)
-        self.assertIn("all searches of one week: 45.0M tokens. This value only warns.", self.out)
+        self.assertIn("all searches of one week: 90.0M tokens. This value only warns.", self.out)
         self.assertEqual(self.command("something"), 2)
 
 

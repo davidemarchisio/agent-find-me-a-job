@@ -13,9 +13,9 @@ python3 scripts/limits.py status
 | Limit | Field of the profile | Start value | What it does |
 |---|---|---|---|
 | The applications of one week | `profile.limits.applications_week` | 5 | It stops work. The application command asks before it starts work on one application |
-| The tokens of the agents in one week | `profile.limits.agents_week_tokens` | 15 million | It stops work. The agents search and the agent steps of setup count against it |
+| The tokens of the agents in one week | `profile.limits.agents_week_tokens` | 60 million | It stops work. The agents search with its leakage sample and the agent steps of setup count against it. The value holds 12 agents, each up to its ceiling: the 9 job sites of the Germany pack and the 3 sources of the sample |
 | The tokens of one search by scripts | `profile.limits.daily_search_tokens` | 4 million | It only warns. The search prints the warning and keeps it in its log |
-| The tokens of all searches of one week | `profile.limits.week_tokens` | 45 million | It only warns. The run list shows it |
+| The tokens of all searches of one week | `profile.limits.week_tokens` | 90 million | It only warns. The run list shows it |
 
 - The count of applications is the number of rows of the tracker with a date in the week, in each stage. A row that is prepared and not sent counts, because its documents are made.
 - The value 0: a limit that stops work permits nothing, and a limit that warns gives no warning.
@@ -60,7 +60,7 @@ The costly parts, and what holds them:
 |---|---|
 | The region step and the sources step of setup | The limit of the agents. At the limit: save and stop |
 | The agents search (agents in a browser) | The limit of the agents, and the ceiling of one agent |
-| The leakage sample | Off until you turn it on. It needs a higher limit of the agents |
+| The leakage sample | On with 3 sources a week: 3 more agents in each agents search. The limit of the agents holds it. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off |
 | One application | The limit of applications of the week |
 | The timer | Off until you turn it on |
 

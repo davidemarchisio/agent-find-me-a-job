@@ -107,7 +107,7 @@ What the terms of a source say about one reader type: allowed, unclear, forbidde
 _Not_: state, permission
 
 **Switch**:
-The act of the user that turns one reader type of one source on or off. No agent sets it. One group is on by default, with no act of the user: the readers of the five sources whose terms forbid automated reading. Setup writes them with the switch on, and the user can switch each off.
+The act of the user that turns one reader type of one source on or off. No agent sets it. One group is on by default, with no act of the user: the readers of the five sources whose terms forbid automated reading. Setup writes them with the switch on, and the user can switch each off. A second group is on by default in the same way: the job sites of the region pack that a search agent reads, which have the mark "default" in the pack.
 _Not_: toggle, opt-in
 
 **Reader**:
@@ -131,7 +131,7 @@ One agent in a browser that reads the list pages of one source with the reader t
 _Not_: bot, worker
 
 **Agents search**:
-`python3 scripts/job_run.py agents`: the search of the search agents. The weekly search starts it. It counts against the limit of the agents.
+`python3 scripts/job_run.py agents`: the search of the search agents. The weekly search starts it. It reads each source that is on for an agent in a browser, then the leakage sample. It counts against the limit of the agents.
 _Not_: browser run, agent pass
 
 **Run list**:
@@ -167,7 +167,7 @@ The part of the weekly search that closes each role whose deadline has passed or
 _Not_: cleanup, purge
 
 **Leakage sample**:
-A few sources that agents read in full each week, to find the jobs that the search missed (`scripts/job_leakage.py`). It is off until the user turns it on, and it needs a higher limit of the agents search.
+A few sources that agents read in full each week, to find the jobs that the search missed (`scripts/job_leakage.py`). It is on with 3 sources a week, and the agents search reads them. The user sets the number, and 0 turns it off. A source is in it only when an agent in a browser may read it.
 _Not_: audit, coverage check
 
 **Scoring rules**:

@@ -76,7 +76,8 @@ The tests of these parts use invented data in the form of the answers of the rea
 | The Adzuna reader. It is off until one test with a real key | `scripts/test_job_sources.py` |
 | The ATS readers | `scripts/test_fetch_ats.py` |
 | The employer-page reader and the page reader | `scripts/test_job_employer.py`, `scripts/test_job_fetch.py` |
-| The agents in a browser | `scripts/test_job_agent_sources.py` |
+| The agents in a browser, on by default for the eight job sites of the Germany pack and for XING. No agent read one of these sites in the build | `scripts/test_job_agent_sources.py` |
+| The leakage sample in the agents search: on by default, 3 sources a week. No agent read a sample in the build | `scripts/test_job_leakage.py`, `scripts/test_job_agent_sources.py` |
 | The run that scores the saved roles again | `scripts/test_job_rescore.py`. No run called a model |
 | The login helper with a password manager | `scripts/test_fill_login.py` uses local login pages and a simulated password manager |
 | The reader for LinkedIn through the library. Its one live search of 2026-12-26 was refused at the first request | The tests of `optional/restricted-sources/` |

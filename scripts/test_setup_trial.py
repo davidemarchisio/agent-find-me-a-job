@@ -93,7 +93,7 @@ class Acceptance(Case):
         self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, setup used 1000 tokens, "
                          "one search 0 (no search ran), and one application 500. That was 4% of your 5-hour limit and 1% of "
                          "your weekly limit.")
-        self.assertEqual(lines[1], "Limits now: 5 applications a week and 15000000 tokens for the weekly agents search. "
+        self.assertEqual(lines[1], "Limits now: 5 applications a week and 60000000 tokens for the weekly agents search. "
                          "These two stop work. The daily and week values for the search only warn.")
         text = "\n".join(lines)
         for words in ("session ends with no warning", "API prices", "Do you accept these limits? (ok / change)",

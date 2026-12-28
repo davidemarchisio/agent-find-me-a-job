@@ -59,7 +59,7 @@ The rules:
   reads a value by its name. A topic with no value there takes none.
 - Each `rule` saves at once, with one new file that replaces the old one. A forced stop loses
   no saved rule. `start` goes on with the same topics, the same tokens and the same record.
-- The limit is profile.limits.agents_week_tokens (15M at the start). The run counts the
+- The limit is profile.limits.agents_week_tokens (60M at the start). The run counts the
   tokens that the command reports with `tokens`. At the limit `rule` and `fetch` do nothing,
   and `end` still gives a whole file.
 - A page is read by the rules of scripts/job_fetch.py: the list of hosts that are not read,

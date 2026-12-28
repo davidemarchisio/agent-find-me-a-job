@@ -15,7 +15,7 @@ Ask for a search in your words: "search for jobs", "run the weekly search". The 
 | Only the sources that agents read in a browser | `python3 scripts/job_run.py agents` |
 
 - The daily search reads the sources over the last days, and the jobs that you added by hand. It gives only new roles.
-- The weekly search reads the sources over a longer time. It runs the expiry sweep: it closes each role whose deadline has passed or whose pages are all gone. It starts the agents search by itself, when one of your sources is on for an agent in a browser.
+- The weekly search reads the sources over a longer time. It runs the expiry sweep: it closes each role whose deadline has passed or whose pages are all gone. It starts the agents search by itself, when one of your sources is on for an agent in a browser. The job sites of your pack for an agent are on by default, so with the Germany pack the agents search runs each week: nine sites, and the 3 sources of the leakage sample.
 - With `--senior`, a search keeps only the titles from the lowest level of your target titles up. Each job that you added by hand is kept.
 - Only one search writes the job cards at a time: a second one waits. A daily or a weekly search that stopped before its end continues when you start the same command again on the same day. An agents search that stopped starts new.
 - A source that fails is recorded, and the search goes on. A source that is off is not read.
@@ -76,7 +76,7 @@ python3 scripts/job_sweep.py undo
 | `python3 scripts/job_outcomes.py` | By source and fit: how many job cards led to an application, and how many got a reply |
 | `python3 scripts/job_same.py dupes` | The job cards that are twins. With `--apply` it keeps one card of each group (a card that is done, if not a card in work, if not the oldest) and closes each other card of the group that is still `todo` |
 | `python3 scripts/job_aliases.py review` | A proposal of a model for the title list. `accept` applies it after you read it |
-| `python3 scripts/job_leakage.py` | The leakage sample of this week. It is off until you turn it on |
+| `python3 scripts/job_leakage.py` | The leakage sample of this week: 3 sources that the agents search reads in full. It starts no agent. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns the sample off |
 
 ## The board and its job cards
 

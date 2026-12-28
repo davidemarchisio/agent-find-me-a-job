@@ -32,7 +32,7 @@ You run one search with the tools of the system, and you tell the user what it f
 | only the sources that agents read in a browser | `python3 scripts/job_run.py agents` |
 
 - The daily search reads the sources over the last days, and the jobs added by hand. It gives only new roles.
-- The weekly search reads the sources over a longer time, and it closes the job cards of the roles that are gone. It starts the agents search by itself, in its own process, when a source of the user is on for an agent in a browser. So the user does not need the third command after a weekly search.
+- The weekly search reads the sources over a longer time, and it closes the job cards of the roles that are gone. It starts the agents search by itself, in its own process, when a source of the user is on for an agent in a browser. The job sites of the pack for an agent are on by default, and the agents search reads the leakage sample of the week too (`python3 scripts/job_leakage.py` shows it). So the user does not need the third command after a weekly search.
 - Add `--senior` to each of the three commands when the user wants only the higher levels of the target titles. Each job added by hand is kept.
 - A daily or a weekly search that was stopped before its end continues when the same command is started again on the same day. An agents search that was stopped does not continue: the next one starts new.
 

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """The leakage sample: a few sources are read in full each week, to find the jobs that the search missed.
 
-The sample is off. Only the user turns it on:
-    python3 scripts/settings.py set profile.search.leakage_sample 3
-The value is the number of sources of one sample. 0 turns the sample off again.
+The sample is on, with 3 sources a week. The user changes the number, and 0 turns the sample off:
+    python3 scripts/settings.py set profile.search.leakage_sample 0
 
-What it costs: the sample adds that number of sources to each agents search. Each of them is one more
-agent in a browser, and it reads the whole job list of its source. The start value of the limit of the
-agents search (profile.limits.agents_week_tokens) is too low for this: raise the limit when you turn the
-sample on. If not, the agents search reaches its limit and the sample is not read.
+What it costs: the sample adds that number of sources to each agents search (scripts/job_run.py agents).
+Each of them is one more agent in a browser, and it reads the whole job list of its source. The start
+value of the limit of the agents search (profile.limits.agents_week_tokens) is for the agents and the
+sample together. The log of the agents search (pass.json) holds the report of the sample: "leakage".
 
 Command: job_leakage.py                the sample of this week, one JSON line for each source. It starts no agent.
 Python:  sample(today)                 the entries for the agents search: (source name, site name, address,
@@ -19,10 +18,11 @@ Python:  sample(today)                 the entries for the agents search: (sourc
 
 The rules:
 - An agent in a browser reads the sample. So a source is in the sample only when its status for the reader
-  type browser is "allowed" (sources.allowed_access). A source that the user switched on is not in it, and
-  a source with no status for this reader type is not in it.
-- The host rules come from the one list of hosts that are not read (sources.may_open), and none of the
-  five sources whose terms forbid automated reading is read (sources.restricted). This file holds no host.
+  type browser is on (sources.on): allowed, on by default, or switched on by the user. These are the
+  sources that the agents search may read. A source with no status for this reader type is not in it, and
+  a source that the user switched off is not in it.
+- The host rules come from the one list of hosts that are not read (sources.may_open). One site is never
+  in the sample, also when its reader is on: the site of sources.NEVER_SAMPLED. This file holds no host.
 - The group of a source is the reader type that the search reads it with. The sample of one week takes
   one source of each group in turn, so each group is tested, and the weeks go through all sources.
 - A sampled source is the source "leak:<group>:<name>" of the search. A job is missed when a sampled
@@ -43,9 +43,9 @@ import sources  # noqa: E402
 SETTING = "profile.search.leakage_sample"  # the number of sources of one sample; 0: off
 READER = "browser"  # the reader type of the sample in the status of the sources
 PREFIX = "leak:"
-OFF = (f"The leakage sample is off. To turn it on: python3 scripts/settings.py set {SETTING} 3\n"
+OFF = (f"The leakage sample is off: you set it to 0. To turn it on: python3 scripts/settings.py set {SETTING} 3\n"
        "It adds that number of sources to each agents search, one agent in a browser for each. The start value of "
-       "profile.limits.agents_week_tokens is too low for it: raise that limit too.")
+       "profile.limits.agents_week_tokens is for the agents and the sample together.")
 FIX = {"api": "the script reader of {names} misses jobs: test the source again with setup",
        "pages": "the script reader of {names} misses jobs: test the source again with setup",
        "browser": "the searches of the agent on {names} miss jobs: check the titles of the profile (profile.targets.titles)",
@@ -59,8 +59,8 @@ def candidates(packs):
     for pack, items in packs:
         for source in items:
             url, name = source["address"], source.get("name") or source["address"]
-            if (sources.allowed_access(source["status"].get(READER)) and sources.may_open(items, url, READER)
-                    and not sources.restricted(url) and name.casefold() not in names and url not in urls):
+            if (sources.on(source["status"].get(READER)) and sources.may_open(items, url, READER)
+                    and not sources.never_sampled(url) and name.casefold() not in names and url not in urls):
                 names.add(name.casefold())
                 urls.add(url)
                 out.append((source["reader"], name, url, pack))
@@ -158,7 +158,7 @@ def main(today=None):
     if not on:
         print(OFF)
     elif not found:
-        print("The leakage sample is on and has no source: no source has the status allowed for an agent in a browser, "
+        print("The leakage sample is on and has no source: no source is on for an agent in a browser, "
               "or a status file has a problem (python3 scripts/sources.py check PACK).", file=sys.stderr)
         return 1
     for source, _, url, _, pack in found:

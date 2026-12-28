@@ -93,11 +93,36 @@ class Sources(Person):
         self.assertEqual(agent.call_count, 1)
         self.assertEqual(json.loads(out.getvalue()), {"source": "agent:Lagerboerse", "status": "ok", "leads": 0})
 
-    def test_the_pack_of_this_repo_starts_no_agent_before_the_user_switches_a_source_on(self):
-        with mock.patch.dict(os.environ, {settings.VARIABLE: os.path.join(ROOT, "examples", "person-de")}):
-            found = jas.sources(TODAY, ports=NUMBERS)
-        self.assertTrue(found)
-        self.assertEqual([s["name"] for s in found if s["enabled"]], [])
+    def test_the_pack_of_this_repo_gives_the_agents_search_its_job_sites_after_the_start_of_the_sources_step(self):
+        import setup_sources  # here: only this test needs the tool of setup
+        with open(os.path.join(ROOT, "regions", "de", "sources.json"), encoding="utf-8") as f:
+            self.person(json.load(f)["sources"])
+        before = {s["name"] for s in jas.sources(TODAY, ports=NUMBERS) if s["enabled"]}
+        self.assertEqual(before, {"agent:JOIN"})  # the one site with the state allowed needs no switch
+        real = settings.path  # no folder of the readers of the five sources: the pack alone is tested
+        patch = mock.patch.object(settings, "path", lambda name, pack=None: os.path.join(ROOT, "no-such-folder")
+                                  if name == "restricted-sources" else real(name, pack))
+        patch.start()
+        self.addCleanup(patch.stop)
+        written = setup_sources.write_default_readers("de")
+        self.assertEqual(setup_sources.write_default_readers("de"), [])  # one time only
+        names = ["StepStone", "Interamt", "Wellfound", "Welcome to the Jungle", "Experteer", "t3n", "academics.de"]
+        self.assertEqual(sorted(written), sorted(f"{name} (browser)" for name in names))
+        found = jas.sources(TODAY, ports=NUMBERS)
+        self.assertEqual({s["name"] for s in found if s["enabled"]}, {f"agent:{name}" for name in [*names, "JOIN"]})
+        for source in sources.load("de"):
+            if source.get("default"):
+                self.assertEqual(source["reader"], jas.READER)
+                self.assertTrue(sources.may_open(sources.load("de"), source["address"], "pages"), source["name"])
+                for one in source["status"].values():  # the state stays: the switch never makes it allowed
+                    self.assertEqual(sources.shown(one, dt.date(2026, 12, 28)),
+                                     "allowed" if one["state"] == "allowed" else f"{one['state']}, on by default")
+        switched = sources.load("de")
+        sources.switch(next(s for s in switched if s.get("name") == "StepStone"), jas.READER, False)
+        pack = "de"
+        settings.set(f"sources.{pack}.sources", switched)
+        self.assertEqual(setup_sources.write_default_readers("de"), [])  # the off of the user is kept
+        self.assertNotIn("agent:StepStone", {s["name"] for s in jas.sources(TODAY, ports=NUMBERS) if s["enabled"]})
 
     def test_an_agent_refuses_a_host_of_the_list_of_hosts_that_are_not_read(self):
         self.person([site("Verboten", "https://verboten.example/jobs", "forbidden"),
@@ -502,7 +527,7 @@ class AgentsSearch(Person):
     """The agents search of scripts/job_run.py against the agents value of the week."""
 
     def setUp(self):
-        self.my = self.person(**{"limits.agents_week_tokens": 100})
+        self.my = self.person(**{"limits.agents_week_tokens": 100, "search.leakage_sample": 0})  # one test turns the sample on
         self.runs = Path(settings.path("runs"))
         patch = mock.patch.object(jas, "_ports", lambda: NUMBERS)
         patch.start()
@@ -566,6 +591,43 @@ class AgentsSearch(Person):
         self.assertEqual(summary["failed"], ["agent:Lagerboerse", "agent:Logistikmarkt", "agent:Fachportal"])
         self.assertTrue(all(jas.BUDGET_SKIP in r["error"] for r in summary["sources"]))
         self.assertEqual(summary["tokens"], 0)
+
+    def test_the_agents_search_reads_the_leakage_sample_last_and_its_log_holds_the_report(self):
+        self.my = self.person(**{"limits.agents_week_tokens": 10 ** 9, "search.leakage_sample": 2})
+        self.runs = Path(settings.path("runs"))
+        folder = job_run.run_folder(self.runs, TODAY, "agents")
+        prompts = {}
+
+        def agent(text, port, timeout, log=None, source=None, meter=None):
+            prompts[source] = text
+            if source.startswith("leak:"):  # the sample finds one job that no agent found
+                return reply(role("Teamleiter Lager", url="https://lagerboerse.example/9"), {"done": True})
+            return reply(role(), {"done": True})
+        with mock.patch.object(jas, "claude_agent", agent), mock.patch("builtins.print"):
+            srcs = job_run.agents_sources(TODAY, folder)
+            names = [s["name"] for s in srcs]
+            summary = job_run.run("agents", NOW, folder, Path(self.my) / "jobs.db", job_run.prefetched(srcs),
+                                  lambda jds: [answer() for _ in jds], {}, FakeBoard(), fetch=lambda url: (404, ""),
+                                  limits={}, aliases={}, first=True)
+        self.assertEqual(names[:3], ["agent:Lagerboerse", "agent:Logistikmarkt", "agent:Fachportal"])
+        self.assertEqual(len(names), 5)
+        self.assertTrue(all(name.startswith("leak:browser:") for name in names[3:]), names)
+        self.assertIn("full search", prompts[names[3]])
+        self.assertIn("for jobs in Germany", prompts[names[3]])
+        self.assertNotIn("full search", prompts["agent:Lagerboerse"])
+        group = summary["leakage"]["groups"]["browser"]
+        self.assertEqual((len(group["sampled"]), group["found"], group["missed"]), (2, 1, 1))
+        with open(folder / "pass.json", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["leakage"], summary["leakage"])
+
+    def test_an_agents_search_with_the_sample_off_has_no_report(self):
+        folder = job_run.run_folder(self.runs, TODAY, "agents")
+        with mock.patch.object(jas, "claude_agent", lambda *a, **k: reply({"done": True})), mock.patch("builtins.print"):
+            srcs = job_run.agents_sources(TODAY, folder)
+            summary = job_run.run("agents", NOW, folder, Path(self.my) / "jobs.db", job_run.prefetched(srcs), lambda jds: [],
+                                  {}, FakeBoard(), fetch=lambda url: (404, ""), limits={}, aliases={}, first=True)
+        self.assertEqual(len(srcs), 3)
+        self.assertNotIn("leakage", summary)
 
     def test_the_command_does_not_start_when_the_agents_value_is_reached(self):
         used(self.runs, f"{dt.date.today():%Y-%m-%d}-agents", 100)

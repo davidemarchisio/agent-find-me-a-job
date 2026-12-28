@@ -319,6 +319,28 @@ class ShippedPack(unittest.TestCase):
                 self.assertFalse(sources.may_open(self.items, f"https://www.{name}.de/jobs", reader))
         self.assertNotIn("switched_on", json.dumps(self.pack))
 
+    def test_the_job_sites_for_an_agent_have_the_mark_default_and_no_switch_in_the_pack(self):
+        marked = {item["name"]: item for item in self.items if item.get("default")}
+        self.assertEqual(sorted(marked), ["Experteer", "Interamt", "JOIN", "StepStone", "Welcome to the Jungle", "Wellfound",
+                                          "academics.de", "t3n"])
+        for name, item in marked.items():
+            self.assertEqual((item["reader"], sorted(item["status"])), ("browser", ["browser", "pages"]), name)
+            self.assertNotIn("test", item, name)  # an agent in a browser reads it: the test of a script is not for it
+            for status in item["status"].values():  # the pack names the state; setup writes the switch
+                self.assertEqual(status["state"], item["status"]["browser"]["state"], name)
+                self.assertFalse(sources.on(status) and status["state"] != "allowed", name)
+        self.assertEqual([name for name, item in marked.items() if sources.allowed_access(item["status"]["browser"])], ["JOIN"])
+        for bad in (False, "yes", 1):
+            self.assertEqual(sources.problems([{**marked["t3n"], "default": bad}]), ["invalid: sources[0].default"])
+
+    def test_one_of_the_five_sources_is_never_in_the_leakage_sample(self):
+        self.assertEqual(set(sources.NEVER_SAMPLED) - set(sources.RESTRICTED), set())
+        name = sources.NEVER_SAMPLED[0]
+        self.assertTrue(sources.never_sampled(f"https://www.{name}.example/jobs"))
+        for other in set(sources.RESTRICTED) - set(sources.NEVER_SAMPLED):
+            self.assertFalse(sources.never_sampled(f"https://www.{other}.example/jobs"))
+        self.assertFalse(sources.never_sampled(f"https://not{name}.example/jobs"))
+
     def test_the_pack_carries_its_last_test_and_no_run_of_a_user(self):
         self.assertEqual(set(self.pack["state"]), {"state", "date", "country", "working"})
         self.assertNotIn("run", self.pack)

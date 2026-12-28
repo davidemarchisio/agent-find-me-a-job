@@ -68,25 +68,39 @@ class Candidates(Case):
 
 
 class Switch(Case):
-    def test_the_sample_is_off_until_the_user_turns_it_on(self):
-        self.person([source("Brett")], profile=None)
-        self.assertEqual(job_leakage.sample(MONDAY), [])
-        settings.set(job_leakage.SETTING, "1")
-        self.assertEqual(self.names(), ["leak:pages:Brett"])
+    def test_the_sample_is_on_with_3_sources_until_the_user_turns_it_off(self):
+        self.person([source(name) for name in "ABCDE"], profile=None)
+        self.assertEqual(settings.DEFAULTS[job_leakage.SETTING], 3)
+        self.assertEqual(len(job_leakage.sample(MONDAY)), 3)
         settings.set(job_leakage.SETTING, "0")
         self.assertEqual(job_leakage.sample(MONDAY), [])
+        settings.set(job_leakage.SETTING, "1")
+        self.assertEqual(len(job_leakage.sample(MONDAY)), 1)
+
+    def test_the_start_value_of_the_agents_limit_is_for_the_agents_and_the_sample(self):
+        with open(os.path.join(ROOT, "regions", "de", "sources.json"), encoding="utf-8") as f:
+            agents = sum(item["reader"] == job_leakage.READER for item in json.load(f)["sources"]) + 1  # and XING
+        limit, ceiling = (settings.DEFAULTS[key] for key in ("profile.limits.agents_week_tokens",
+                                                             "computer.loops.agent_ceiling_tokens"))
+        self.assertEqual(agents, 9)
+        # each agent of the search and of the sample can go up to its ceiling before the limit stops the search
+        self.assertGreaterEqual(limit, (agents + settings.DEFAULTS[job_leakage.SETTING]) * ceiling)
+        daily = settings.DEFAULTS["profile.limits.daily_search_tokens"]
+        self.assertGreaterEqual(settings.DEFAULTS["profile.limits.week_tokens"], limit + 7 * daily)
 
     def test_the_setting_is_the_number_of_sources_of_one_agents_search(self):
         self.person([source(name) for name in "ABCDE"], profile={"search.leakage_sample": 2})
         self.assertEqual(len(job_leakage.sample(MONDAY)), 2)
 
     def test_the_command_says_what_the_sample_costs_and_how_to_turn_it_on(self):
-        self.person([source("Brett")], profile=None)
+        self.person([source("Brett")], profile={"search.leakage_sample": 0})
         with mock.patch("builtins.print") as printed:
             self.assertEqual(job_leakage.main(MONDAY), 0)
         text = " ".join(str(call.args[0]) for call in printed.call_args_list)
-        for part in ("off", job_leakage.SETTING, "each agents search", "profile.limits.agents_week_tokens", "too low"):
+        for part in ("off", job_leakage.SETTING, "each agents search", "profile.limits.agents_week_tokens",
+                     "the agents and the sample together"):
             self.assertIn(part, text)
+        self.assertNotIn("too low", text)
 
     def test_the_command_prints_the_sample_and_fails_when_the_sample_is_on_and_empty(self):
         self.person([source("Brett")])
@@ -101,14 +115,17 @@ class Switch(Case):
 
 
 class Status(Case):
-    def test_the_sample_skips_a_source_whose_status_is_not_allowed(self):
+    def test_the_sample_takes_each_source_that_is_on_for_an_agent_in_a_browser_and_no_other(self):
         self.person([source("Erlaubt"),
                      source("Unklar", browser="unclear"),
                      source("Verboten", browser="forbidden"),
                      source("Gesperrt", browser="blocked"),
-                     source("Geschaltet", browser=status("unclear", switched_on=True)),  # switched on is not allowed
-                     source("Ohne", browser=None)])  # the terms were not read for an agent in a browser
-        self.assertEqual(self.names(), ["leak:pages:Erlaubt"])
+                     source("Geschaltet", browser=status("unclear", switched_on=True)),  # the user switched it on
+                     source("Vorgabe", "browser", status("forbidden", switched_on=True, by_default=True)),  # setup did
+                     source("Abgeschaltet", browser=status("allowed", switched_on=False)),
+                     source("Ohne", browser=None)],  # the terms were not read for an agent in a browser
+                    profile={"search.leakage_sample": 9})
+        self.assertEqual(sorted(self.names()), ["leak:browser:Vorgabe", "leak:pages:Erlaubt", "leak:pages:Geschaltet"])
 
     def test_the_sample_skips_a_host_of_the_list_of_hosts_that_are_not_read(self):
         # two sources on one host: one is blocked for an agent in a browser, so the host is on the list
@@ -116,9 +133,15 @@ class Status(Case):
                      source("Frei")])
         self.assertEqual(self.names(), ["leak:pages:Frei"])
 
-    def test_the_sample_reads_none_of_the_five_sources(self):
-        self.person([source("Netz", host=f"jobs.{sources.RESTRICTED[0]}.example"), source("Frei")])
-        self.assertEqual(self.names(), ["leak:pages:Frei"])
+    def test_the_sample_never_reads_the_one_site_and_it_reads_another_of_the_five_that_is_on(self):
+        never = sources.NEVER_SAMPLED[0]
+        other = next(name for name in sources.RESTRICTED if name not in sources.NEVER_SAMPLED)
+        on = status("forbidden", switched_on=True, by_default=True)
+        self.person([source("Netz", "browser", on, host=f"jobs.{never}.example"),
+                     source("Markt", "browser", on, host=f"jobs.{other}.example"),
+                     source("Aus", "browser", "forbidden", host=f"www.{sources.RESTRICTED[-1]}.example"),
+                     source("Frei")])
+        self.assertEqual(sorted(self.names()), ["leak:browser:Markt", "leak:pages:Frei"])
 
     def test_a_status_file_with_a_problem_gives_no_sample(self):
         self.person([], text="{not json")

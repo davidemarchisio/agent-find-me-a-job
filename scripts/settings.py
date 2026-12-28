@@ -52,12 +52,13 @@ PLACES = {
 # Never a default for a personal setting: those are empty or come from the region pack.
 DEFAULTS = {
     "profile.limits.daily_search_tokens": 4_000_000,
-    "profile.limits.agents_week_tokens": 15_000_000,
-    "profile.limits.week_tokens": 45_000_000,
+    # the agents of the weekly search and the leakage sample: 12 agents with the Germany pack, each up to its ceiling
+    "profile.limits.agents_week_tokens": 60_000_000,
+    "profile.limits.week_tokens": 90_000_000,  # the agents value, and 7 searches by scripts at the value of one search
     "profile.limits.applications_week": 5,
     "profile.search.max_ad_days": 90,  # an ad that is older is dropped; 0: no age limit
     "profile.board.actor": "job-search",  # the name that the board writes beside each change of a card
-    "profile.search.leakage_sample": 0,  # the sources of one leakage sample (scripts/job_leakage.py); 0: off
+    "profile.search.leakage_sample": 3,  # the sources of one leakage sample (scripts/job_leakage.py); 0: off
     "profile.search.hours_week": 40,  # the hours of a week of work: compares a pay for each hour with one for each year
     "computer.loops.batch_wait_seconds": 600,  # the longest wait for one session of a batch (scripts/batch.py)
     "computer.loops.batch_cycles": 5,  # the cycles of the apply loop

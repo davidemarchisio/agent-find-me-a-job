@@ -105,7 +105,7 @@ For: the job sources of the region, each with its terms and a test. Long: it is 
 - Setup finds candidates, reads their terms and their robots.txt, and saves each source with its status: allowed, unclear, forbidden or blocked.
 - It tests each source that is on, and it saves the state of the region: ready, limited or by hand only. The file `sources-and-regions.md` says what these words mean.
 - You see the sources in four groups: on, your choice, off, blocked. A source of the group "your choice" is switched on only by you. The default is none.
-- You see the readers of the five large job sites with their texts. They are on by default, and you can switch each off.
+- You see the readers of the five large job sites with their texts. They are on by default, and you can switch each off. The job sites of the pack that an agent in a browser reads are on by default too: for Germany these are eight sites, such as StepStone and Interamt.
 - Last comes the score check: you see 10 real scored ads as a ranked list, and you name the ads in the wrong place. It has 2 rounds at most.
 - A limit, a region with too few sources and an open score check never stop setup.
 

@@ -16,11 +16,12 @@ Each source has three things:
   | Status | What it means | On or off |
   |---|---|---|
   | allowed | The service offers this access, or its terms have no ban and its robots.txt permits the paths | On. You can switch it off |
-  | unclear | The terms cannot be read, or two texts say different things | Off. You can switch it on |
-  | forbidden | The terms ban automated reading, or robots.txt disallows the path | Off. You can switch it on |
+  | unclear | The terms cannot be read, or two texts say different things | Off. You can switch it on. Two groups are on by default: see below |
+  | forbidden | The terms ban automated reading, or robots.txt disallows the path | Off. You can switch it on. Two groups are on by default: see below |
   | blocked | The site refused a request | Off, with no switch |
 
 - **A switch.** Only you set it. No agent sets it. The switch never changes the status: a forbidden source that you switched on is shown as "forbidden, switched on by the user", never as "allowed".
+- **On by default.** Setup writes the switch for two groups at the start of the sources step, with no question: the readers of the five large sites, and the job sites of the pack that an agent in a browser reads. Such a source is shown as "unclear, on by default" or "forbidden, on by default". You can switch each off, and your "off" stays.
 
 Each status has the deciding sentence, quoted, its link and the date when it was read. A status is valid for 90 days from that date. After that it is shown as expired, and you start the new read with `/setup sources`.
 
@@ -58,6 +59,17 @@ ADDRESS is the address of the source as the `screen` command shows it.
 - A blocked source and a source with no reader have no switch.
 - A source that you switched on still needs its test: run `/setup sources` again.
 - The page reader is local. The outside reader is a service of another company, and it sees the address of each page that it reads for that source. It is an option for one source that is read as a list page, and it needs your clear yes.
+
+## The job sites for an agent in a browser
+
+Some job sites have no feed and no list that a script can read. The weekly search starts one agent in a browser for each of them: the agents search. The Germany pack has eight such sites: StepStone, Interamt, JOIN, Wellfound, Welcome to the Jungle, Experteer, t3n and academics.de. With XING, which is one of the five large sites, the agents search reads nine sites.
+
+- Each of them is on by default. In the pack file the source has the mark "default", and setup writes the switch into your sources file at the start of the sources step.
+- The status stays as the pack names it. The table of these sites in the section "Change your sources" of `README.md` names the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read.
+- The agent reads list pages only, with no login. The page reader then reads the ad page of each job that the agent found. So each of these sources has a second status, for the reader type `pages`, with the same switch.
+- Switch one of them off, or on again, with the `switch` command above. To switch off the ad pages only, use `python3 scripts/sources.py switch PACK ADDRESS pages off`.
+- A sources file from a run before gets these sources at the start of the next run of `/setup sources`. A source that you switched yourself stays as you set it.
+- The agents search reads the leakage sample too: 3 of the sources that are on for an agent in a browser, read in full, to find the jobs that the searches by title missed. LinkedIn is never in the sample. `python3 scripts/job_leakage.py` shows the sample of the week, and `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off.
 
 ## The five large sites
 

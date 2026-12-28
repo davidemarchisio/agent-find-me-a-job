@@ -11,7 +11,8 @@ in the folder of the weekly search. The agents search reads each of its sources 
 then it takes the lock and runs one pass with the leads. It counts against the agents value of the
 week (scripts/limits.py agents): with no tokens left it does not start and ends with exit 3, and its
 agents stop when the value is reached. A source that the value stopped is read first by the next
-agents search. Only one agents search runs at a time (the lock file AGENTS_LOCK), and a search that
+agents search. The agents search reads the leakage sample of the week too (scripts/job_leakage.py:
+3 sources at the start, read last). Only one agents search runs at a time (the lock file AGENTS_LOCK), and a search that
 was stopped is not continued: the next one gets a new folder. Its tokens are the file
 agent_tokens.jsonl of its folder, one line for each message of an agent.
 
@@ -48,7 +49,8 @@ The folder of one search, settings.path("runs")/<date>-<daily, weekly or agents>
                 of the scorer: the mistakes log), expired (weekly: the roles that the sweep closed),
                 not_confirmed (the roles that the expiry check could not confirm as open),
                 test_again (each source that gave no ad in the last QUIET searches: setup tests it
-                again), rubric_warning and limit_warning (the tokens of the search are over the daily
+                again), leakage (agents: what the leakage sample found that no other source found,
+                scripts/job_leakage.py), rubric_warning and limit_warning (the tokens of the search are over the daily
                 value of the profile: a warning only, the search is never stopped for it. The first
                 search of a new user gets no such warning. scripts/limits.py holds the four limits).
 Each search ends with the rebuild of the run list (the file runs.md in the folder of the runs) from
@@ -79,6 +81,7 @@ import job_alerts  # noqa: E402
 import job_applied  # noqa: E402
 import job_cards  # noqa: E402
 import job_flags  # noqa: E402
+import job_leakage  # noqa: E402
 import job_levels  # noqa: E402
 import job_pass  # noqa: E402
 import job_same  # noqa: E402
@@ -193,7 +196,8 @@ def agents_sources(today, folder):
 
     def agent(text, port, timeout, source=None):
         return job_agent_sources.claude_agent(text, port, timeout, folder / limits.AGENT_LOG, source=source, meter=meter)
-    return job_agent_sources.sources(today, WEEKLY_DAYS, agent, meter=meter, first=budget_skipped(folder.parent, folder))
+    return job_agent_sources.sources(today, WEEKLY_DAYS, agent, meter=meter, first=budget_skipped(folder.parent, folder),
+                                     sample=job_leakage.sample(today))  # read last: the sources of the search come first
 
 
 def pass_sources(label, today, folder=None):
@@ -384,6 +388,10 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
                                       f" where f.run_at=? and j.card_id in ({','.join('?' * len(ids))}) group by f.source",
                                       [started, *ids]))
             again = quiet_sources(con, [s["name"] for s in srcs if s["name"] != job_pass.HAND and s.get("enabled", True)])
+            try:  # the report of the leakage sample: a fault of it never stops the log of the search
+                leakage = job_leakage.report(con, started) if label == "agents" else None
+            except Exception as e:
+                leakage = {"error": repr(e)}
         finally:
             con.close()
         cuts = {s["name"]: s["cut_reason"] for s in srcs if callable(s.get("cut_reason"))}  # an agent that stopped early
@@ -400,6 +408,11 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
             summary["not_confirmed"] = note_unconfirmed(db, board, board("list"))  # with the cards of this run
         if again:
             print(f"no ad in the last {QUIET} searches, test again with setup: {', '.join(again)}", file=sys.stderr)
+        if leakage:
+            summary["leakage"] = leakage
+            for group in leakage.get("groups", {}).values():
+                if group.get("fix"):
+                    print(f"the leakage sample: {group['fix']}", file=sys.stderr)
         return summary
     except Exception as e:
         summary["error"] = repr(e)

@@ -462,6 +462,75 @@ class Five(Case):
         self.assertFalse(sources.may_open([source], "http://login.xing/jobs", "browser"))
 
 
+class PackDefaults(Case):
+    """The sources of the shared pack with the mark "default": a new run switches them on."""
+    SITE = "http://portal-one/jobs"
+
+    def shipped(self, *items):
+        patch = mock.patch.object(setup, "_shipped", return_value=list(items))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def site(self, state="unclear", **more):
+        one = entry(self.SITE, "browser", state, name="Portal one", default=True, **more)
+        one["status"]["pages"] = dict(one["status"]["browser"])
+        return one
+
+    def test_a_new_run_adds_a_source_of_the_pack_that_the_file_of_the_user_does_not_hold(self):
+        self.shipped(self.site(), entry("http://board-nine/jobs"))  # the second has no mark: it is not written
+        answer = setup.start(today=TODAY)
+        self.assertEqual(answer["on by default"], ["Portal one (browser)"])
+        (saved,) = self.saved()
+        for reader in ("browser", "pages"):
+            self.assertEqual(sources.shown(saved["status"][reader], TODAY), "unclear, on by default")
+            self.assertTrue(sources.may_open(self.saved(), self.SITE, reader))
+        self.assertEqual(sources.problems(self.saved()), [])
+        self.assertEqual(setup.screen(PACK)["on"][0]["status"], "unclear, on by default")
+
+    def test_a_copy_of_the_pack_gets_the_switch_and_keeps_its_state(self):
+        settings.set(f"sources.{PACK}.sources", [self.site("forbidden")])  # the copy: the mark, and no switch
+        self.shipped(self.site("forbidden"))
+        self.assertFalse(sources.may_open(self.saved(), self.SITE, "browser"))
+        self.assertEqual(setup.start(today=TODAY)["on by default"], ["Portal one (browser)"])
+        (saved,) = self.saved()
+        self.assertEqual(sources.shown(saved["status"]["browser"], TODAY), "forbidden, on by default")
+        self.assertFalse(sources.allowed_access(saved["status"]["browser"]))
+
+    def test_an_allowed_source_of_the_pack_gets_no_switch(self):
+        self.shipped(self.site("allowed"))
+        self.assertEqual(setup.start(today=TODAY)["on by default"], ["Portal one (browser)"])  # added to the file
+        (saved,) = self.saved()
+        self.assertEqual(saved["status"]["browser"], entry(self.SITE, "browser")["status"]["browser"])
+        settings.set(f"sources.{PACK}.run.state", "ended")
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])
+
+    def test_the_off_of_the_user_and_a_block_are_kept_in_the_next_run(self):
+        self.shipped(self.site())
+        setup.start(today=TODAY)
+        self.assertEqual(setup.switch(PACK, self.SITE, False), "unclear")
+        settings.set(f"sources.{PACK}.run.state", "ended")
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])
+        self.assertFalse(sources.may_open(self.saved(), self.SITE, "browser"))
+        blocked = self.site("blocked")
+        del blocked["default"]
+        settings.set(f"sources.{PACK}.sources", [blocked])
+        settings.set(f"sources.{PACK}.run.state", "ended")
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])
+        self.assertEqual(self.saved()[0]["status"]["browser"]["state"], "blocked")
+
+    def test_a_saved_source_with_another_reader_type_gets_the_reader_type_of_the_pack(self):
+        old = entry(self.SITE, "pages", "unclear", name="Portal one", tested="2030-06-01", ads=0, samples=[],
+                    test={"state": "needs a reader", "list_only": False, "dates": [], "own_titles": False})
+        settings.set(f"sources.{PACK}.sources", [old])
+        self.shipped(self.site(note="An agent in a browser reads this site."))
+        self.assertEqual(setup.start(today=TODAY)["on by default"], ["Portal one (browser)"])
+        (saved,) = self.saved()
+        self.assertEqual((saved["reader"], saved["note"]), ("browser", "An agent in a browser reads this site."))
+        self.assertNotIn("test", saved)
+        self.assertEqual(setup.group(saved), "on")
+        self.assertEqual(sources.problems(self.saved()), [])
+
+
 class Optional(Case):
     """The switches of the optional part. The folder of each test is a temporary one with
     invented data, so these tests pass when the real folder is deleted."""

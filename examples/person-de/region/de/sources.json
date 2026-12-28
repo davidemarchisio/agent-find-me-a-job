@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "The source pack for Germany. Setup copies it to the personal folder and tests it again there. The state, and the test of each source, are those of the last test of the pack: the titles of the example person of this repo, read from the country and on the date named. They are not the state of a user. The state counts also the readers of the five large job sites, which setup writes into the sources file of the user and which are no entries of this file: in the last test the four working sources were these readers (Bundesagentur für Arbeit, Glassdoor, Indeed, LinkedIn), and no source of this file gave 5 ads for the titles.",
+  "about": "The source pack for Germany. Setup copies it to the personal folder and tests it again there. The state, and the test of each source, are those of the last test of the pack: the titles of the example person of this repo, read from the country and on the date named. They are not the state of a user. The state counts also the readers of the five large job sites, which setup writes into the sources file of the user and which are no entries of this file: in the last test the four working sources were these readers (Bundesagentur für Arbeit, Glassdoor, Indeed, LinkedIn), and no source of this file gave 5 ads for the titles. A source with the mark \"default\" is a job site that an agent in a browser reads in the weekly search. Setup switches it on by default at the start of the sources step, and the user can switch it off. Its state stays as this file names it.",
   "state": {
     "country": "DE",
     "date": "2026-12-26",
@@ -87,28 +87,26 @@
       }
     },
     {
-      "reader": "pages",
+      "reader": "browser",
       "name": "Interamt",
       "address": "https://interamt.de/koop/app/stellensuche",
       "country": "DE",
       "local": true,
-      "note": "The search by word needs a form.",
+      "default": true,
+      "note": "The search by word needs a form, so an agent in a browser reads this site. The status for the reader type pages is for the ad page of a job that the agent found.",
       "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "Disallow: /cms/ (The terms of the site are below this path, so they were not read.)",
+          "link": "https://interamt.de/robots.txt",
+          "read": "2026-12-24"
+        },
         "pages": {
           "state": "unclear",
           "quote": "Disallow: /cms/ (The terms of the site are below this path, so they were not read.)",
           "link": "https://interamt.de/robots.txt",
           "read": "2026-12-24"
         }
-      },
-      "tested": "2026-12-26",
-      "ads": 0,
-      "samples": [],
-      "test": {
-        "state": "needs a reader",
-        "list_only": false,
-        "dates": [],
-        "own_titles": false
       }
     },
     {
@@ -172,13 +170,155 @@
       "address": "https://www.stepstone.de/",
       "country": "DE",
       "local": true,
-      "note": "The page of the terms for users showed no text of the terms on the date read.",
+      "default": true,
+      "note": "The page of the terms for users showed no text of the terms on the date read. The status for the reader type pages is for the ad page of a job that the agent found.",
       "status": {
         "browser": {
           "state": "unclear",
           "quote": "Any other use of robots or failure to obey the robots exclusion standards set forth at <http://www.robotstxt.org/wc/exclusion.html> is strictly prohibited.",
           "link": "https://www.stepstone.de/robots.txt",
           "read": "2026-12-24"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "Any other use of robots or failure to obey the robots exclusion standards set forth at <http://www.robotstxt.org/wc/exclusion.html> is strictly prohibited.",
+          "link": "https://www.stepstone.de/robots.txt",
+          "read": "2026-12-24"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "JOIN",
+      "address": "https://join.com/",
+      "country": "DE",
+      "default": true,
+      "note": "The terms that were read are the terms for candidates. The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "allowed",
+          "quote": "Likewise, users are prohibited from any action that is likely to impair the smooth operation of the platform, in particular to overload JOIN’s systems. (The terms for candidates name no automated reading. The robots.txt of the site closes only the paths /*/lp/.)",
+          "link": "https://join.com/en/candidate-terms",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "allowed",
+          "quote": "Likewise, users are prohibited from any action that is likely to impair the smooth operation of the platform, in particular to overload JOIN’s systems. (The terms for candidates name no automated reading. The robots.txt of the site closes only the paths /*/lp/.)",
+          "link": "https://join.com/en/candidate-terms",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Wellfound",
+      "address": "https://wellfound.com/jobs",
+      "country": "DE",
+      "default": true,
+      "note": "The quote is one item of the list of the terms that starts with the words \"You agree that you will not\". The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "copy, disclose or distribute Content except as expressly permitted by the Terms (including through the use of automated or non-automated harvesting, collection or “scraping”) or otherwise use the Site or Services for competitive purposes",
+          "link": "https://wellfound.com/terms",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "copy, disclose or distribute Content except as expressly permitted by the Terms (including through the use of automated or non-automated harvesting, collection or “scraping”) or otherwise use the Site or Services for competitive purposes",
+          "link": "https://wellfound.com/terms",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Welcome to the Jungle",
+      "address": "https://app.welcometothejungle.com/",
+      "country": "DE",
+      "default": true,
+      "note": "The terms of this site were not read. The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "(No sentence was read. On the date read, the page reader could not read the robots.txt of this host and of the host of the page of the terms, so it opened no page of them.)",
+          "link": "https://www.welcometothejungle.com/en/pages/terms",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "(No sentence was read. On the date read, the page reader could not read the robots.txt of this host and of the host of the page of the terms, so it opened no page of them.)",
+          "link": "https://www.welcometothejungle.com/en/pages/terms",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Experteer",
+      "address": "https://www.experteer.de/",
+      "country": "DE",
+      "local": true,
+      "default": true,
+      "note": "The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "Dem Nutzer ist die Verwendung von Mechanismen, Software oder Scripts in Verbindung mit der Nutzung der Experteer Webseiten und Datenbanken untersagt",
+          "link": "https://www.experteer.de/terms/terms_of_use",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "Dem Nutzer ist die Verwendung von Mechanismen, Software oder Scripts in Verbindung mit der Nutzung der Experteer Webseiten und Datenbanken untersagt",
+          "link": "https://www.experteer.de/terms/terms_of_use",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "t3n",
+      "address": "https://t3n.de/jobs",
+      "country": "DE",
+      "local": true,
+      "default": true,
+      "note": "The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "yeebase ist alleiniger Rechtsinhaber der Vervielfältigungs-, Verbreitungs-, Verarbeitungs- und sämtlicher Urheberrechte sowie des Rechts der unkörperlichen Übertragung und Wiedergabe der t3n-Website sowie der einzelnen in ihr enthaltenen Inhalte (The terms of the site name no automated reading. Its robots.txt closes the whole site to a long list of named crawlers, and it permits the job pages to a reader with no name of that list.)",
+          "link": "https://t3n.de/agb/",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "yeebase ist alleiniger Rechtsinhaber der Vervielfältigungs-, Verbreitungs-, Verarbeitungs- und sämtlicher Urheberrechte sowie des Rechts der unkörperlichen Übertragung und Wiedergabe der t3n-Website sowie der einzelnen in ihr enthaltenen Inhalte (The terms of the site name no automated reading. Its robots.txt closes the whole site to a long list of named crawlers, and it permits the job pages to a reader with no name of that list.)",
+          "link": "https://t3n.de/agb/",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "academics.de",
+      "address": "https://www.academics.de/",
+      "country": "DE",
+      "local": true,
+      "default": true,
+      "note": "The quote is a comment of the robots.txt of the site. The page of the terms was not found, so the terms were not read. The status for the reader type pages is for the ad page of a job that the agent found.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "The use of robots or other automated means to access academics.de or collect or mine data without the express permission of academics.de is strictly prohibited.",
+          "link": "https://www.academics.de/robots.txt",
+          "read": "2026-12-28"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "The use of robots or other automated means to access academics.de or collect or mine data without the express permission of academics.de is strictly prohibited.",
+          "link": "https://www.academics.de/robots.txt",
+          "read": "2026-12-28"
         }
       }
     },

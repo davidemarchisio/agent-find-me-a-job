@@ -60,8 +60,9 @@ The state of a region, from the tests that are saved in the sources of the pack:
   A source with no mark is global, so a region is never ready with only global sources.
 - Allowed access is the state allowed. A source that the user switched on counts as working,
   and never as local with allowed access. A reader that setup switched on by default (the mark
-  "by_default" of its status: a reader of the five large sites) counts as local when its entry
-  has the mark "local". Its state stays forbidden.
+  "by_default" of its status: a reader of the five large sites, or a job site of the shared pack
+  that an agent in a browser reads) counts as local when its entry has the mark "local". Its
+  state stays as it is: unclear or forbidden.
 - One such reader counts as local with no mark in its entry: the reader of a site of
   COUNTRY_SITES. Such a site has one site for each country, and the reader searches the site
   of the country of the pack: each ad that it gives has its link on that site. A site with one

@@ -51,7 +51,7 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 
 - The filters that need no model are in `scripts/job_flags.py`. Each one reads its values from the settings: no place, no word and no amount is in code.
 - The state of the search is one SQLite file (`scripts/job_state.py`): one row for each employer, title and place. `scripts/job_same.py` groups the rows into jobs, and each caller groups through it.
-- The weekly search starts the agents search in its own process (`scripts/job_agent_sources.py`): one agent in a browser for each source with the reader type `browser`, each with its own browser (`scripts/browser.sh`).
+- The weekly search starts the agents search in its own process (`scripts/job_agent_sources.py`): one agent in a browser for each source with the reader type `browser`, each with its own browser (`scripts/browser.sh`). A source of a shared pack with `"default": true` is on by default for it: `scripts/setup_sources.py start` writes the switch. The agents search reads the leakage sample last (`scripts/job_leakage.py`), and the report of the sample is the field `leakage` of its log.
 - A search writes the state file only while it holds the lock file in the folder of the runs.
 
 ### The readers and the check before each request

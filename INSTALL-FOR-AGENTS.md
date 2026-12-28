@@ -110,7 +110,7 @@ Setup needs the user at these places. Ask at that place, say what you wait for, 
 | `cv` | Approves the contact data and the languages. Answers the flagged facts. Reads the compiled CV and accepts it. Puts certificates and references into the folder of the documents, and approves the label of each file. |
 | `region` | Gives one approval before the research: it is the first costly step. Accepts or changes the rules. Reads one sample letter. |
 | `targets` | Accepts or changes the titles. Names wanted and unwanted work, the lowest pay (or "skip"), and the rules of the user (or "none"). |
-| `sources` | Chooses which sources of the group "your choice" to switch on; the default is none. Says which readers of the five large sites to switch off. Names the ads in the wrong place of the score check. |
+| `sources` | Chooses which sources of the group "your choice" to switch on; the default is none. Says which readers of the five large sites, and which job sites for an agent in a browser, to switch off: both groups are on by default. Names the ads in the wrong place of the score check. |
 | `accounts` | Answers "May I read your job mail?" and "Create these labels?". Installs the browser extension of the agent program in the profile of the job browser, and signs in to it. With no extension, setup records "forms by hand" and goes on. |
 | `forms` | Answers four optional lines, or writes "skip". |
 | `trial` | Gives one approval to start. Gives two values of `/usage` before and after, or none. Accepts or changes the limits. |

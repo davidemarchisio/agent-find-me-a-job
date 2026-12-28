@@ -305,7 +305,7 @@ Exit 1: the command did not do its work (no proposal for `accept`, no list for `
 
 ### `scripts/job_leakage.py`
 
-The leakage sample. No argument: the sample of this week, one JSON line for each source. It starts no agent. An argument is not read.
+The leakage sample. No argument: the sample of this week, one JSON line for each source. It starts no agent. An argument is not read. The sample is on with 3 sources a week (`profile.search.leakage_sample`; 0 turns it off). The agents search reads it, and its log `pass.json` holds the report in the field `leakage`. Exit 1: the sample is on and has no source, or a setting cannot be read.
 
 ### `scripts/job_alerts.py`
 

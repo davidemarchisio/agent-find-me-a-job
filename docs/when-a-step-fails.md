@@ -48,7 +48,8 @@ A step of setup that stopped at a limit goes on later: type `/setup` again. Setu
 | "refused: the link goes to a site of a job source that is not switched on. I do not open it. Give me the employer's own link or the text of the ad." | A job that you gave by a link | Give the link of the employer, or paste the text of the ad |
 | "no state of the search yet: run a search first" | A tool reads the state of the search, and no search ran | Run a search |
 | "no sweep closed a role: nothing to undo" | The undo of the expiry sweep found no sweep | Nothing |
-| "The leakage sample is off." | The sample is an option | Nothing, or turn it on with the command that the message names |
+| "The leakage sample is off: you set it to 0." | You turned the sample off | Nothing, or turn it on with the command that the message names |
+| "The leakage sample is on and has no source" | No source is on for an agent in a browser, or a status file has a problem | Run `python3 scripts/sources.py check PACK`, then start the sources step again: `/setup sources` |
 
 ## One application
 

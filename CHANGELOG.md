@@ -9,6 +9,9 @@ Each entry has the date, the changes, and the line "What you must do". Take a ne
 - The first version: the setup, the search for jobs, the CV and the letter for one ad, the application up to your yes, the tracker and the update.
 - The section "What works in this version" of `README.md` gives the state of each part.
 - The readers of the five large job sites are on by default. You can switch each of them off.
+- The job sites that an agent in a browser reads in the weekly search are on by default too. For Germany these are StepStone, Interamt, JOIN, Wellfound, Welcome to the Jungle, Experteer, t3n and academics.de, and XING. The status of each stays as it was read, and you can switch each of them off. The section "Change your sources" of `README.md` has the table.
+- The leakage sample is on: each week the agents search reads 3 more sources in full, to find the jobs that the searches by title missed. Its report is in the log of the agents search. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off.
+- The start values of the token limits fit the agents and the sample: 60 million tokens a week for the agents, and 90 million as the week value that only warns. One agent stops at 5 million tokens, as before.
 - The UK has a source pack. The folder `docs/` has the documentation.
 
 The test runs of the build found faults. These were repaired before this version:

@@ -69,7 +69,8 @@ Read this first: the three full runs of this version are missing. In such a run 
 | The search, the CV and the letter for text in a script other than Latin | all | not in this version | Latin letters only |
 | Search: the feed readers, the API readers, the ATS readers, the employer-page reader, the page reader | all | built, not tested live | `scripts/test_job_sources.py`, `scripts/test_fetch_ats.py`, `scripts/test_job_employer.py`, `scripts/test_job_fetch.py`. No test of this repo makes a live request. In the build, setup tested sources of three countries live on 2026-12-26: the section "Regions" has the counts |
 | Search: the Adzuna reader | all | built, not tested live | `scripts/test_job_sources.py`. The reader is off until one test with a real key |
-| Search: the agents in a browser | all | built, not tested live | `scripts/test_job_agent_sources.py` |
+| Search: the agents in a browser | all | built, not tested live | `scripts/test_job_agent_sources.py`. The Germany pack has eight job sites for an agent, on by default: the section "Change your sources" names them. No agent read one of them in the build |
+| Search: the leakage sample, 3 sources a week that an agent reads in full | all | built, not tested live | `scripts/test_job_leakage.py`, `scripts/test_job_agent_sources.py`. It is on by default, and no agent read a sample in the build |
 | Search: the reader of job alert emails | all | built, not tested | `scripts/test_job_alerts.py`. No run had a real mail account |
 | Search: the filters, the scores, one job across sources, the daily and the weekly search, the applied roles against the job cards | all | tested | The skill `.claude/skills/job-search/SKILL.md` says how an agent runs a search. `scripts/test_job_flags.py`, `scripts/test_job_scorer.py`, `scripts/test_job_same.py`, `scripts/test_job_pass.py`, `scripts/test_job_run.py`, `scripts/test_job_sweep.py`, `scripts/test_job_applied.py` |
 | Search: score the saved roles again after the scoring rules changed (`python3 scripts/job_rescore.py`, `--dry` for the counts only) | all | built, not tested live | `scripts/test_job_rescore.py`. No run called a model |
@@ -100,7 +101,7 @@ Read this first: the three full runs of this version are missing. In such a run 
 
 No region of this version is called "ready" for all professions or for your titles. A test of the build gave the state "ready" for three regions, each for the titles of one invented person on one day, and no more than that. The state of a region is found on your computer, for your titles, on that day: "ready" needs 3 working sources, and 2 of them must be sources of the country itself. If not, the state is "limited" or "by hand only". The Indeed reader counts as a source of the country, because it searches the Indeed site of your country. The LinkedIn reader does not count: LinkedIn has one address for all countries. In each state you can go on with the jobs that you add by hand.
 
-- **Germany** has a source pack, `regions/de/sources.json`. It is not "ready" for all professions. In the test of 2026-12-26, with the titles of a warehouse manager, 4 sources worked, and each of them gave the search job cards: the readers of the Bundesagentur für Arbeit, Glassdoor, Indeed and LinkedIn. No source of the pack file itself gave 5 ads for these titles. One daily search gave 22 job cards. For these titles on that day the state on the test computer was "ready"; this is no promise for your titles. The pack file holds the state of its last test. Setup tests each source again on your computer.
+- **Germany** has a source pack, `regions/de/sources.json`. It is not "ready" for all professions. In the test of 2026-12-26, with the titles of a warehouse manager, 4 sources worked, and each of them gave the search job cards: the readers of the Bundesagentur für Arbeit, Glassdoor, Indeed and LinkedIn. No source of the pack file itself gave 5 ads for these titles. The eight job sites of the pack that an agent in a browser reads were not part of that test. One daily search gave 22 job cards. For these titles on that day the state on the test computer was "ready"; this is no promise for your titles. The pack file holds the state of its last test. Setup tests each source again on your computer.
 - **The UK** has a source pack, `regions/uk/sources.json`. It is not "ready" for all professions: it was made with the titles of a nurse, and the two working sources of the pack file are for health work. In the test of 2026-12-26, 4 sources worked: NHS Jobs, the job pages of the care employer Priory, and the readers of Indeed and LinkedIn. One daily search gave 36 job cards: 34 from Indeed, 1 from NHS Jobs and 1 from LinkedIn. Priory gave none: it had no ad for these titles in the 3 days of the search. For these titles on that day the state on the test computer was "ready"; this is no promise for your titles. Setup tests each source again on your computer.
 - **US, the Nordic countries, remote work:** conventions only, with no source pack. Setup looks for the sources. No test was made for them.
 - **Each other country:** setup builds the conventions and the sources on your computer. Tested live for Brazil only: in the test of 2026-12-26, with the titles of an accountant, 4 sources worked (one recruiter, one job board, and the readers of Indeed and LinkedIn). One daily search gave 29 job cards: 19 from Indeed, 8 from the recruiter and 2 from the job board. LinkedIn gave none. For these titles on that day the state on the test computer was "ready"; this is no promise for your titles. No other country was tested live.
@@ -113,7 +114,7 @@ What is known with no figure:
 
 - Each step uses the tokens of your Claude plan. The provider publishes no token number for a plan.
 - The cost grows with the number of sources and of ads, not with the plan.
-- The limits of your profile stop the work before a costly step: `python3 scripts/limits.py status` shows them. Setup starts with low values.
+- The limits of your profile stop the work before a costly step: `python3 scripts/limits.py status` shows them. The start values are in `docs/limits-cost-privacy.md`: 60 million tokens a week for the agents in a browser, which holds the agents and the leakage sample.
 - Setup saves after each part. A usage limit of the plan loses nothing.
 
 ## Job sources: the duty to name them
@@ -134,6 +135,24 @@ The sources of your pack are in your own file, `my/region/<pack>/sources.json`. 
 - **Add a source:** `python3 scripts/setup_sources.py add PACK JSON`, in a run of `/setup sources`. The easy way: ask your assistant to add the site. It reads the terms of the site first and saves the source with its status.
 - **Remove a source that you added:** `python3 scripts/setup_sources.py remove PACK ADDRESS`. A source of the shared pack and a reader of the five sites are not removed: switch them off.
 - **Switch a source on or off:** `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off`. For a reader of the five sites: `python3 scripts/setup_sources.py optional PACK SOURCE READER on` or `off`. A blocked source and a source with no reader have no switch.
+
+### The job sites that an agent in a browser reads
+
+The weekly search starts one agent in a browser for each of these sites of the Germany pack. Each is on by default: setup writes the switch into your sources file at the start of the sources step, with no question. You can switch each off with the `switch` command above. The status of a site stays as the pack names it, with the quoted sentence: the switch never makes it "allowed". No agent read one of these sites in the build of this version.
+
+| Site | Status | What was read on 2026-12-28, or before |
+|---|---|---|
+| StepStone | unclear, on by default | The robots.txt. The page of the terms showed no text of the terms |
+| Interamt | unclear, on by default | The robots.txt. It closes the path of the terms, so the terms were not read |
+| JOIN | allowed | The terms for candidates, and the robots.txt |
+| Wellfound | forbidden, on by default | The terms |
+| Welcome to the Jungle | unclear, on by default | Nothing. The page reader could not read the robots.txt of the site, so it opened no page |
+| Experteer | forbidden, on by default | The terms |
+| t3n | unclear, on by default | The terms, and the robots.txt |
+| academics.de | forbidden, on by default | The robots.txt, which holds the deciding sentence. The page of the terms was not found |
+| XING | forbidden, on by default | The terms. Its reader is in the folder `optional/restricted-sources/`: see the next section |
+
+The agent reads list pages only and uses no login. The page reader then reads the ad page of each job that the agent found, so each of these sites has a second status, for the reader type `pages`, with the same state and the same switch by default.
 
 ## The five sources whose terms forbid automated reading
 

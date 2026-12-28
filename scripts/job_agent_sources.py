@@ -20,6 +20,9 @@ The rules:
   uses no login. The search reads the ad later by its link (scripts/job_pass.py).
 - A source is read only when its status for the reader type browser is on (scripts/sources.py) and
   its host is not on the list of hosts that are not read. For each other source no agent starts.
+- The job sites of the shared pack with the mark "default" are on by default: setup writes the
+  switch into the sources file of the user at the start of the sources step, and the user can
+  switch each of them off (scripts/setup_sources.py). Their state stays unclear or forbidden.
 - One of the five sources whose terms forbid automated reading (sources.restricted) follows the
   same rule: an agent reads it only when its entry for the reader type browser is on. Setup writes
   such an entry with the switch on (on by default), and the user can switch it off. With no entry
@@ -396,7 +399,8 @@ def sources(today, days=8, agent=None, meter=None, first=(), sample=(), ports=No
             entries.setdefault(key, {"name": name, "url": source["address"], "make": prompt,
                                      "reason": refusal(items, source), "places": places, "pack": pack})
     for key, name, url, make, pack in sample:
-        entries.setdefault(key, {"name": name, "url": url, "make": make, "reason": None, "places": [], "pack": pack})
+        entries.setdefault(key, {"name": name, "url": url, "make": make, "reason": None, "pack": pack,
+                                 "places": optional(f"region.{pack}.country_names", [])})
 
     def one(key, e):
         def fetch():

@@ -231,6 +231,36 @@
       "link": "https://www.stepstone.de/"
     },
     {
+      "name": "Wellfound",
+      "kind": "job source",
+      "values": ["wellfound.com"],
+      "link": "https://wellfound.com/"
+    },
+    {
+      "name": "Welcome to the Jungle",
+      "kind": "job source",
+      "values": ["app.welcometothejungle.com", "www.welcometothejungle.com", "welcometothejungle.com"],
+      "link": "https://www.welcometothejungle.com/"
+    },
+    {
+      "name": "Experteer",
+      "kind": "job source",
+      "values": ["www.experteer.de", "experteer.de"],
+      "link": "https://www.experteer.de/"
+    },
+    {
+      "name": "t3n",
+      "kind": "job source",
+      "values": ["t3n.de"],
+      "link": "https://t3n.de/jobs"
+    },
+    {
+      "name": "academics.de",
+      "kind": "job source",
+      "values": ["www.academics.de", "academics.de"],
+      "link": "https://www.academics.de/"
+    },
+    {
       "name": "Bundesagentur für Arbeit",
       "kind": "job source",
       "values": ["www.arbeitsagentur.de", "arbeitsagentur.de", "rest.arbeitsagentur.de"],

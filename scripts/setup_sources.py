@@ -62,7 +62,7 @@ Exit 3 means "save and stop": a limit is reached. All that was checked is saved.
 
 The rules:
 - The two limits: computer.loops.source_candidates (20 at the start) checked candidates, and
-  profile.limits.agents_week_tokens (15M at the start) tokens. At a limit `add` saves nothing
+  profile.limits.agents_week_tokens (60M at the start) tokens. At a limit `add` saves nothing
   new. The run counts the tokens that the command reports with `tokens`. It cannot measure
   the tokens of the session by itself.
 - Each `add` and each `test` saves at once, with one new file that replaces the old one. A
@@ -85,6 +85,12 @@ The rules:
   each status of the entry, and it names these readers in "on by default". It does so one
   time: an entry that the file holds is never written again, so a reader that the user
   switched off stays off. The state stays as the entry names it (unclear or forbidden).
+- A second group is on by default: each source of the shared pack (the folder regions/) with
+  the mark "default". These are the job sites that an agent in a browser reads in the weekly
+  search. `start` switches them on at the begin of a new run, with the mark "by_default" in
+  each status that is unclear or forbidden, and it adds a source that the file of the user
+  does not hold. A source whose status holds a switch stays as it is: the "off" of the user
+  is kept. The state stays as the pack names it.
 - A reader with no "default" is off until the user switches it on: `optional ... on` copies
   its entry into the sources file of the pack. The switch sets each status of the entry.
 - The switch of a source is the act of the user (sources.py switch). An allowed source is on,
@@ -253,10 +259,45 @@ def stop_reason(pack):
     return ""
 
 
+def _pack_defaults(pack, items):
+    """Switch on each source of the shared pack that has the mark "default": the names of the sources that
+    were changed. A source that the file of the user does not hold is added. A status that is unclear or
+    forbidden gets the switch and the mark "by_default". A source whose status holds a switch (the user
+    set it, or a run before wrote it) and a blocked source stay as they are. A saved source of the same
+    address with another reader type gets the reader type of the pack, and it loses the test of the old
+    reader."""
+    written = []
+    for one in _shipped(pack):
+        if one.get("default") is not True or sources.problems([one]) or one["reader"] not in one["status"]:
+            continue
+        saved = next((s for s in items if s["address"] == one["address"]), None)
+        old = saved["status"].get(one["reader"], {}) if saved else {}
+        if saved and ("switched_on" in old or old.get("state") == "blocked"):
+            continue
+        entry, changed = saved or {name: value for name, value in one.items() if name != "status"}, not saved
+        entry.setdefault("status", {})
+        if entry["reader"] != one["reader"]:
+            entry = {name: value for name, value in entry.items() if name not in FROM_TEST}
+            entry.update(reader=one["reader"], **({"note": one["note"]} if "note" in one else {}))
+            items[items.index(saved)], changed = entry, True
+        for reader, status in one["status"].items():
+            before = entry["status"].get(reader)
+            if before is None or (before.get("state") in sources.SWITCH and "switched_on" not in before):
+                new = {**status, **({"switched_on": True, "by_default": True} if status["state"] in sources.SWITCH else {})}
+                changed = changed or new != before
+                entry["status"][reader] = new
+        if not saved:
+            items.append(entry)
+        if changed:
+            written.append(f"{one.get('name') or sources._host(one['address'])} ({one['reader']})")
+    return written
+
+
 def write_default_readers(pack):
     """Write the entry of each reader that is on by default into the sources file of the pack, when
     the file does not hold it: the names of the readers that were written. An entry that the file
-    holds stays as it is, so a reader that the user switched off stays off."""
+    holds stays as it is, so a reader that the user switched off stays off. The same holds for the
+    sources of the shared pack with the mark "default" (_pack_defaults)."""
     items = sources.load(pack)
     written = []
     for one in optional(pack).get("switches", ()):
@@ -265,6 +306,7 @@ def write_default_readers(pack):
                 status.update(switched_on=True, by_default=True)
             items.append(one["entry"])
             written.append(f"{one['name']} ({one['reader']})")
+    written += _pack_defaults(pack, items)
     if written:
         _save(pack, items)
     return written
@@ -623,14 +665,19 @@ def switch(pack, address, value):
     return sources.shown(source["status"][source["reader"]])
 
 
-def _shared(pack):
-    """The addresses of the sources of the shared pack of this name: the file of the repo, not of the user."""
+def _shipped(pack):
+    """The sources of the shared pack of this name: the file of the repo, not of the user."""
     try:
         with open(os.path.join(settings.ROOT, "regions", pack, "sources.json"), encoding="utf-8") as f:
             items = json.load(f).get("sources")
     except (OSError, ValueError, AttributeError):
-        return set()
-    return {source.get("address") for source in items if isinstance(source, dict)} if isinstance(items, list) else set()
+        return []
+    return [source for source in items if isinstance(source, dict)] if isinstance(items, list) else []
+
+
+def _shared(pack):
+    """The addresses of the sources of the shared pack of this name."""
+    return {source.get("address") for source in _shipped(pack)}
 
 
 def remove(pack, address):

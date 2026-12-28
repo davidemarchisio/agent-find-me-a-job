@@ -14,6 +14,7 @@ Python:   load(pack)                        the sources of a pack; SourcesError 
           off(items, url)                   True when no reader type may open the host
           load_all()                        the sources of each pack of the user
           restricted(url)                   True for a host of one of the five sources
+          never_sampled(url)                True for a host that the leakage sample never reads
           covered(items, url, reader)       True when robots.txt is covered by a switch
 Commands: sources.py check PACK
           sources.py status PACK                        address, reader type, status as it is shown
@@ -35,6 +36,7 @@ The file is <personal folder>/region/<pack>/sources.json. Setup writes it. One s
      "local": true,                      only for a source of the country; with no mark it is global
      "platform": "...",                  only when sources on other hosts are one platform: they count as one
      "test": {"state": "works", ...},    the result of the test "a source works" (scripts/source_works.py)
+     "default": true,                    only for a source of a shared pack that setup switches on by default
      "note": "...",                      only when the user must know more: what the source is for, a duty
      "status": {"pages": {"state": "forbidden",
                           "quote": "the deciding sentence, quoted",
@@ -55,6 +57,12 @@ The rules:
   entries with the switch on and the mark "by_default". Their state stays forbidden, and it is
   shown as "forbidden, on by default". The user can switch each of them off, and the first
   switch of the user removes the mark.
+- A second group is on by default: the job sites of a shared pack that an agent in a browser reads
+  in the weekly search. Such a source has the mark "default" in the pack. Setup writes the switch
+  and the mark "by_default" into each status of it that is unclear or forbidden. The state stays
+  as the pack names it, and it is shown as "unclear, on by default" or "forbidden, on by default".
+  The user can switch each of them off.
+- The leakage sample (scripts/job_leakage.py) reads no source of NEVER_SAMPLED.
 - A status is valid for 90 days from the date read. After that it is shown as expired, and the
   user starts the new read. To expire changes no switch.
 - The list has one entry for each host of a source and each reader type that is not on for
@@ -82,9 +90,10 @@ READERS = ("api", "pages", "browser", "alert", "connector", "hand")
 STATES = ("allowed", "unclear", "forbidden", "blocked")
 SWITCH = ("unclear", "forbidden")  # the states that the user can switch on
 TESTS = ("works", "fails", "needs a reader")  # the states of the test of a source
-OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test")
+OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default")
 VALID_DAYS = 90
 RESTRICTED = ("linkedin", "indeed", "glassdoor", "xing", "arbeitsagentur")  # a part of the host name, between two dots
+NEVER_SAMPLED = ("linkedin",)  # of RESTRICTED: no agent in a browser reads the whole job list of such a site
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -189,6 +198,11 @@ def not_read(items):
 def restricted(url):
     """True when the host of the address holds the name of one of the five sources."""
     return any(part in RESTRICTED for part in (_host(url) or "").split("."))
+
+
+def never_sampled(url):
+    """True when the host of the address holds a name of NEVER_SAMPLED."""
+    return any(part in NEVER_SAMPLED for part in (_host(url) or "").split("."))
 
 
 def may_open(items, url, reader):
@@ -302,6 +316,7 @@ def problems(items):
             "local": lambda v: isinstance(v, bool),
             "platform": lambda v: isinstance(v, str) and v.strip(),
             "test": _test,
+            "default": lambda v: v is True,
         }
         for field, good in checks.items():
             if field not in source:
