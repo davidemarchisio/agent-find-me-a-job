@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import types
 import unittest
 from unittest import mock
 
@@ -59,6 +61,14 @@ class Tmux:
             if args[4] == batch.EXIT:
                 del self.panes[args[2]]
         return ""
+
+
+@contextlib.contextmanager
+def no_pause():
+    """The pauses of the batch tool, with no wait. Only the name in that file is replaced: the module subprocess
+    waits with time.sleep too, and more often on a computer with much work."""
+    with mock.patch.object(batch, "time", types.SimpleNamespace(monotonic=time.monotonic, sleep=mock.Mock())) as clock:
+        yield clock.sleep
 
 
 class Case(unittest.TestCase):
@@ -105,7 +115,7 @@ class BatchTest(Case):
         for number in range(6):
             self.row(f"Beispiel {number} AG")  # six applications of this week
         self.cards(3)
-        with mock.patch.object(batch.time, "sleep"):
+        with no_pause():
             self.assertEqual(self.call(batch.loop, 2), 0)
         self.assertEqual(sorted(self.tmux.panes.values()), ["1", "2", "3"])
         self.assertNotIn("limit of applications", self.out)
@@ -116,7 +126,7 @@ class BatchTest(Case):
         settings.set("profile.limits.applications_week", 2)
         self.row("Beispiel Logistik AG")  # one application of this week
         self.cards(3)
-        with mock.patch.object(batch.time, "sleep") as pause:
+        with no_pause() as pause:
             self.assertEqual(self.call(batch.loop, 3), batch.limits.STOP)
         pause.assert_not_called()  # no second cycle
         self.assertEqual(list(self.tmux.panes.values()), ["1"])
@@ -149,7 +159,7 @@ class BatchTest(Case):
         settings.set("computer.loops.batch_cycles", 2)
         settings.set("computer.loops.batch_pause_seconds", 7)
         self.cards(3)
-        with mock.patch.object(batch.time, "sleep") as pause:
+        with no_pause() as pause:
             self.assertEqual(self.call(batch.loop), 0)
         pause.assert_called_once_with(7)
         self.assertEqual(list(self.tmux.panes.values()), ["1"])  # the card of a session that runs is not started again
@@ -224,7 +234,7 @@ class BatchTest(Case):
 
     def test_a_session_submits_with_the_application_command_and_nothing_starts_the_command_for_left_forms(self):
         folder = os.path.join(ROOT, ".claude", "commands")
-        for name in ("setup.md", "apply.md"):
+        for name in ("setup.md", os.path.join("..", "setup-text.md"), "apply.md"):
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 text = f.read()
             self.assertNotIn("apply-submit", text, name)  # only the user starts the command for the forms that were left open
@@ -256,7 +266,7 @@ class BatchTest(Case):
             if args[0] == "send-keys" and args[-1] == batch.SENT:
                 del self.tmux.panes[args[2]]
             return got
-        with mock.patch.object(batch, "tmux", tmux), mock.patch.object(batch.time, "sleep") as pause:
+        with mock.patch.object(batch, "tmux", tmux), no_pause() as pause:
             self.call(batch.sent, ["1"])
         self.assertIn("#1: session closed", self.out)
         self.assertNotIn("not moved", self.out)

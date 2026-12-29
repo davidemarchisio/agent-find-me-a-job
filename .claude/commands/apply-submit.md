@@ -36,7 +36,7 @@ When no card is left, stop.
 
 ## Step 2: Read the forms
 
-The forms are in the open tabs of the form browser, where the application command left them. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. With no saved ID, ask the user which browser is the form browser.
+The forms are in the open tabs of the form browser, where the application command left them. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. With no saved ID, ask the user which browser is the form browser. One case needs no ID: when `python3 scripts/settings.py get computer.forms` prints `port`, your session has no browser extension, and each act of this command is one command of `scripts/form_port.py` (`tabs`, `tab ID`, `read`, `check FIELD`, `click FIELD`). The tool works on the port of the form browser and in no other browser.
 
 For each card that is left, find the tab of its form and read it. Change nothing. Write down:
 

@@ -72,8 +72,9 @@ For: the profile and the CV. Long. You answer the flagged facts and read the CV 
 
 - Setup reads the CV one time. It writes each fact in the words of your CV, and it adds nothing.
 - Sensitive data on the old CV is listed and not saved, unless you say a clear yes: gender, disability status, health, date of birth, nationality, marital status, religion, criminal record, current or past salary.
-- You approve the contact data and the languages on one screen.
-- You answer only the flagged facts: a fact that is unclear, a fact that setup concluded, and a line with no number. You can skip the missing numbers.
+- You approve the contact data and the languages on one screen. The screen has two parts, "Contact data" and "Languages". The first part lists each line of the header of your CV: the name, the email, the phone, the postal address with the country, and, when your CV has them, your LinkedIn address, your GitHub address, a website and other lines. It names the optional lines that are empty, and you can add, change or remove a line. The line below the name is a default: each application gets its own line.
+- You answer only the flagged facts: a fact that is unclear or that conflicts with another one, and a fact that setup concluded. A line with no number is taken as your CV has it. "Keep all as they are" is an answer.
+- After the compile, setup opens the PDF for you, and it shows the place of the file in the form that your system opens.
 - Setup writes `my/facts.md`, the files of `my/sections/` and `my/cv.tex`, and it compiles the CV. You read `my/cv.pdf` and accept it. A short CV is normal: setup never adds content to fill a page.
 - You put certificates and references into `my/documents/`. You approve the label of each file: a wrong label sends the wrong file to an employer.
 - With no CV file, the interview asks 7 fixed questions and 2 for each job. Each question can be "later".
@@ -85,16 +86,18 @@ For: the rules and the tone of applications in your country. Long: it is agent w
 - One approval comes before the research, because this is the first costly step. From here on the limits hold, also for setup itself.
 - When a folder of `regions/` names your country, setup copies that pack to `my/region/<pack>/`. Each change that you make is saved in your copy.
 - When no pack is shipped for your country, setup builds one on your computer: it reads how people apply, on the pages of the employment service, of universities and of employers. Each rule keeps the links of the pages that were read.
-- You see the weak rules first: those with one source or none. You accept the rules, or you change them.
+- You see the weak rules first: those with one source or none. For a shipped pack, you accept the rules, or you change them.
+- For a pack that setup builds, you judge no rule: setup shows the rules that it uses, each with its links. It asks you only where two sources do not agree (one question with the two versions), and for a personal choice such as a photo on the CV. You can change each rule at any time: say the rule and its new text, or type `/setup region`.
 - You read one sample letter and say if the tone is right.
 
 ### 5. targets
 
-For: the job titles that the search looks for, and your own rules. Short, four questions.
+For: the job titles that the search looks for, and your own rules. Short, five questions.
 
 - Setup proposes the titles from your CV. You accept them or change them.
 - It asks which work you want more of and which you want no more.
-- It asks for the lowest pay that you take. You can skip it. Ads that state less are dropped, and ads that state no pay are kept.
+- It asks for the levels that you do not want. A job of such a level gets no job card.
+- It asks for the lowest pay before tax that you take. You can skip it. A job is dropped when the highest pay that its ad states is more than 10 percent below the lowest pay. It is kept with a flag when its highest pay is below the lowest pay by 10 percent or less. It is kept with no flag when the stated range includes the lowest pay or lies above it. An ad that states no pay is kept. A pay that an ad states for one month is counted for one year by the rule of your region: the region pack holds how many payments one year has.
 - It writes the first scoring rules to `my/search/scoring-rules.md`. Without scoring rules no job is scored.
 - It makes `my/rules.md` and asks one time for your rules. Each agent reads this file last.
 
@@ -104,9 +107,9 @@ For: the job sources of the region, each with its terms and a test. Long: it is 
 
 - Setup finds candidates, reads their terms and their robots.txt, and saves each source with its status: allowed, unclear, forbidden or blocked.
 - It tests each source that is on, and it saves the state of the region: ready, limited or by hand only. The file `sources-and-regions.md` says what these words mean.
-- Each source that setup finds is on by default, and its status stays as its terms say. You see the sources in four groups: on, your choice, off, blocked. You can switch each source off: it is then in the group "your choice".
+- Each source that setup finds is on by default, and its status stays as its terms say. You see the sources in plain words: the name of each source, what is read, on or off, and what its terms say. One command shows the quoted sentence of the terms of each source. You can switch each source off.
 - You see the readers of the five large job sites with their texts. They are on by default, and you can switch each off. The job sites of the pack that an agent in a browser reads are on by default too: for Germany these are eight sites, such as StepStone and Interamt. An employer whose career site no script can read is saved for an agent in a browser in the same way.
-- Last comes the score check: you see 10 real scored ads as a ranked list, and you name the ads in the wrong place. It has 2 rounds at most.
+- Last comes the score check: your assistant reads 10 ads in full and corrects the scoring rules first. Then you see 10 real scored ads as a ranked list, and you name the ads in the wrong place. It has 2 rounds at most.
 - A limit, a region with too few sources and an open score check never stop setup.
 
 ### 7. accounts
@@ -115,17 +118,21 @@ For: the mail of the job search and the form browser. Short. On the screen, setu
 
 - Setup asks "May I read your job mail?". With a yes it finds the senders of job alert emails and makes a read test. With a no, no mail is read.
 - After a yes it asks "Create these labels?" for the three mail labels.
-- It finds a supported browser, gives it a profile of its own and a free port, and saves them in `my/computer.json`.
-- You install the browser extension of Claude Code in that profile by hand, and you sign in to it. Setup never reads, types or copies a password.
-- When the extension gives no answer, setup records "forms by hand" and goes on. `/setup browser` tries again at any time.
+- Before the browser part, setup asks if you are at this computer now. With "no", it opens no window, the step has the state "open", and `/setup browser` does the browser part at a later time. The trial then tests the search, the documents and the answer file, and it fills no form.
+- It asks one question: where the forms are filled. "Your browser" is the browser that you use, with the browser extension of Claude Code and your logins to the portals: there is nothing to install. Setup opens one page of this computer in it, to prove that the extension answers, and saves the device ID of that browser. No script reads a cookie or a password of your browser, and no reader of a job source uses it.
+- "New" is a new, empty profile: setup finds a supported browser, gives it a profile of its own and a free port, and saves them in `my/computer.json`. You install the browser extension of Claude Code in that profile by hand, and you sign in to it. Setup never reads, types or copies a password.
+- `python3 scripts/settings.py get computer.forms` says which one the forms use: `own browser`, `browser` (the new profile; `computer.browsers.form_browser` and `computer.profiles.form_browser` name the program and the folder), `port` (the new profile, with no extension) or `by hand`. To change it, type `/setup browser`: it asks the question again. The login helper works only with the new profile.
+- Three ways fill a form, in this order: the browser extension of your agent program, the port of the job browser, and "forms by hand". The port way is for an agent program with no browser extension: the agent runs the commands of `scripts/form_port.py`, which drive the job browser of the new profile through its debugging port. It needs the program agent-browser, which the computer step installs. It has no stealth mode and no changed client name, and it solves no captcha.
+- When the extension gives no answer, setup tests the port way on a page of this computer: `python3 scripts/form_port.py test`. When the test passes, `computer.forms` is `port`. When it fails, setup records "forms by hand" and goes on. `/setup browser` tries again at any time, and `python3 scripts/setup_state.py status` names the way that you have, below the accounts step.
+- To change the way by hand: `python3 scripts/form_port.py test` saves `port` after its test, and `python3 scripts/setup_browser.py by-hand` saves `by hand`. The port way does not work in your own browser, which has no port.
 - Setup shows one screen about sending and submitting, one time. Four parts of an application are on: the agent submits the filled form, it ticks a required box of a data and privacy policy, it makes a new account on a portal with the login helper, and it sends the email of an application. You answer "ok", or you switch each part off. The agent solves no captcha, with each answer.
-- On Linux and WSL, and after your yes to the job mail, setup offers the timer of the tracker update, with "on" as the proposal: one run each week. You answer ok, another time, or later.
+- The timer of the tracker update (Linux and WSL, one run each week) is not offered in setup before its one run on a real mailbox: you start it by name, with `/setup timer`. There you answer ok, another time, or later.
 
 ### 8. forms
 
 For: the answers that many forms ask for. One optional screen.
 
-- The seven lines: the salary that you expect, the earliest start, if you move for a job, if you agree to a background check, how much you travel, and what the agent chooses in the fields "gender" and "disability status" of a form. For the last two, "prefer not to say" is an answer.
+- The eight lines: the salary that you expect, the earliest start, if you move for a job, if you agree to a background check, how much you travel, what the agent chooses in the fields "gender" and "disability status" of a form, and whether you may work in the countries of your search with no permit, and on what ground. For "gender" and "disability status", "prefer not to say" is an answer. Setup does not ask for your nationality.
 - "skip" is a valid answer. An empty answer stays empty: the application then leaves that field empty, and for a field that the form requires it blocks the job card with that one question.
 
 ### 9. trial
@@ -142,6 +149,7 @@ For: one small search and one application on a local test form, stopped before s
 |---|---|
 | `/setup check` | Tests everything and changes nothing |
 | `/setup browser` | The form browser parts of the accounts step |
+| `/setup helper` | Turns the login helper on or off: it types your logins into the portals of employers |
 | `/setup permissions` | Shows the allow rules and writes them after your yes |
 | `/setup permissions off` | Removes the allow rules of this system |
 | `/setup-accounts mail` | The question about the job mail, the senders and the read test |
@@ -154,7 +162,7 @@ Setup offers them after the trial. They are never in the main order.
 
 | What you type | What it does | State |
 |---|---|---|
-| `/setup portfolio` | Makes `my/portfolio/` from the templates of `latex/`, one page for each project | tested |
+| `/setup portfolio` | Makes `my/portfolio/` from the templates of `latex/`, the header with the name, the contact data and one line for the portfolio, then the projects one after the other, in groups when you want | tested |
 | `/setup cowork` | A tracker skill for Claude Desktop, and a hook that copies the PDF files of your applications to a folder that you name | built, not tested |
 
 ## What setup never asks

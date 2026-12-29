@@ -8,6 +8,7 @@ that file: each value in it is a value of the example person.
 Run: python3 scripts/test_setup_cv.py
 """
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -30,7 +31,7 @@ import setup_start  # noqa: E402
 import setup_state  # noqa: E402
 
 PERSON = os.path.join(ROOT, "examples", "person-de")
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 PACK = "de"  # the shipped pack of the country of the example person
 TOOLS = all(shutil.which(tool) for tool in ("pdflatex", "pdftotext"))
 BIRTH, STATUS = "01.02.1980", "ledig"  # invented sensitive values of an old CV
@@ -56,7 +57,7 @@ def the_read():
                     {"text": "Weniger Fehler in der Kommissionierung durch Kontrolle mit Scanner"}]},
                 {"title": "Schichtführer Lager", "where": "Probe Spedition KG, Musterstadt", "dates": "2014 bis 2019",
                  "flag": "unclear", "lines": [
-                     {"text": "Führung einer Schicht mit zehn Mitarbeitenden", "flag": ""},
+                     {"text": "Führung einer Schicht mit 10 Mitarbeitenden", "flag": ""},
                      NO_NUMBER]}]},
             {"name": "education", "heading": "Ausbildung", "entries": [
                 {"title": "Ausbildung zur Fachkraft für Lagerlogistik", "where": "Berufskolleg Musterstadt", "dates": "2009 bis 2012"}]},
@@ -126,6 +127,11 @@ class Read(Case):
         self.ok("text", self.cv)
         self.assertIn("Musterlager GmbH", self.out)
 
+    def test_the_form_of_the_read_is_printed_with_exit_0(self):
+        self.ok()  # the step tells the session to run the tool with no argument
+        self.assertIn("The read is one JSON object", self.out)
+        self.assertEqual(self.run_command("nothing"), 2)
+
     def test_a_file_with_no_text_asks_for_pasted_text(self):
         empty = os.path.join(self.my, "documents", "scan.txt")
         with open(empty, "w", encoding="utf-8") as f:
@@ -135,13 +141,40 @@ class Read(Case):
 
     def test_the_read_is_saved_and_the_report_holds_no_text_of_a_fact(self):
         self.ok("read", stdin=the_read())
-        self.assertIn("saved: 3 sections, 9 facts, 3 flagged", self.out)
-        for line in ("1.1.2: no number", "1.2: unclear", "1.2.2: no number"):
-            self.assertIn(line, self.out)
-        self.assertNotIn("1.2.1", self.out)  # an empty flag: the line needs no number
+        # The rule that decides a flag: unclear, or inferred. A line with no number is no flagged fact:
+        # the example person has 4 such lines and 1 flagged fact.
+        self.assertEqual(setup_cv.FLAGS, ("unclear", "inferred"))
+        self.assertIn("saved: 3 sections, 10 facts, 1 flagged", self.out)  # with the line of the languages
+        self.assertIn("1.2: unclear", self.out)
+        self.assertNotIn("no number", self.out)
+        for number in ("1.1.2", "1.2.1", "1.2.2"):
+            self.assertNotIn(number, self.out)
         self.assertNotIn("Lagerleiter", self.out)
         self.assertEqual(subprocess.run(["git", "-C", self.my, "status", "--porcelain"], capture_output=True, text=True).stdout,
                          "?? documents/\n")  # the draft is recorded; the CV file is the file of the user
+
+    def test_a_language_that_no_section_holds_gets_a_line_so_that_the_cv_prints_it(self):
+        self.ok("read", stdin=the_read())
+        self.assertIn("added: one line with the languages to section 3: no section of the read held them", self.out)
+        self.assertNotIn("Muttersprache", self.out)
+        with open(settings.path("cv-read"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["sections"][2]["entries"][-1]["lines"], [{"text": "Deutsch: Muttersprache. Englisch: gut."}])
+        # one language is on a line already: only the other one is added. Both on a line: nothing is added
+        read = the_read()
+        read["sections"][2]["entries"][0]["lines"].append("Deutsch als Muttersprache")
+        self.ok("read", stdin=read)
+        with open(settings.path("cv-read"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["sections"][2]["entries"][-1]["lines"], [{"text": "Englisch: gut."}])
+        read["sections"][2]["entries"][0]["lines"].append("Gutes Englisch")
+        self.ok("read", stdin=read)
+        self.assertNotIn("added", self.out)
+        # an own section for them is taken first. A read that has no place for the line is refused
+        first, rest = {"name": "languages", "heading": "Sprachkenntnisse", "entries": []}, the_read()["sections"]
+        self.ok("read", stdin={**the_read(), "sections": [first, *rest]})
+        with open(settings.path("cv-read"), encoding="utf-8") as f:
+            self.assertEqual(len(json.load(f)["sections"][0]["entries"]), 1)
+        self.assertEqual(self.run_command("read", stdin={**the_read(), "sections": rest[:2]}), 1)
+        self.assertIn("and no section `skills` that prints them", self.out)
 
     def test_a_read_of_another_form_is_refused_and_nothing_is_saved(self):
         wrong = [{}, {"sections": [{"name": "Experience", "heading": "x", "entries": []}]},
@@ -164,6 +197,10 @@ class Read(Case):
             (lambda r: r.update(person=[secret]), "`person` is not one object"),
             (lambda r: r["person"].update(age=secret), "`person` holds a field that is not one of: name, street"),
             (lambda r: r["person"].update(phone=[secret]), "person.phone is not a text"),
+            (lambda r: r["person"].update(linkedin=secret), "person.linkedin must be a web address"),
+            (lambda r: r["person"].update(website="https://" + secret), "person.website must be a web address"),
+            (lambda r: r["person"].update(extra=secret), "person.extra must be a list"),
+            (lambda r: r["person"].update(extra=[[secret]]), "an entry in person.extra is not a text"),
             (lambda r: r.update(languages=[secret]), "`languages` is not one object"),
             (lambda r: r["languages"].update(Deutsch=[secret]), "the level of a language is not a text"),
             (lambda r: r.update(origin="../" + secret), "`origin` is not the name of a file"),
@@ -201,7 +238,7 @@ class Parts(Case):
         self.assertEqual(self.out.splitlines()[-1], "go on with part 3")
         self.ok("read", stdin=the_read())
         self.ok("parts")
-        self.assertIn("part 8, the flagged facts: with no answer: 3", self.out)
+        self.assertIn("part 8, the flagged facts: with no answer: 1", self.out)
         self.assertEqual(self.out.splitlines()[-1], "go on with part 5")
         self.ok("contact")
         self.ok("parts")
@@ -212,7 +249,7 @@ class Parts(Case):
         self.ok("parts")
         self.assertIn("part 6, the work permit: answered", self.out)
         self.assertIn("part 8, the flagged facts: answered", self.out)
-        self.assertIn("part 11, the documents: files with no label: 1", self.out)
+        self.assertIn("part 11, the documents: each file has a label", self.out)  # the CV file that was read needs none
         self.assertEqual(self.out.splitlines()[-1], "go on with part 9")
         for value in ("nein, kein Visum", the_read()["person"]["name"], "cv.pdf"):
             self.assertNotIn(value, self.out)  # counts and names of parts only
@@ -231,16 +268,21 @@ class Parts(Case):
 
 
 class Answers(Case):
-    def test_a_fact_with_no_number_stays_without_a_number_when_the_user_skips_it(self):
-        self.ok("read", stdin=the_read())
+    def test_the_user_says_keep_all_as_they_are_one_time_and_a_line_with_no_number_stays_as_it_is(self):
+        read = the_read()
+        read["sections"][0]["entries"][0]["lines"][1]["flag"] = "inferred"
+        self.ok("read", stdin=read)
         self.ok("contact")
         self.assertEqual(self.run_command("write"), 1)  # a flagged fact has no answer yet
-        self.assertIn("3 flagged facts", self.out)
-        self.ok("skip")
-        self.assertIn("skipped: 2 lines", self.out)
-        self.ok("answer", "1.2", "--keep")
+        self.assertIn("2 flagged facts", self.out)
+        self.ok("skip")  # one answer for each flagged fact: "keep all as they are"
+        self.assertIn("kept: 2 flagged facts", self.out)
+        self.ok("flagged")
+        self.assertIn("no flagged fact is open", self.out)
         self.ok("write")
-        self.assertIn("  \\item " + NO_NUMBER + "\n", self.file("sections", "experience.tex"))
+        read["sections"][0]["entries"][0]["lines"][1]["flag"] = "no number"  # no flag of this tool
+        self.assertEqual(self.run_command("read", stdin=read), 1)
+        self.assertIn("  \\item \\textbf{Wareneingang}, Kommissionierung und Verladung\n", self.file("sections", "experience.tex"))
         self.assertIn("| " + NO_NUMBER + " | CV file, `documents/cv.pdf` |", self.file("facts.md"))
 
     def test_an_answer_gives_a_new_text_and_the_origin_is_the_person(self):
@@ -255,8 +297,8 @@ class Answers(Case):
         self.assertIn("line 1.1.3", self.out)  # a removed fact keeps its number
         self.ok("write")
         experience, facts = self.file("sections", "experience.tex"), self.file("facts.md")
-        self.assertIn("\\hfill 2015 bis 2019", experience)
-        self.assertIn("  \\item Budget von 100 \\% eingehalten\n", experience)
+        self.assertIn("{Probe Spedition KG, Musterstadt}{2015 bis 2019}", experience)
+        self.assertIn("  \\item \\textbf{Budget} von 100 \\% eingehalten\n", experience)
         self.assertNotIn("Scanner", experience + facts)
         self.assertIn("| Wareneingang für 40 Lkw am Tag | said by the person in setup |", facts)
         self.assertIn("| Schichtführer Lager, Probe Spedition KG, Musterstadt, 2015 bis 2019 | said by the person in setup |", facts)
@@ -334,6 +376,91 @@ class Files(Case):
         self.ok("identity")
         self.assertIn("{+49 30 23125 000}", self.file("identity.tex"))
 
+    def test_the_addresses_and_the_other_lines_of_the_cv_go_to_the_profile_and_to_identity(self):
+        read = the_read()
+        read["person"].update(linkedin="https://www.linkedin.com/in/max-mustermann-example/",
+                              github="github.com/max_mustermann-example",
+                              website="www.mustermann.example/lager?a=1&b=2#top",
+                              extra=["Portfolio: mustermann.example/lager_100%", "+49 30 23125 000"])
+        self.ok("read", stdin=read)
+        self.ok("contact")
+        for name in ("linkedin", "github", "website", "extra"):
+            self.assertEqual(settings.get(f"profile.person.{name}"), read["person"][name])
+        identity = self.file("identity.tex")
+        lines = ["\\newcommand{\\personemail}{max.mustermann@mustermann.example}",
+                 # the header shows a short text, and the link keeps the address as the person wrote it
+                 "\\newcommand{\\personlinkedin}{linkedin.com/in/max-mustermann-example}",
+                 "\\newcommand{\\personlinkedinurl}{https://www.linkedin.com/in/max-mustermann-example/}",
+                 "\\newcommand{\\persongithub}{github.com/max\\_mustermann-example}",
+                 "\\newcommand{\\persongithuburl}{https://github.com/max\\_mustermann-example}",
+                 "\\newcommand{\\personwebsite}{mustermann.example/lager?a=1\\&b=2\\#top}",
+                 "\\newcommand{\\personwebsiteurl}{https://www.mustermann.example/lager?a=1\\&b=2\\#top}",
+                 "\\newcommand{\\personextra}{Portfolio: mustermann.example/lager\\_100\\%\\\\+49 30 23125 000}",
+                 "\\newcommand{\\personcountry}{Deutschland}"]  # the name of the pack, in the language of its documents
+        self.assertTrue(identity.endswith("\n".join(lines) + "\n"), identity)
+        # after setup: the user changes one line and removes two, and one command makes the file again
+        settings.set("profile.person.website", "mustermann.example")
+        settings.clear("profile.person.github")
+        settings.clear("profile.person.extra")
+        self.assertIn("identity.tex is not made from the profile: run `identity`", setup_cv.check())
+        self.ok("identity")
+        identity = self.file("identity.tex")
+        self.assertIn("\\newcommand{\\personwebsiteurl}{https://mustermann.example}\n", identity)
+        for name in ("github", "extra"):
+            self.assertNotIn("\\person" + name, identity)
+        self.assertNotIn("identity.tex is not made from the profile: run `identity`", setup_cv.check())
+
+    def test_one_command_sets_or_removes_one_line_of_the_contact_data_and_identity_follows(self):
+        self.ok("read", stdin=the_read())
+        # the read names no country, and the header prints one: the contact screen shows it
+        self.assertIn("the header prints the country as the pack names it: Deutschland\n", self.out)
+        self.ok("contact")
+        self.assertIn("\\newcommand{\\personcountry}{Deutschland}\n", self.file("identity.tex"))  # the name of the shipped pack
+        settings.set("profile.regions", PACK)  # a pack with no name for the header: the first name for job boards
+        settings.set(f"region.{PACK}.countries", "DE")
+        settings.set(f"region.{PACK}.country_names", ["Germany"])
+        self.assertIn("{Germany}", setup_cv.identity_text())
+        self.ok("line", "linkedin", "linkedin.com/in/max-mustermann-example/neu")
+        self.ok("line", "country_name", "Bundesrepublik Deutschland")
+        identity = self.file("identity.tex")
+        self.assertIn("\\newcommand{\\personlinkedinurl}{https://linkedin.com/in/max-mustermann-example/neu}\n", identity)
+        self.assertIn("\\newcommand{\\personcountry}{Bundesrepublik Deutschland}\n", identity)
+        self.ok("read", stdin={**the_read(), "person": {**the_read()["person"], "country_name": "Deutschland"}})
+        self.assertNotIn("the header prints the country", self.out)  # the CV names the country: it is a line of the read
+        self.assertEqual(setup_cv.check().count("identity.tex is not made from the profile: run `identity`"), 0)
+        self.ok("line", "linkedin")
+        self.assertNotIn("linkedin", self.file("identity.tex"))
+        self.assertNotIn("linkedin", json.loads(self.file("profile.json"))["person"])
+        for wrong in (("country", "FR"), ("name",), ("website", "no address")):
+            self.assertEqual(self.run_command("line", *wrong), 1, wrong)
+        self.assertEqual(settings.get("profile.person.country"), "DE")
+        self.assertIn("{Max Mustermann}", self.file("identity.tex"))
+        # a file that the user edited is not written, and then the profile does not change: the two never differ
+        with open(os.path.join(settings.path("my"), "identity.tex"), "a", encoding="utf-8") as f:
+            f.write("% a line of the user\n")
+        self.assertEqual(self.run_command("line", "github", "github.com/max-mustermann-example"), 1)
+        self.assertIn("edited since the last record", self.out)
+        self.assertNotIn("github", json.loads(self.file("profile.json"))["person"])
+
+    def test_a_person_with_no_address_and_no_other_line_has_no_such_command_in_identity(self):
+        read = the_read()
+        del read["person"]["linkedin"]
+        read["person"].update(github="", extra=[])  # an empty value of the read is no value
+        self.ok("read", stdin=read)
+        self.ok("contact")
+        for name in ("linkedin", "github", "website", "extra"):
+            self.assertNotIn("\\person" + name, self.file("identity.tex"))
+            self.assertNotIn(name, json.loads(self.file("profile.json"))["person"])
+
+    def test_a_sensitive_value_in_another_line_of_the_header_stops_the_read(self):
+        read = the_read()
+        read["person"]["extra"] = ["Portfolio", f"geboren am {BIRTH}"]
+        read["sensitive"] = [{"kind": "date of birth", "text": BIRTH}]
+        self.assertEqual(self.run_command("read", stdin=read), 1)
+        self.assertIn("person.extra holds data of the kind date of birth", self.out)
+        self.assertNotIn(BIRTH, self.out)
+        self.assertFalse(os.path.exists(settings.path("cv-read")))
+
     def test_a_read_with_no_name_or_no_email_cannot_be_approved(self):
         read = the_read()
         del read["person"]["email"]
@@ -354,11 +481,72 @@ class Files(Case):
         read["sections"] += [{"name": "languages", "heading": "Sprachen", "entries": [{"lines": ["Deutsch"]}]},
                              {"name": "summary", "heading": "Profil", "plain": True, "entries": [{"lines": ["Lagerleiter.", "Seit 2012."]}]}]
         self.written(read)
-        self.assertIn("\\input{sections/summary}\n\\cvsections\n\\input{sections/languages}\n", self.file("cv.tex"))
+        self.assertIn("\\cvheader\n\n\\cvsections\n\\end{document}", self.file("cv.tex"))  # the pack for Germany names both
+        # with an order that names neither, the summary and the differentiators stand before the other sections
+        self.assertIn("\\input{sections/summary}\n\\input{sections/differentiators}\n\\cvsections\n\\input{sections/languages}\n",
+                      setup_cv.cv_text(["languages", "differentiators", "experience", "summary"], ["experience"]))
+        # with an order that names the summary and not the differentiators, they stand after the summary
+        self.assertIn("\\cvheader\n\n\\InputIfFileExists{sections/summary}{}{}\n\\input{sections/differentiators}\n"
+                      "\\InputIfFileExists{sections/experience}{}{}\n\\input{sections/languages}\n\\end{document}",
+                      setup_cv.cv_text(["languages", "differentiators", "experience", "summary"], ["summary", "experience"]))
         self.assertEqual(self.file("sections", "summary.tex"), "\\section*{Profil}\n\nLagerleiter.\nSeit 2012.\n")
         self.assertEqual(self.file("sections", "skills.tex"),
                          "\\section*{Kenntnisse}\n\n\\begin{itemize}\n  \\item Lagerverwaltungssystem, Tabellenkalkulation\n"
                          "  \\item Staplerschein \\& Ausbildereignung\n\\end{itemize}\n")
+
+    def test_a_job_has_the_role_heading_a_bold_start_of_each_line_and_the_tag_of_a_line(self):
+        read = the_read()
+        job = read["sections"][0]["entries"][0]
+        job["lines"] = [{"text": "**Leitung** des Lagers mit **25 Mitarbeitenden** in zwei Schichten", "tag": "always include"},
+                        {"text": "Weniger Fehler, durch Kontrolle mit Scanner", "tag": "tactical", "flag": ""}]
+        del read["sections"][0]["entries"][1]["where"]
+        self.written(read)
+        self.assertEqual(self.file("sections", "experience.tex"), """\\section*{Berufserfahrung}
+
+\\cvrole{Lagerleiter}{Musterlager GmbH, Musterstadt}{seit 2019}
+\\begin{itemize}
+  % ALWAYS INCLUDE
+  \\item \\textbf{Leitung} des Lagers mit \\textbf{25 Mitarbeitenden} in zwei Schichten
+  % TACTICAL
+  \\item \\textbf{Weniger} Fehler, durch Kontrolle mit Scanner
+\\end{itemize}
+
+\\vspace{0.3em}
+
+\\cvrole{Schichtführer Lager}{2014 bis 2019}{}
+\\begin{itemize}
+  \\item \\textbf{Führung} einer Schicht mit 10 Mitarbeitenden
+  \\item \\textbf{Wareneingang}, Kommissionierung und Verladung
+\\end{itemize}
+
+\\vspace{0.3em}
+""")
+        # a training with no line is one line of a list, and the facts hold no mark of a bold part
+        self.assertEqual(self.file("sections", "education.tex"), "\\section*{Ausbildung}\n\n\\begin{itemize}\n"
+                         "  \\item \\textbf{Ausbildung zur Fachkraft für Lagerlogistik} | Berufskolleg Musterstadt | 2009 bis 2012\n"
+                         "\\end{itemize}\n")
+        self.assertIn("| Leitung des Lagers mit 25 Mitarbeitenden in zwei Schichten |", self.file("facts.md"))
+        self.assertNotIn("**", self.file("facts.md"))
+        job["lines"][0]["tag"] = "main"
+        self.assertEqual(self.run_command("read", stdin=read), 1)
+        self.assertIn("the tag of line 1.1.1 is not one of: always include, strategic, tactical, people, technical, domain", self.out)
+
+    def test_the_sections_of_an_older_setup_get_the_new_form_of_a_job(self):
+        old = ("\\section*{Berufserfahrung}\n\n\\textbf{Lagerleiter}, Musterlager GmbH, Musterstadt \\hfill seit 2019\n"
+               "\\begin{itemize}\n  \\item Leitung des Lagers\n  \\item \\textbf{Weniger} Fehler\n\\end{itemize}\n\n"
+               "\\textbf{Fachkraft} \\hfill 2012 bis 2014\n\\begin{itemize}\n  \\item Versand\n\\end{itemize}\n")
+        new = ("\\section*{Berufserfahrung}\n\n\\cvrole{Lagerleiter}{Musterlager GmbH, Musterstadt}{seit 2019}\n"
+               "\\begin{itemize}\n  \\item \\textbf{Leitung} des Lagers\n  \\item \\textbf{Weniger} Fehler\n\\end{itemize}\n\n"
+               "\\vspace{0.3em}\n\n"
+               "\\cvrole{Fachkraft}{2012 bis 2014}{}\n\\begin{itemize}\n  \\item \\textbf{Versand}\n\\end{itemize}\n\n\\vspace{0.3em}\n")
+        self.assertEqual(setup_cv.restyled(old), new)
+        self.assertEqual(setup_cv.restyled(new), new)  # a second run changes nothing
+        self.written()
+        with open(os.path.join(self.my, "sections", "experience.tex"), "w", encoding="utf-8") as f:
+            f.write(old)
+        self.assertEqual(self.run_command("restyle"), 1)  # the file differs from the last record
+        self.ok("restyle", "--over")
+        self.assertEqual(self.file("sections", "experience.tex"), new)
 
     def test_a_file_that_the_user_edited_is_not_overwritten(self):
         self.written()
@@ -397,7 +585,7 @@ class Files(Case):
         self.ok("skip")
         self.ok("write")
         self.assertIn("2015 bis 2019 | said by the person in setup |", self.file("facts.md"))
-        read["sections"] = read["sections"][:2]
+        read["sections"], read["languages"] = read["sections"][:2], {}
         self.ok("read", stdin=read)
         self.ok("answer", "1.2", "--keep")
         self.ok("skip")
@@ -413,7 +601,7 @@ class Files(Case):
 
     def test_with_no_pack_the_region_is_the_shipped_pack_of_the_country_or_the_defaults(self):
         region, origin = setup_cv._region()
-        self.assertEqual((region["latex_language"], region["page_limits"]["cv"]), ("ngerman", "2"))
+        self.assertEqual((region["latex_language"], region["page_limits"]), ("ngerman", {"cover-letter": "1"}))
         self.assertIn("the shipped pack de", origin)
         settings.set("profile.person.country", "PT")
         region, origin = setup_cv._region()
@@ -423,7 +611,20 @@ class Files(Case):
 
     def test_the_list_of_the_documents_says_what_each_file_is(self):
         self.ok("documents")
-        self.assertEqual(self.out, "cv.pdf: no label yet\n")
+        self.assertEqual(self.out, "cv.pdf: no label yet\n")  # no CV was read: the file is a file as each other
+        self.ok("read", stdin=the_read())
+        with open(os.path.join(self.my, "documents", "zeugnis.pdf"), "w", encoding="utf-8") as f:
+            f.write("an invented certificate")
+        self.ok("documents")  # the CV file that setup read needs no label: only the other file is named
+        self.assertEqual(self.out, "zeugnis.pdf: no label yet\n")
+        os.remove(os.path.join(self.my, "documents", "zeugnis.pdf"))
+        self.ok("documents")
+        self.assertEqual(self.out, "the documents folder holds no file that needs a label: ask no question\n")
+        os.remove(os.path.join(self.my, "cv-read.json"))  # after the accept the facts file names the CV file
+        with open(os.path.join(self.my, "facts.md"), "w", encoding="utf-8") as f:
+            f.write("| Fact | Origin |\n|---|---|\n| Lagerleiter | CV file, `documents/cv.pdf` |\n")
+        self.assertEqual(setup_cv.documents(), [])
+        os.remove(os.path.join(self.my, "facts.md"))
         self.ok("document", "cv.pdf", "other", "Lebenslauf")
         # a file that the user gives later gets its entry when it is there; a wrong kind and an empty label give none
         for name, kind, label in (("not-there.pdf", "reference", "Zeugnis"), ("../profile.json", "reference", "Zeugnis"),
@@ -449,8 +650,16 @@ class Compile(Case):
         self.ok("compile")
         self.assertIn("passed: cv.pdf in the personal folder, pages: 1", self.out)
         self.assertIn("the shipped pack de", self.out)
+        # compared with the CV file: this read left out seven of its lines, and the street is not printed
+        self.assertIn("lines of the old CV that the compiled CV does not hold: 8. `missing` prints them", self.out)
+        self.ok("missing")
+        self.assertEqual(len(self.out.splitlines()), 8)
+        self.assertIn("Musterstraße 12, 12345 Musterstadt\n", self.out)
+        self.assertIn("- Einarbeitung neuer Mitarbeitender\n", self.out)
+        self.assertNotIn("Leitung des Lagers", self.out)
+        self.assertNotIn("Deutsch", self.out)  # the line of the languages that the tool added
         shown = subprocess.run(["pdftotext", os.path.join(self.my, "cv.pdf"), "-"], capture_output=True, text=True).stdout
-        for text in ("Max Mustermann", "BERUFSERFAHRUNG", "Schichtführer Lager", "2009 bis 2012", "Staplerschein & Ausbildereignung"):
+        for text in ("MAX MUSTERMANN", "BERUFSERFAHRUNG", "Schichtführer Lager", "2009 bis 2012", "Staplerschein & Ausbildereignung"):
             self.assertIn(text, shown)
         self.assertEqual(self.run_command("check"), 1)
         self.assertIn("did not accept", self.out)
@@ -468,8 +677,12 @@ class Compile(Case):
         self.assertEqual(states["cv"], ("started", ["setup-state.cv_checked"]))  # the documents and the check come after the accept
         self.ok("parts")
         self.assertIn("part 10, the accept of the CV: given", self.out)
+        self.assertEqual(self.out.splitlines()[-1], "go on with part 12")  # the CV file that was read needs no label
+        with open(os.path.join(self.my, "documents", "zeugnis.pdf"), "w", encoding="utf-8") as f:
+            f.write("an invented certificate")
+        self.ok("parts")
         self.assertEqual(self.out.splitlines()[-1], "go on with part 11")
-        self.ok("document", "cv.pdf", "other", "Lebenslauf")
+        self.ok("document", "zeugnis.pdf", "certificate", "Zeugnis")
         self.ok("parts")
         self.assertEqual(self.out.splitlines()[-1], "go on with part 12")
         self.ok("check")
@@ -482,19 +695,39 @@ class Compile(Case):
         self.assertEqual(subprocess.run(["git", "-C", self.my, "status", "--porcelain", "--", "cv-read.json", "cv.tex", "sections"],
                                         capture_output=True, text=True).stdout, "")
 
-    def test_a_short_cv_passes_and_a_cv_over_the_limit_does_not(self):
+    def test_a_master_cv_of_four_pages_compiles_with_a_pack_whose_limit_is_two_and_a_failed_compile_keeps_the_pdf(self):
+        self.four_pages(PACK, "DE")
+
+    def test_a_master_cv_of_four_pages_compiles_for_a_country_with_no_shipped_pack_and_a_limit_of_two(self):
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "regions", "pt")))  # the pack is the work of the region step
+        settings.set("profile.person.country", "PT")
+        self.four_pages("pt", "PT")
+
+    def four_pages(self, PACK, country):
         read = the_read()
-        read["sections"] = read["sections"][1:2]
+        read["sections"], read["languages"] = read["sections"][1:2], {}
         self.written_short(read)
         self.ok("compile")
-        settings.set("profile.regions", PACK)
-        settings.set(f"region.{PACK}.countries", "DE")
-        settings.set(f"region.{PACK}.page_limits.cv", "1")
-        read["sections"][0]["entries"][0]["lines"] = [f"Zeile {number} der Ausbildung" for number in range(1, 120)]
+        settings.set("profile.regions", PACK)  # after the region step: the pack of the user has a limit of 2 pages
+        settings.set(f"region.{PACK}.countries", country)
+        settings.set(f"region.{PACK}.page_limits.cv", "2")
+        read["sections"][0]["entries"][0]["lines"] = [f"Zeile {number} der Ausbildung" for number in range(1, 130)]
         self.written_short(read)
+        self.ok("compile")
+        self.assertIn("pages: 4", self.out)
+        # the compile tool itself sets no pack limit for the master CV
+        self.assertEqual(latex_build.build(os.path.join(self.my, "cv.tex"))[1], 4)
+        pdf = os.path.join(self.my, "cv.pdf")
+        with open(pdf, "rb") as f:
+            good = f.read()
+        with open(os.path.join(self.my, "sections", "education.tex"), "a", encoding="utf-8") as f:
+            f.write("\\nosuchcommand\n")
         self.assertEqual(self.run_command("compile"), 1)
-        self.assertIn("the limit is 1: cut text", self.out)
-        self.assertFalse(os.path.exists(os.path.join(self.my, "cv.pdf")))
+        self.assertIn("LaTeX stopped", self.out)
+        self.assertIn("The last CV that passed stays in its place: cv.pdf", self.out)
+        with open(pdf, "rb") as f:
+            self.assertEqual(f.read(), good)
+        self.assertEqual([name for name in os.listdir(self.my) if name.endswith(".last")], [])
 
     def written_short(self, read):
         self.ok("read", stdin=read)
@@ -502,21 +735,195 @@ class Compile(Case):
         self.ok("write")
 
 
+class Fact(unittest.TestCase):
+    """After the CV step: the personal folder is a copy of the example person, and its files are recorded."""
+    NEW = "Einführung von 3 Staplern mit Kamera"  # an invented fact that the user says
+
+    def setUp(self):
+        self.top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.top)
+        self.my = os.path.join(self.top, "outer", "my")
+        shutil.copytree(PERSON, self.my)
+        subprocess.run(["git", "-C", os.path.dirname(self.my), "init", "--quiet"], capture_output=True)
+        patch = mock.patch.dict(os.environ, {settings.VARIABLE: self.my})
+        patch.start()
+        self.addCleanup(patch.stop)
+        setup_start.repo()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(setup_state.main(["record", "the example person", "sections", "facts.md", "cv.tex"]), 0)
+
+    run_command, ok, file = Case.run_command, Case.ok, Case.file
+
+    @unittest.skipUnless(TOOLS, "pdflatex or pdftotext is not installed")
+    def test_one_command_adds_a_fact_to_a_job_of_the_example_person_and_the_cv_compiles(self):
+        self.assertEqual(dict((step, state) for step, state, _, _ in setup_state.steps())["targets"], "done")
+        self.ok("fact", "experience.2", self.NEW)
+        self.assertNotIn(self.NEW, self.out)  # the output holds no text of a fact
+        self.assertIn("written: sections/experience.tex, facts.md", self.out)
+        self.assertIn("passed: cv.pdf in the personal folder, pages: 1", self.out)
+        self.assertIn("repeat needed: targets, forms. Say this line to the user", self.out)
+        second = self.file("sections", "experience.tex").split("\\cvrole")[2]
+        self.assertIn("  \\item \\textbf{Einführung} von 3 Staplern mit Kamera\n\\end{itemize}", second)
+        self.assertEqual(self.file("facts.md").splitlines()[-1],
+                         f"| {self.NEW} | said by the user, {datetime.date.today().isoformat()} |")
+        shown = subprocess.run(["pdftotext", os.path.join(self.my, "cv.pdf"), "-"], capture_output=True, text=True).stdout
+        self.assertIn(self.NEW, " ".join(shown.split()))
+        self.assertEqual(subprocess.run(["git", "-C", self.my, "status", "--porcelain", "--", "sections", "facts.md"],
+                                        capture_output=True, text=True).stdout, "")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            setup_state.main(["status"])
+        self.assertIn("targets: repeat needed\n", out.getvalue())
+        self.assertIn("repeat needed: targets, forms. Say this line to the user: these steps use an answer that changed. "
+                      "To repeat one: /setup and its name\n", out.getvalue())
+
+    def test_a_fact_goes_to_a_section_with_one_list_and_a_wrong_place_changes_nothing(self):
+        before = self.file("sections", "experience.tex"), self.file("facts.md")
+        for place in ("experience", "experience.4", "experience.0", "nothing", "../cv", "skills.1"):
+            self.assertEqual(self.run_command("fact", place, self.NEW), 1, place)
+            self.assertIn("SECTION.N", self.out)
+        self.assertEqual(self.run_command("fact", "skills", "  "), 1)
+        self.assertEqual((self.file("sections", "experience.tex"), self.file("facts.md")), before)
+        with mock.patch.object(setup_cv, "compile_cv", return_value=(1, "the pack of the user")):
+            self.ok("fact", "skills", "Kranschein & Gefahrgut")
+        self.assertIn("  \\item Kranschein \\& Gefahrgut\n\\end{itemize}\n", self.file("sections", "skills.tex"))
+        self.assertIn("| Kranschein & Gefahrgut | said by the user, ", self.file("facts.md"))
+
+    def test_one_command_changes_a_fact_in_its_section_and_in_its_row_of_the_facts_file(self):
+        changed = "Kranschein & Gefahrgut (ADR), 2024"
+        with mock.patch.object(setup_cv, "compile_cv", return_value=(1, "the pack of the user")):
+            self.ok("fact", "skills", "Kranschein & Gefahrgut")
+            rows = len(self.file("facts.md").splitlines())
+            self.ok("fact", "skills", changed, "--line", "4")  # the line that the command before added
+            self.assertNotIn("no row of the facts file", self.out)
+            self.assertNotIn(changed, self.out)
+            self.assertIn("  \\item Kranschein \\& Gefahrgut (ADR), 2024\n\\end{itemize}\n", self.file("sections", "skills.tex"))
+            self.assertEqual(self.file("sections", "skills.tex").count("\\item"), 4)
+            facts = self.file("facts.md").splitlines()
+            self.assertEqual((len(facts), facts[-1]), (rows, f"| {changed} | said by the user, {datetime.date.today().isoformat()} |"))
+            self.ok("fact", "experience.2", self.NEW, "--line", "1")  # a line of the CV whose row has other words
+            self.assertIn("no row of the facts file holds the words of the old line", self.out)
+            second = self.file("sections", "experience.tex").split("\\cvrole")[2]
+            self.assertEqual((second.count("\\item"), "Führung" in second), (3, False))
+            self.assertIn("  \\item \\textbf{Einführung} von 3 Staplern mit Kamera\n", second)
+            self.assertEqual(len(self.file("facts.md").splitlines()), rows + 1)
+            before = self.file("sections", "skills.tex"), self.file("facts.md")
+            for line in ("0", "5", "x"):
+                self.assertEqual(self.run_command("fact", "skills", self.NEW, "--line", line), 1, line)
+                self.assertIn("--line L names line L", self.out)
+            self.assertEqual((self.file("sections", "skills.tex"), self.file("facts.md")), before)
+
+    def test_a_section_that_the_user_edited_is_not_overwritten_and_a_step_before_the_accept_uses_add(self):
+        with open(os.path.join(self.my, "sections", "skills.tex"), "a", encoding="utf-8") as f:
+            f.write("% a note of the user\n")
+        self.assertEqual(self.run_command("fact", "skills", self.NEW), 1)
+        self.assertIn("edited since the last record", self.out)
+        self.assertNotIn(self.NEW, self.file("facts.md"))
+        with open(os.path.join(self.my, "cv-read.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        self.assertEqual(self.run_command("fact", "skills", self.NEW, "--over"), 1)
+        self.assertIn("run `add`", self.out)
+
+
+WINDOWS_PLACE = "W" +":\\my\\cv.pdf"  # joined from parts: no fixed path of a computer is in a shared file
+
+
+class Open(Case):
+    """After the compile, the CV is opened for the user, or its place is shown in the form that the system opens."""
+
+    def shown(self, system, programs, fails=()):
+        pdf = settings.path("cv")[:-4] + ".pdf"
+        with open(pdf, "w", encoding="utf-8") as f:
+            f.write("a PDF")
+        ran = []
+
+        def run(command, **options):
+            ran.append(command[0])
+            out = WINDOWS_PLACE + "\n" if command[0] == "wslpath" else ""
+            return subprocess.CompletedProcess(command, int(command[0] in fails), out, "")
+        with mock.patch.object(setup_cv.setup_computer, "_system", lambda: system), \
+                mock.patch.object(setup_cv.shutil, "which", lambda name: name if name in programs else None), \
+                mock.patch.object(setup_cv.subprocess, "run", run):
+            self.ok("open")
+        return pdf, ran
+
+    def test_the_cv_is_opened_on_linux_on_wsl_and_on_macos(self):
+        pdf, ran = self.shown("linux", ("xdg-open",))
+        self.assertEqual((self.out.splitlines(), ran), ([f"the CV: {pdf}", "opened with xdg-open"], ["xdg-open"]))
+        pdf, ran = self.shown("macos", ("open",))
+        self.assertEqual((self.out.splitlines(), ran), ([f"the CV: {pdf}", "opened with open"], ["open"]))
+        pdf, ran = self.shown("wsl", ("wslpath", "cmd.exe", "wslview"))
+        self.assertEqual((self.out.splitlines(), ran), ([f"the CV: {WINDOWS_PLACE}", "opened with cmd.exe"], ["wslpath", "cmd.exe"]))
+
+    def test_a_program_that_fails_gives_the_next_one_and_then_the_place_that_the_user_opens(self):
+        pdf, ran = self.shown("wsl", ("wslpath", "cmd.exe", "wslview"), fails=("cmd.exe",))  # Windows has no program for a PDF
+        self.assertEqual((self.out.splitlines()[1], ran), ("opened with wslview", ["wslpath", "cmd.exe", "wslview"]))
+        pdf, ran = self.shown("linux", ())
+        self.assertEqual(self.out.splitlines()[0], f"the CV: {pdf}")
+        self.assertIn("not opened", self.out.splitlines()[1])
+        os.remove(pdf)
+        self.assertEqual(self.run_command("open"), 1)
+
+
 class CommandFile(unittest.TestCase):
     def test_the_step_names_each_command_of_the_tool_and_its_fixed_questions(self):
         with open(COMMAND_FILE, encoding="utf-8") as f:
             step = f.read().split("\n## /setup cv\n")[1].split("\n## /setup region\n")[0]
         commands = [line.split()[1] for line in setup_cv.__doc__.splitlines() if line.startswith("  setup_cv.py ")]
-        self.assertEqual(len(set(commands)), 15)
+        self.assertEqual(len(set(commands)), 20)
         for command in commands:
             self.assertIn(f"python3 scripts/setup_cv.py {command}", step, command)
-        for text in ('"These lines have no number. Add what you know, or skip all."',
-                     '"Do you need a visa or a work permit to work in <country>?"', "Sensitive answers"):
+        self.assertNotIn("These lines have no number", step)
+        for text in ("A line with no number is no flagged fact", '"keep all as they are"',
+                     '"May you work in <country> with no visa and no work permit? Say on what ground', "Sensitive answers",
+                     "A ground that the user gives is saved in this answer as the user wrote it",
+                     # a form gets `right_to_work` first: a profile that holds both answers never has two that differ
+                     "with `remember right_to_work` and the same question, so that the two answers never differ"):
+            self.assertIn(text, step)
+        with open(COMMAND_FILE, encoding="utf-8") as f:  # the right to work is asked one time, in the CV step
+            forms = f.read().split("\n## /setup forms\n")[1].split("\n## /setup trial\n")[0]
+        for text in ("this line is no question: the user answered it in the CV step", 'with the words "saved in the CV step"'):
+            self.assertIn(text, forms)
+        self.assertNotIn("show it beside this line", forms)
+        # two sessions read one CV in two ways: the text decides the case of a count of years, and the form of its question
+        for text in ("a count of years that the CV states", "differs from it by more than one year",
+                     "the line conflicts with the dates: flag it \"unclear\"", "the line is no flagged fact",
+                     "A question about a fact that conflicts with another one gives the two values"):
             self.assertIn(text, step)
         for kind in setup_cv.KINDS:
             self.assertIn(kind, step)
         for flag in setup_cv.FLAGS:
             self.assertIn(f'"{flag}"', step)
+
+    def test_the_contact_question_names_what_the_user_can_add_and_how_a_line_changes(self):
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            step = f.read().split("\n## /setup cv\n")[1].split("\n## /setup region\n")[0]
+        for text in ('the heading "Contact data"', 'the heading "Languages"',
+                     "python3 scripts/setup_cv.py line <field> '<value>'",
+                     '"You can add: LinkedIn, GitHub, a website, another line."',
+                     '"To change a line, give me its new text. To remove a line, say \'remove\' and its name."',
+                     '"The line below the name is a default. Each application gets its own line, written for its ad."',
+                     '"Is this contact data correct? (ok / change / later)"',
+                     "python3 scripts/settings.py set profile.person.<field> '<value>'",
+                     "python3 scripts/settings.py set profile.person.extra '[",
+                     "python3 scripts/settings.py clear profile.person.<field>",
+                     "Never say that the header cannot show one of them."):
+            self.assertIn(text, step)
+        for field in setup_cv.PERSON:  # the text names each field that the tool takes
+            self.assertIn(f"`{field}`", step, field)
+
+    def test_the_skills_of_an_application_write_and_check_the_line_below_the_name(self):
+        skills = os.path.join(ROOT, ".claude", "skills")
+        with open(os.path.join(skills, "application-tailor", "SKILL.md"), encoding="utf-8") as f:
+            tailor = f.read()
+        for text in ("The line below the name is written new for each application.", "`\\cvtagline{<the line>}`",
+                     "Write no role, no job title and no level that the facts do not show",
+                     "python3 scripts/settings.py get profile.person.tagline",
+                     "`\\item \\textbf{action}`, then the task, then `\\textbf{the result or the number}`",
+                     "A line below `% ALWAYS INCLUDE` is the main result of its job: it stays in each tailored CV"):
+            self.assertIn(text, tailor)
+        with open(os.path.join(skills, "application-verifier", "SKILL.md"), encoding="utf-8") as f:
+            self.assertIn("- `tagline`: the application has its own line below the name", f.read())
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ from test_job_alerts import Case  # noqa: E402
 
 FOLDER = "beispiel-logistik-lagerleiter"
 COMPANY, ROLE = "Beispiel Logistik AG", "Lagerleiter"
+NAMED = ("CV_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf", "Cover_Letter_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf")
 TO = "bewerbung@beispiel-logistik.example"
 BODY = "Guten Tag,\n\nanbei sende ich Ihnen meine Bewerbung als Lagerleiter."
 SIGN_OFF = "Mit freundlichen Grüßen"
@@ -80,10 +81,11 @@ class Prepared(Email):
         self.assertEqual(self.code, 0)
         text = (self.folder / "email.txt").read_text(encoding="utf-8")
         self.assertIn(f"To: {TO}\nSubject: Bewerbung als Lagerleiter\n", text)
-        self.assertIn("- cv.pdf\n- cover-letter.pdf\n", text)
+        self.assertIn("- %s\n- %s\n" % NAMED, text)  # the copies with the person, the employer and the role
         self.assertTrue(text.endswith(f"{BODY}\n\n{SIGN_OFF}\nMax Mustermann\n"))
-        self.assertEqual(json.loads((self.folder / "email.json").read_text(encoding="utf-8"))["attachments"],
-                         ["cv.pdf", "cover-letter.pdf"])
+        self.assertEqual(json.loads((self.folder / "email.json").read_text(encoding="utf-8"))["attachments"], list(NAMED))
+        for plain, copy in zip(("cv.pdf", "cover-letter.pdf"), NAMED):  # the plain files stay
+            self.assertEqual((self.folder / plain).read_bytes(), (self.folder / copy).read_bytes())
         self.assertEqual(self.run_tool("show", FOLDER)[0], text)
 
     def test_the_row_of_the_tracker_is_prepared_not_sent_until_the_email_went_out(self):
@@ -134,7 +136,7 @@ class Gate(Email):
         self.assertTrue(self.send())
         self.assertEqual(self.calls, [{"to": TO, "subject": "Bewerbung als Lagerleiter",
                                        "body": f"{BODY}\n\n{SIGN_OFF}\nMax Mustermann",
-                                       "attachments": [str(self.folder / "cv.pdf"), str(self.folder / "cover-letter.pdf")],
+                                       "attachments": [str(self.folder / name) for name in NAMED],
                                        "mailbox_signature": False}])
         self.assertEqual(self.stage(), [apply_email.NOT_SENT])  # until `sent` says that it went out
         self.start(**{"email.send": "on"})
@@ -172,6 +174,7 @@ class Gate(Email):
         (self.folder / "cv.pdf").write_bytes(b"%PDF another file")
         self.assertTrue(self.send())
         self.assertEqual(self.calls[0]["subject"], "Bewerbung")
+        self.assertEqual((self.folder / NAMED[0]).read_bytes(), b"%PDF another file")  # the copy follows its plain file
         (self.folder / "cover-letter.pdf").unlink()  # an attachment that is gone: no send call
         self.assertFalse(self.send())
         self.assertEqual(len(self.calls), 1)

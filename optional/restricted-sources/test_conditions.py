@@ -336,6 +336,13 @@ class Part(unittest.TestCase):
                 self.assertIn(status["state"], sources.SWITCH)
                 self.assertNotIn("switched_on", status)
 
+    def test_the_script_reader_of_glassdoor_has_an_entry_for_italy_with_the_site_of_that_country(self):
+        data = self.load("entries", "glassdoor-it.json")
+        entry = data["entry"]
+        self.assertEqual((data["packs"], data["default"], entry["reader"]), (["it"], True, "api"))
+        self.assertEqual(sources._host(entry["address"]), "glassdoor.it")
+        self.assertEqual(self.load("entries", "glassdoor.json")["packs"], ["de"])  # each pack has the site of its country
+
     def test_nothing_in_the_base_install_imports_this_folder(self):
         own = {name[:-3] for name in os.listdir(HERE) if name.endswith(".py")}
         listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "*.py"], cwd=ROOT,

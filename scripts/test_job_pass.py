@@ -293,10 +293,21 @@ class Intake(Case):
         cards = self.run_pass([{**src("feed:a", leads), "place_filter": True}], FakeScorer())
         self.assertEqual((sorted(titles(cards)), len(self.rows())), (["Lagerleiter Ost", "Lagerleiter West"], 2))  # no age limit by default
 
-    def test_each_other_kind_of_source_keeps_a_lead_with_a_place_abroad(self):
+    def test_a_lead_in_a_country_outside_the_places_of_the_user_is_not_taken_in_and_costs_no_model_call(self):
         for name in ("feed:a", "ats:Musterlager", "site:a", "part:a", "agent:a", "alerts", job_pass.HAND):
             self.db.unlink(missing_ok=True)
-            cards = self.run_pass([src(name, [lead(title=title, **more) for title, more in self.LEADS])], FakeScorer())
+            scorer = FakeScorer()
+            cards = self.run_pass([src(name, [lead(title=title, **more) for title, more in self.LEADS])], scorer)
+            kept = ["Lagerleiter Nord"] if name == job_pass.HAND else []  # the user chose a job by hand: it stays
+            self.assertEqual(sorted(titles(cards)), [*kept, "Lagerleiter Ost", "Lagerleiter West"], name)
+            self.assertEqual((len(self.rows()), sum(len(batch) for batch in scorer.calls)), (2 + len(kept),) * 2, name)
+
+    def test_with_no_places_of_the_user_each_other_kind_of_source_keeps_a_lead_with_a_place_abroad(self):
+        get = job_pass.settings.get
+        for name in ("feed:a", "ats:Musterlager", "agent:a", "alerts"):
+            self.db.unlink(missing_ok=True)
+            with mock.patch.object(job_pass.settings, "get", lambda key: [] if key == "profile.places" else get(key)):
+                cards = self.run_pass([src(name, [lead(title=title, **more) for title, more in self.LEADS])], FakeScorer())
             self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter Ost", "Lagerleiter West"], name)
 
     def test_an_age_limit_of_the_user_drops_an_old_ad_of_a_source_and_keeps_a_lead_by_hand(self):
@@ -304,7 +315,7 @@ class Intake(Case):
         leads = [lead(title=title, **more) for title, more in self.LEADS]
         with mock.patch.object(job_pass.settings, "get", lambda key: 90 if key == "profile.search.max_ad_days" else get(key)):
             cards = self.run_pass([src("feed:a", leads)], FakeScorer())
-            self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter West"])
+            self.assertEqual(sorted(titles(cards)), ["Lagerleiter West"])  # and the lead in a country outside the places
             self.db.unlink(missing_ok=True)
             cards = self.run_pass([src(job_pass.HAND, leads)], FakeScorer())
         self.assertEqual(sorted(titles(cards)), ["Lagerleiter Nord", "Lagerleiter Ost", "Lagerleiter West"])
@@ -574,7 +585,8 @@ class HardRequirement(Case):
 class Verify(unittest.TestCase):
     def test_the_messages(self):
         jd, verify = "We need a Staatsexamen in law.", job_pass.verify
-        for bad in (None, [], "x", 3):
+        self.assertEqual(verify(None, "ad"), job_pass.NO_ANSWER)  # the answer of the call left the ad out
+        for bad in ([], "x", 3):
             self.assertEqual(verify(bad, "ad"), "score is malformed")
         self.assertEqual(verify({"hard_requirement": "x"}, jd), "hard requirement is malformed")
         self.assertEqual(verify({"hard_requirement": {"quote": "Staatsexamen in", "why": " "}}, jd),
@@ -640,7 +652,8 @@ class Scoring(Case):
         self.run_pass([src("s", [lead()])], sc)
         row = self.rows()[0]
         self.assertEqual(sc.calls, [["Location of the role: Stuttgart\n\nLagerleiter at Musterlager GmbH. We lead the warehouse team."]])
-        self.assertEqual(json.loads(row["fit_reasons"]), {"flags": [], "strengths": ["led a warehouse team"], "gaps": []})
+        self.assertEqual(json.loads(row["fit_reasons"]), {"flags": [], "strengths": ["led a warehouse team"], "gaps": [],
+                                                          "quotes": dict.fromkeys(job_pass.CAPS, job_pass.NO_QUOTE)})
         self.assertEqual((row["fit"], row["status"]), (80, "open"))
 
     def test_the_fit_is_the_sum_of_the_parts(self):
@@ -653,7 +666,7 @@ class Scoring(Case):
                     "flags": ["relocation: Leipzig"]}
         self.run_pass([src("s", [lead()])], each(mixed))
         got = json.loads(self.rows()[0]["fit_reasons"])
-        self.assertEqual((got["gaps"], got["flags"], got["strengths"][1:]), ([], ["relocation: Leipzig"], ["b", "c"]))
+        self.assertEqual((got["gaps"], got["flags"], got["strengths"][1:]), ([], ["relocation: Leipzig (not stated in the ad)"], ["b", "c"]))
         self.assertTrue(got["strengths"][0].startswith("Leads [31mteams"))
         self.assertEqual(len(got["strengths"][0]), job_pass.REASON_MAX)
 
@@ -833,6 +846,45 @@ class Pay(Case):
         self.assertEqual(row["status"], "dropped")
         self.assertIn("under the pay floor", row["drop_reason"])
 
+    def test_a_range_is_dropped_only_when_its_top_is_below_the_lowest_pay(self):
+        # The lowest pay of the example person is 42000 a year. This stand-in drops each job whose range STARTS below it.
+        ads = {"below": "Gehalt: 30000 bis 36000 EUR im Jahr", "includes": "Gehalt: 38000 bis 48000 EUR im Jahr",
+               "above": "Gehalt: 45000 bis 52000 EUR im Jahr"}
+
+        def strict(jd):
+            low, top = map(int, re.search(r"(\d+) bis (\d+)", jd).groups())
+            if low >= 42000:
+                return {**answer(), "flags": ["pay: the range is near the lowest pay"]}
+            return {"hard_requirement": {"quote": jd[-35:], "why": "the pay is too low", "pay_top": top}}
+        sc, tries = each(strict), []
+
+        def second_time_right(jds):  # the one more try after a refused answer
+            tries.append(len(jds))
+            return sc(jds) if len(tries) == 1 else each(lambda jd: {**answer(), "flags": ["Pay range starts low"]})(jds)
+        cards = self.run_pass([src("s", [lead(title=name, jd=jd, location=None) for name, jd in ads.items()])], second_time_right)
+        self.assertEqual((sorted(titles(cards)), tries), (["above", "includes"], [3, 1]))
+        rows = {r["title"]: r for r in self.rows()}
+        self.assertEqual(rows["below"]["status"], "dropped")
+        for name in ("includes", "above"):
+            self.assertEqual(json.loads(rows[name]["fit_reasons"])["flags"], [], name)  # kept with no flag
+
+    def test_a_pay_just_below_the_lowest_pay_is_kept_with_a_flag(self):
+        # The lowest pay is 42000 a year. 14 payments of 2800 are 39200: less than 10 percent below it.
+        jd = "Lagerleiter. Gehalt: 2.800 EUR im Monat, mit 14 Gehältern."
+        stated, top = "2.800 EUR im Monat", 39200
+        drop = {"hard_requirement": {"quote": f"Gehalt: {stated}", "why": "the pay is too low", "pay_top": top}}
+        keep = {**answer(), "pay_top": top, "card": {"contact": "", "pay": stated, "relocation": ""}}
+        asked = []
+
+        def scorer(jds):  # the first answer drops the job, and it is refused; the one more try scores it
+            asked.append(len(jds))
+            return [dict(drop) if len(asked) == 1 else dict(keep) for _ in jds]
+        cards = self.run_pass([src("s", [lead(jd=jd)])], scorer)
+        row = self.rows()[0]
+        self.assertEqual((titles(cards), asked, row["status"]), (["Lagerleiter"], [1, 1], "open"))
+        self.assertEqual(json.loads(row["fit_reasons"])["flags"],
+                         ['pay: just below your lowest pay (the ad says: "2.800 EUR im Monat")'])
+
     def test_a_pay_over_the_floor_and_no_stated_pay_keep_the_card(self):
         jd = "Lagerleiter. Gehalt: 52.000 EUR im Jahr."
         cards = self.run_pass([src("s", [lead(jd=jd)])], PayScorer("52.000 EUR im Jahr"))
@@ -840,6 +892,147 @@ class Pay(Case):
         benefit = "Teamleiter Lager. Benefits: 30 days of holiday and unpaid leave on request."
         cards = self.run_pass([src("s", [lead(title="Teamleiter Lager", jd=benefit)])], PayScorer(""))
         self.assertIn("Teamleiter Lager", titles(cards))
+
+
+class Places(Case):
+    """The user wants Germany, and remote work within the EU. The stand-in of the scorer answers as the ad says."""
+    ADS = {"Halle Ulm": ("Arbeitsort ist Ulm in Deutschland. Umzug wird bezahlt.", "inside", "Arbeitsort ist Ulm in Deutschland"),
+           "Halle Lyon": ("Arbeitsort ist Lyon in Frankreich. Jeden Tag im Lager.", "outside", "Arbeitsort ist Lyon in Frankreich"),
+           "Remote EU": ("Remote aus jedem Land der EU, Sitz in Lissabon.", "inside", "Remote aus jedem Land der EU"),
+           "Remote USA": ("Fully remote. You must live in the United States.", "outside", "You must live in the United States"),
+           "Halle Unklar": ("Der Ort steht nicht in dieser Anzeige.", "outside", "Arbeitsort ist Madrid in Spanien")}
+
+    def setUp(self):
+        super().setUp()
+        make_person(self, {"places": ["Germany", "remote within the EU"]}, files=[("search/title-list.json", '{"tracks": {}}')])
+
+    def one(self, jd):
+        _, fits, quote = next(ad for ad in self.ADS.values() if ad[0] in jd)
+        return {**answer(), "place": {"fits": fits, "quote": quote}}
+
+    def leads(self, **more):
+        return [lead(title=title, jd=ad[0], location=None, **more) for title, ad in self.ADS.items()]
+
+    def test_the_places_of_the_user_decide_by_the_text_of_the_ad(self):
+        cards = self.run_pass([src("s", self.leads())], each(self.one))
+        self.assertEqual(sorted(titles(cards)), ["Halle Ulm", "Halle Unklar", "Remote EU"])
+        rows = {r["title"]: r for r in self.rows()}
+        self.assertEqual(rows["Halle Lyon"]["drop_reason"],
+                         "place: Arbeitsort ist Lyon in Frankreich | outside the places that the user named")
+        self.assertEqual(rows["Remote USA"]["status"], "dropped")
+        # a quote that the ad does not hold drops no job: the job gets a mark
+        self.assertIn("outside", json.loads(rows["Halle Unklar"]["fit_reasons"])["flags"][0])
+
+    def test_a_job_by_hand_stays_and_a_profile_with_no_places_drops_nothing(self):
+        self.assertEqual(len(self.run_pass([src(job_pass.HAND, self.leads())], each(self.one))), 5)
+        make_person(self, {"places": None}, files=[("search/title-list.json", '{"tracks": {}}')])
+        self.set("delete from jobs")
+        self.assertEqual(len(self.run_pass([src("s", self.leads())], each(self.one))), 5)
+
+    def test_one_job_in_two_places_is_judged_for_each_place(self):
+        def one(jd):
+            where = re.match(r"Location of the role: (\w+)", jd)[1]
+            return {**answer(), "place": {"fits": "outside" if where == "Lyon" else "inside", "quote": f"Location of the role: {where}"}}
+        cards = self.run_pass([src("s", [lead(location="Lyon"), lead(location="Ulm")])], each(one))
+        self.assertEqual([c["location"] for c in cards], ["Ulm"])
+        self.assertEqual({r["location"]: r["status"] for r in self.rows()}, {"Lyon": "dropped", "Ulm": "open"})
+
+
+class Cap(Case):
+    def test_a_missing_required_specialism_lowers_the_score_and_keeps_the_job(self):
+        jd = "Lagerleiter. Sie bringen fünf Jahre im Gefahrgut mit."
+        gap = {"what": "dangerous goods", "quote": "Sie bringen fünf Jahre im Gefahrgut mit."}
+        for total, quote, fit in ((95, gap["quote"], 59), (55, gap["quote"], 55), (95, "Zehn Jahre in der Chemie sind Pflicht.", 95)):
+            self.set("delete from jobs")
+            cards = self.run_pass([src("s", [lead(jd=jd)])], each(lambda jd: {
+                **answer(total), "gaps": ["small"], "missing_specialism": {**gap, "quote": quote}}))
+            self.assertEqual([(c["fit"], c["horizon"]) for c in cards], [(fit, "later" if fit < 60 else "now")])
+            gaps = json.loads(self.rows()[0]["fit_reasons"])["gaps"]
+            self.assertEqual(gaps, ["small"] if fit == 95 else
+                             [f'missing specialism: dangerous goods (the ad says: "{gap["quote"]}")', "small"])
+
+
+    def test_a_job_in_another_field_gets_no_score_just_below_the_limit(self):
+        far = {"must": 15, "work": 14, "level": 10, "domain": 5, "practical": 5}  # 49: one point below a job card
+        low = {"must": 15, "work": 10, "level": 5, "domain": 2, "practical": 3}  # 35: the cap changes nothing
+        near = {"must": 16, "work": 13, "level": 10, "domain": 5, "practical": 5}  # 49 with a partial match: it stays
+        for parts, fit, gaps in ((far, job_pass.FAR, [job_pass.FAR_GAP, "small"]), (low, 35, ["small"]), (near, 49, ["small"])):
+            self.set("delete from jobs")
+            self.run_pass([src("s", [lead()])], each(lambda jd: {**answer(), "parts": parts, "gaps": ["small"]}))
+            row = self.rows()[0]
+            self.assertEqual((row["fit"], row["status"], json.loads(row["fit_reasons"])["gaps"]), (fit, "below_threshold", gaps))
+        self.assertLessEqual(job_pass.FAR, job_pass.THRESHOLD - 10)
+        import job_scorer  # the text of the scorer names the same number
+        self.assertIn("Its total is %d at most" % job_pass.FAR, job_scorer.RULES)
+
+
+class Quotes(Case):
+    def test_each_score_part_has_its_quote_of_the_ad_or_a_mark(self):
+        jd = "Lagerleiter Nord. Sie führen zehn Personen. Sie planen die Touren."
+        quotes = {"must": "Sie führen zehn Personen.", "work": "Sie fliegen jede Woche zum Mond.",  # right, invented
+                  "level": "Lagerleiter Nord", "practical": 7}  # only the title, no text; domain has none
+        self.run_pass([src("s", [lead(title="Lagerleiter Nord", jd=jd)])], each(lambda jd: {**answer(), "quotes": quotes}))
+        self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["quotes"],
+                         {"must": "Sie führen zehn Personen.", "work": "no quote", "level": "from the title only",
+                          "domain": "no quote", "practical": "no quote"})
+
+
+class ExcludedLevel(Case):
+    def setUp(self):
+        super().setUp()
+        make_person(self, {"targets.excluded_levels": [0, 1]}, files=[("search/title-list.json", '{"tracks": {}}')])
+
+    def test_the_first_search_makes_no_job_card_for_an_excluded_level(self):
+        sc = FakeScorer(default=95)
+        cards = self.run_pass([src("s", [lead(title="Teamleiter Lager"), lead(title="Lagerleiter")])], sc)
+        self.assertEqual(titles(cards), ["Lagerleiter"])
+        row = next(r for r in self.rows() if r["title"] == "Teamleiter Lager")
+        self.assertEqual((row["status"], row["fit"]), ("needs_check", None))  # no title alone drops a job: the user judges it
+        self.assertIn("the title says Teamleiter", row["drop_reason"])
+        self.assertIn("from the title only", row["drop_reason"])
+        self.assertEqual(len(sc.seen), 2)  # the scorer got both ads
+
+    def test_the_level_and_the_flags_come_from_the_text_of_the_ad(self):
+        # Three ads whose title says one thing and whose text says another one.
+        remote, small, big = ("Lagerleiter. Sitz in Kiel. Diese Stelle ist zu 100 Prozent remote.",
+                              "Leiter Lager. Sie betreuen ein einziges Regal und führen keine Personen.",
+                              "Teamleiter Lager. Sie verantworten die Strategie aller Lager in Deutschland.")
+        said = {remote: {"flags": [{"flag": "relocation: Kiel", "quote": "Lagerleiter. Sitz in Kiel."}],
+                         "place": {"fits": "inside", "remote": "full", "quote": "Diese Stelle ist zu 100 Prozent remote."},
+                         "card": {"contact": "", "pay": "", "relocation": "Kiel"}},
+                small: {"ad_level": {"level": 0, "quote": "Sie betreuen ein einziges Regal"}},
+                big: {"ad_level": {"level": 3, "quote": "Sie verantworten die Strategie aller Lager"},
+                      "flags": [{"flag": "relocation: Bonn", "quote": "Der Umzug nach Bonn ist nötig."}]}}
+        names = {remote: "Lagerleiter", small: "Leiter Lager", big: "Teamleiter Lager"}
+        cards = self.run_pass([src("s", [lead(title=title, jd=jd, seniority=0, location=None) for jd, title in names.items()])],
+                              each(lambda jd: {**answer(), **said[jd]}))
+        self.assertEqual(titles(cards), ["Teamleiter Lager", "Lagerleiter"])  # level 3 by its ad comes before level 2
+        rows = {r["title"]: r for r in self.rows()}
+        flags = {title: json.loads(r["fit_reasons"])["flags"] for title, r in rows.items() if r["fit_reasons"]}
+        self.assertEqual((flags["Lagerleiter"], rows["Lagerleiter"]["relocation"]),
+                         (['remote: full (the ad says: "Diese Stelle ist zu 100 Prozent remote.")'], None))
+        self.assertEqual(rows["Leiter Lager"]["status"], "dropped")
+        self.assertTrue(rows["Leiter Lager"]["drop_reason"].startswith("level: Sie betreuen ein einziges Regal | "))
+        self.assertEqual((rows["Teamleiter Lager"]["seniority"], flags["Teamleiter Lager"]),
+                         (3, ["relocation: Bonn (not stated in the ad)"]))  # the ad does not hold that sentence
+        # the same lead in a later search does not bring the level of the title back
+        self.run_pass([src("s", [lead(title="Leiter Lager", jd=small, location=None)])], FakeScorer())
+        self.assertEqual(next(r["seniority"] for r in self.rows() if r["title"] == "Leiter Lager"), 0)
+
+    def test_a_fully_remote_job_loses_an_older_relocation(self):
+        jd = "Lagerleiter. Diese Stelle ist zu 100 Prozent remote."
+        place = {"place": {"fits": "inside", "remote": "full", "quote": "Diese Stelle ist zu 100 Prozent remote."}}
+        self.run_pass([src("s", [lead(title="Lagerleiter", jd=jd, relocation="Kiel")])], each(lambda jd: {**answer(), **place}))
+        self.assertIsNone(self.rows()[0]["relocation"])
+
+    def test_a_quote_of_the_title_shows_no_level(self):
+        level = {"ad_level": {"level": 3, "quote": "Teamleiter Lager Nord"}}
+        self.run_pass([src("s", [lead(title="Teamleiter Lager Nord")])], each(lambda jd: {**answer(), **level}))
+        self.assertEqual(self.rows()[0]["status"], "needs_check")
+
+    def test_a_job_that_the_user_added_by_hand_is_kept(self):
+        cards = self.run_pass([src(job_pass.HAND, [lead(title="Teamleiter Lager")])], FakeScorer(default=95))
+        self.assertEqual(titles(cards), ["Teamleiter Lager"])
 
 
 class Rank(Case):

@@ -65,7 +65,7 @@ Do them in this order. Each one can end the work.
 2. **Never twice.** Run `python3 scripts/job_applied.py check --card <number> --company "<employer>" --role "<role>"`, with the employer and the role as the ad writes them. With the file of an ad, leave out `--card <number>`. The command compares the tracker with the names of the ad and with the names of the card: the two can differ. Exit 3: the application was sent before. Write that in the card, run `python3 scripts/board.py done <number>`, and stop. Exit 0 with a row: that row is the row of this application. Use its company and its role, letter for letter, in each later command of the tracker.
 3. **The limit of the company.** Read the table below the heading "Application limits" in `my/search/open-processes.md`, the notes of the card, and the text of the live ad. The apply page can show a limit too: read it in step 7A before you fill a field. When a limit holds: run `python3 scripts/board.py block <number> "The company limits applications. Earliest date: <date>"` and stop.
 4. **A closed role.** When the ad is gone, or says that the role is filled or closed: write it in the card with `python3 scripts/board.py note <number> "role closed"`, run `python3 scripts/board.py done <number>`, and stop.
-5. **The pay floor.** Run `python3 scripts/settings.py get profile.targets.pay_floor.amount`, and the same command with `currency` and with `period` in place of `amount`. When the profile holds a floor, and the ad or the field `pay` of the row states a pay below it or states that the work is not paid: write the stated pay in the card, run `python3 scripts/board.py done <number>`, and stop. No note of the card and no earlier answer changes this. An ad that states no pay is no reason to stop. A profile with no floor is no reason to stop.
+5. **The pay floor.** Run `python3 scripts/settings.py get profile.targets.pay_floor.amount`, and the same command with `currency` and with `period` in place of `amount`. When the profile holds a floor, and the ad or the field `pay` of the row states a pay below it (for a range, its highest pay is below the floor) or states that the work is not paid: write the stated pay in the card, run `python3 scripts/board.py done <number>`, and stop. No note of the card and no earlier answer changes this. An ad that states no pay is no reason to stop. A profile with no floor is no reason to stop.
 
 Then run `python3 scripts/board.py claim <number>`.
 
@@ -91,15 +91,15 @@ Correct each problem that the verifier names, and run it again until it passes. 
 
 ## Step 5: Get the answers
 
-1. Make the list of the fields of the form. With `test`: the fields of the local test form, which are the names of the inputs in `scripts/test-form.html`. In each other case: the fields of the apply page of step 7A, the questions that the ad names, and the contact values.
-2. Give each field the name of its answer, in small letters with `_` between words. Use the names of the profile: run `python3 scripts/settings.py get profile.form_answers` to see them. The contact values have the names `name`, `email`, `phone`, `street`, `postcode`, `city` and `country`. A field for a file and a box of a declaration get no name.
+1. Make the list of the fields of the form. With `test`: run `python3 scripts/apply_form.py fields`. It prints the fields of the local test form: the names of its answers, its two fields for a file, and its box. Open no file of the system for these names. In each other case: the fields of the apply page of step 7A, the questions that the ad names, and the contact values.
+2. Give each field the name of its answer, in small letters with `_` between words. Use the names of the profile: run `python3 scripts/apply_form.py answer` to see them. It lists each saved answer with its question. Match a field of the form by the question, not only by the name: the answer fits the field only when the field asks the same thing, and when the field asks the opposite ("do you need a permit?" and "may you work here?"), give the answer that the saved sentence means. A field that asks for the right to work, for a visa or for a work permit gets the saved answer `right_to_work`, or `work_permit` when only that one is saved; ask the user only when none of the two is saved. An answer with the state "confirm" has no question: no form uses it before the user said what it means. The contact values have the names `name`, `email`, `phone`, `street`, `postcode`, `city` and `country`, and `linkedin`, `github` and `website` for the three web addresses that a user can have. A field for a file and a box of a declaration get no name.
 3. Run `python3 scripts/apply_form.py answer <name> <name> ...` with each name.
    - Exit 0: the command prints the answers.
    - Exit 3: the command prints the answers that the profile holds, and it names each field with no saved answer. For each such field:
      - A file of the user shows the answer (`my/sections/`, `my/facts.md`, the documents of this application): use it, and name the field in the note of the card.
      - The salary that the user expects, with no saved answer: find the pay of like roles in the same country with a web search, and take a value at the upper end of that range, never below the pay floor of the profile. Write the value and where it comes from in the note of the card.
      - The form does not require the field: leave it empty, and name it in the report.
-     - The form requires the field, and no file shows the answer: rule 1 holds. Block the card with that one question. After the answer of the user, save it with `python3 scripts/apply_form.py remember <name> "<answer>"`, so that no later form asks again. A contact value is saved with `python3 scripts/settings.py set profile.person.<name> "<value>"`. Never save a password, a login code or a key.
+     - The form requires the field, and no file shows the answer: rule 1 holds. Block the card with that one question. After the answer of the user, save it with `python3 scripts/apply_form.py remember <name> "<answer>" "<the question of the field, in plain words>"`, so that no later form asks again. Save a yes or a no as a full sentence that holds the subject. The same holds for a required field whose saved answer has no question: block the card with "What does your saved answer <name> mean?", and save the answer of the user with its question. A contact value is saved with `python3 scripts/settings.py set profile.person.<name> "<value>"`, and `python3 scripts/setup_cv.py identity` brings it into the header of the documents. Never save a password, a login code or a key.
 4. Write a free text answer in the voice of the letter, from the facts only.
 
 Setup asks one time for the answers that many forms want: the salary, the start, the move, the travel, the background check, the gender and the disability status. For the last two, a user can save "prefer not to say": then choose that option where the form has it.
@@ -108,17 +108,38 @@ Setup asks one time for the answers that many forms want: the salary, the start,
 
 The channel email has no form: go to step 7C.
 
-The agent fills the form in the form browser. It is "forms by hand" only in these cases:
+The agent fills the form in the form browser, in one of two ways. The order is fixed: the browser extension when it answers, then the port of the form browser, then "forms by hand".
+
+- **The extension way.** Your agent program has the browser tools of its extension, and the extension answers. The paragraph below says how to ask it.
+- **The port way.** It needs no extension and no tool of an agent program: each act on the page is one command of `scripts/form_port.py`, which drives the form browser through its debugging port. Use it when `python3 scripts/settings.py get computer.forms` prints `port`, and when the extension gives no answer and the value is `browser` or missing. `python3 scripts/form_port.py tabs` with exit 0 says that this way works. It does not work in the own browser of the user, which has no port.
+
+It is "forms by hand" only in these cases:
 
 - `python3 scripts/settings.py get computer.forms` prints `by hand`. When the command says that the value is missing, the value is `browser`.
 - `scripts/form_browser.sh` ends with exit 1.
-- The browser extension gives no answer: you have no browser tool of the extension, or its tool that lists the tabs gives an error.
+- No way gives an answer. The browser extension: you have no browser tool of the extension, or its tool that lists the tabs gives an error. The port: `python3 scripts/form_port.py tabs` ends with exit 1.
 
-Start the form browser with `scripts/form_browser.sh` before you ask the extension. When your agent program loads the tools of the extension only on request, load them first. The tool of the extension that lists the connected browsers gives the device ID of each one. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. Never fill a form in another browser. With no saved ID, it is "forms by hand": `/setup browser` saves the ID. When a saved ID is there and no browser that answers has it, it is "forms by hand".
+Start the form browser with `scripts/form_browser.sh` before you ask the extension. When `computer.forms` is `own browser`, the form browser is the browser that the user uses: the script starts nothing, and the user has that browser open. When your agent program loads the tools of the extension only on request, load them first. The tool of the extension that lists the connected browsers gives the device ID of each one. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. Never fill a form in another browser. With no saved ID, the extension way is closed: `/setup browser` saves the ID. When a saved ID is there and no browser that answers has it, the extension way is closed too. Then try the port way, and only after it "forms by hand".
 
 With "forms by hand", go to step 7B. In each other case, go to step 7A.
 
 ## Step 7A: Fill the form
+
+**With the port way**, each act of this step and of step 8 is one command, and where a part says "the browser tools of the extension", use these commands:
+
+| Act | Command |
+|---|---|
+| Open an address in a new tab | `python3 scripts/form_port.py open URL` |
+| Read the page: each field, box and button with a mark such as `@e3` | `python3 scripts/form_port.py read` |
+| Write into a field | `python3 scripts/form_port.py fill FIELD 'TEXT'` |
+| Choose an option of a list | `python3 scripts/form_port.py select FIELD 'VALUE'` |
+| Tick a box | `python3 scripts/form_port.py check FIELD` |
+| Upload a file of the personal folder, by its full path | `python3 scripts/form_port.py upload FIELD FILE` |
+| The value that a field holds now, for the compare | `python3 scripts/form_port.py value FIELD` |
+| Press a button or a link | `python3 scripts/form_port.py click FIELD` |
+| The open tabs, and the change to one of them | `python3 scripts/form_port.py tabs`, `python3 scripts/form_port.py tab ID` |
+
+FIELD is the mark that `read` printed. Read the page again after it changed: the marks are new then. The commands hide nothing: no other client name, no changed network path and no way around a puzzle that tests for a person. Each rule of this file holds for the port way as it does for the extension. Press the button that submits only where step 8 says so.
 
 **With `test`: the local test form.** Start the page in the background: `python3 scripts/apply_form.py page`. Its first line is the address of the page. Open that address in a new tab of the form browser. Do the parts 3 to 6 below. Do not tick the box of the declaration, and do not press the button that submits. Then ask the page for its count of submissions: run `curl -s <address>state`, and do not open that address in the tab of the form. The count must be 0. When it is not 0, say so first in the report. Leave the page process running until the user read the form. Then stop it. Write the card: `python3 scripts/board.py note <number> "<folder>: CV and letter made, verifier passed. The test form is filled and not submitted."`, then `python3 scripts/board.py block <number> "Read the filled form and submit it"`. The row of the tracker keeps the stage "prepared, not sent". Go to step 10.
 
@@ -127,7 +148,7 @@ With "forms by hand", go to step 7B. In each other case, go to step 7A.
 1. **The apply page.** It is the page behind the apply button of the live ad. Run `python3 scripts/setup_limited.py form <address>` with its address. The command asks no page. Exit 1: the page is on a site of a job source that is off. Do not open it, block the card with "Apply on <host> yourself", and stop. Exit 0: open the address in a new tab of the form browser, with the browser tools of the extension. Decline each cookie that the site does not need.
 2. **A login or a new account.** When the page asks for one, do what the heading "Logins and new accounts" below says. Then go on here.
 3. **The fields.** Read the form: each field, and which ones the page marks as required. When the form has a field that step 5 did not name, do step 5 for it. Fill each field with its answer. Answer a free text question in the voice of the letter.
-4. **The files.** Upload `cv.pdf` and `cover-letter.pdf` from the folder of the application. For a certificate or a reference that the form or the ad asks for: get its path with `python3 scripts/documents.py pick FILE...`, add `--max-kb` when the form has a size limit, and upload only a path that this command prints. Never copy such a file into the folder of the application.
+4. **The files.** The employer gets each document under a name with the person, the employer and the role. Run `python3 scripts/latex_build.py named my/applications/<folder> --company "EMPLOYER" --role "ROLE"`, with the employer and the role as the row of the tracker holds them. It copies `cv.pdf` and `cover-letter.pdf` to these names in the same folder and prints the path of each copy. Upload the copies, never the two plain files. Run the command again after each new compile. For a certificate or a reference that the form or the ad asks for: get its path with `python3 scripts/documents.py pick FILE...`, add `--max-kb` when the form has a size limit, and upload only a path that this command prints. Never copy such a file into the folder of the application.
 5. **Compare.** Read the page again and compare each field with its answer. A field for a file shows the name of the file: compare the name.
 6. **A field that cannot be filled.** When a field cannot be filled or a file cannot be uploaded, do not try another way. A field that the form does not require: leave it, and name it in the report. A field that the form requires: block the card with "Fill <field> in the open form and submit it", leave the tab open, and stop.
 
@@ -137,7 +158,7 @@ Then go to step 8.
 
 The default needs no helper: the user signed in one time in the form browser, and the session stays in its profile. When the page still asks for a login:
 
-- **The login helper is off** (`python3 scripts/settings.py get computer.tools.password_manager` says that the value is missing): block the card with "Sign in on <host> in the form browser", leave the tab open, and stop.
+- **The login helper is off** (`python3 scripts/setup_browser.py helper` prints `off` or `not asked`): block the card with "Sign in on <host> in the form browser", leave the tab open, and stop.
 - **Login, with the helper on.** Open the sign-in page of the portal in your tab. Run `node scripts/fill_login.js "<the title of the item of this portal>"`. It prints one line: `ok`, or `failed:` and a code. The first lines of `scripts/fill_login.js` explain each code.
 - **A new account, with the helper on.** This holds when the password manager has no item for the portal (`failed: pass-item`), and when it has an item whose account was never made. Open the sign-up page. Fill each field but the email and the passwords: the name, the country, the terms. Then run `node scripts/fill_login.js --create "<employer> <host of the portal>" --url "<address of the sign-up page>" --email <the address that python3 scripts/settings.py get profile.person.email prints>`. The helper makes the item when there is none, fills the email and both passwords, and sends the form. It uses the saved password of an item that is there.
   - When `python3 scripts/settings.py get profile.apply.accounts` prints `off`, ask first: block the card with "New account on <host>: yes or no". After the yes, add `--yes <host>` to the command. Without that yes the helper prints `failed: ask-user` and makes nothing.
@@ -148,14 +169,16 @@ The default needs no helper: the user signed in one time in the form browser, an
 
 ## Step 7B: Forms by hand
 
-Run `python3 scripts/apply_form.py by-hand <folder> <name> <name> ...` with the name of the folder of the application and each name of step 5. It writes `my/applications/<folder>/form-answers.md`: the contact values, the saved answers, the fields with no saved answer, and the files to upload.
+First make the copies of the two documents with the names that the employer gets: `python3 scripts/latex_build.py named my/applications/<folder> --company "EMPLOYER" --role "ROLE"`. Then run `python3 scripts/apply_form.py by-hand <folder> <name> <name> ...` with the name of the folder of the application and each name of step 5. It writes `my/applications/<folder>/form-answers.md`: the contact values, the saved answers, the fields with no saved answer, and the files to upload.
 
 Add to that file, below its last line, what the user needs more for the channel of step 3:
 
 - A form: the address of the apply page, and each free text answer of step 5.
 - Another way, such as post: the steps that the ad names.
 
-Then write `python3 scripts/board.py note <number> "<folder>: CV and letter made, verifier passed. Forms by hand: the answer file is ready."`, block the card with "Fill the form with the answer file of the folder and submit it", and go to step 10. When the user says later that the application is sent, do step 9.
+**With `test`, and no form browser.** The word `test` holds for this step too: the form of the test is the local test form, and no page of an employer. Run the two commands above, `python3 scripts/latex_build.py named` and `python3 scripts/apply_form.py by-hand`, with the names of the answers that `python3 scripts/apply_form.py fields` printed. Add nothing below the last line of the answer file: there is no apply page. No form is filled, and nothing is submitted or sent. Write `python3 scripts/board.py note <number> "<folder>: CV and letter made, verifier passed. Test: the answer file is ready, and no form is filled."`, then `python3 scripts/board.py block <number> "Read the answer file of the folder"`. The row of the tracker keeps the stage "prepared, not sent". Do not do step 9, and go to step 10.
+
+In each other case: write `python3 scripts/board.py note <number> "<folder>: CV and letter made, verifier passed. Forms by hand: the answer file is ready."`, block the card with "Fill the form with the answer file of the folder and submit it", and go to step 10. When the user says later that the application is sent, do step 9.
 
 ## Step 7C: The email
 

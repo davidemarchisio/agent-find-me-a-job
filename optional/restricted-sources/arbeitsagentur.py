@@ -6,6 +6,8 @@ It is the only reader for this site. After a refusal there is no second reader.
 Commands: arbeitsagentur.py search PACK DAYS   one status line as JSON {"status", "error"}, then
                                                one line for each job: company, title, location,
                                                url, posted, jd (always null: see the rules)
+          arbeitsagentur.py test PACK DAYS     the same, for the test of setup: the first title
+                                               only, and one page of conditions.TEST_JOBS jobs
           arbeitsagentur.py page URL           {"status", "text"} of the ad of one job, as JSON.
                                                Exit 3: blocked or refused, with no request or
                                                after a refusal of the site. Exit 1: each other
@@ -56,6 +58,7 @@ import sys
 import time
 import urllib.parse
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conditions  # noqa: E402  (it adds the folder scripts to the path)
 import fetch_ats  # noqa: E402
@@ -110,22 +113,23 @@ def _more(answer, page):
     return isinstance(found, list) and len(found) >= ROWS and not reached
 
 
-def search(items, titles, days, words=(), skip=(), **door):
+def search(items, titles, days, words=(), skip=(), small=False, **door):
     """(status, error, leads) of one search: each title, page after page. After an error or a
-    block the search ends: the leads that were found before it are given."""
-    leads = {}
+    block the search ends: the leads that were found before it are given.
+    small: the size of the test of setup, for the first title."""
+    leads, size = {}, conditions.TEST_JOBS if small else ROWS
     try:
         ask = conditions.door(items, SOURCE, READER, **{"wait": PAUSE, **door})
-        for title in titles:
+        for title in titles[:1] if small else titles:
             for page in range(1, MAX_PAGES + 1):
-                query = {"was": title, "veroeffentlichtseit": min(days, MAX_DAYS), "angebotsart": 1, "size": ROWS, "page": page}
+                query = {"was": title, "veroeffentlichtseit": min(days, MAX_DAYS), "angebotsart": 1, "size": size, "page": page}
                 status, answer = ask(f"{SEARCH}?{urllib.parse.urlencode(query)}", CLIENT)
                 if status != 200:
                     return "failed", f"status {status}", list(leads.values())
                 for lead in rows(answer):
                     if fetch_ats.on_track(lead["title"], words or titles, skip):
                         leads.setdefault(lead["url"], lead)
-                if not _more(answer, page):
+                if small or not _more(answer, page):
                     break
     except conditions.Blocked as error:
         return "blocked", str(error), list(leads.values())
@@ -155,11 +159,12 @@ def page(items, url, **door):
 def main(args):
     optional = fetch_ats._optional
     try:
-        if args[:1] == ["search"] and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
+        if args[:1] in (["search"], ["test"]) and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
             try:
                 status, error, leads = search(
                     sources.load(args[1]), optional("profile.targets.titles", []), int(args[2]),
-                    optional("profile.targets.title_words", []), optional("profile.targets.skip_words", []))
+                    optional("profile.targets.title_words", []), optional("profile.targets.skip_words", []),
+                    small=args[0] == "test")
             finally:
                 time.sleep(PAUSE)  # the next request is a new call of this file: the wait is here
             print(json.dumps({"status": status, "error": error}))

@@ -42,9 +42,14 @@
     "week_max_tokens": 0
   },
   "form_answers": {
-    "work_permit": "no visa needed",
+    "work_permit": "I need no visa and no work permit",
     "earliest_start": "at once",
     "driving_licence": "none"
+  },
+  "form_questions": {
+    "work_permit": "Do you need a visa or a work permit to work in the country of the job?",
+    "earliest_start": "On which day can you start at the earliest?",
+    "driving_licence": "Which driving licence do you have?"
   },
   "chat_language": "English",
   "document_language": "English",

@@ -13,6 +13,10 @@ Commands (the accounts step of setup runs them, see .claude/commands/setup-accou
                                          record the mail connection; for the script login it makes the read test
   job_alerts.py take                     the alert emails from the mail connection of the agent, as JSON lines on
                                          standard input: {"from": "the sender", "text": "the text of the email"}
+  job_alerts.py jobs SENDER [FILE]       the read test of setup with the mail connection of the agent: the text of
+                                         one alert email as the connection gave it, on standard input or in FILE.
+                                         It prints the jobs of the email as JSON lines, and it keeps the email for
+                                         the next search. An email that has no named parser needs one model call
   job_alerts.py read [--days N]          print the leads as JSON lines (a trial: an email that has no named
                                          parser needs one model call)
   job_alerts.py waiting                  the roles of alert emails whose ad was not read yet
@@ -180,18 +184,21 @@ def _site(url):
 
 
 JOB_PAGE = re.compile(r"[/]jobs[/]view[/](\d+)")  # the page of one job, with its number
+LI_START = re.compile(r"(Hi|Hello|Dear)\b.*,$|.* is hiring for ")  # the greeting, and the sentence before the first job
 LI_HEADS = ("Your job alert", "Your saved job", "Your other saved jobs", "Your application", "Your update")
 
 
 def parse_linkedin(text):
     """Job alerts, reminders of saved jobs and updates of an application have one layout. A section header starts
-    with one of LI_HEADS or ends with "may be interested in". A block of one line is a button that repeats the link
+    with one of LI_HEADS or ends with "may be interested in". Before the first job an email can have a greeting and
+    a sentence "<company> is hiring for ..." (LI_START): they are no part of the job. A block of one line is a button that repeats the link
     of a job: no company, so no lead. The address of the lead is the job page on the host of the link, with no
     tracking part."""
     out = []
     for b, url, _ in _blocks(text, JOB_PAGE.search):
         job = JOB_PAGE.search(url).group(1)
-        heads = [k for k, line in enumerate(b) if line.startswith(LI_HEADS) or line.endswith("may be interested in")]
+        heads = [k for k, line in enumerate(b) if line.startswith(LI_HEADS) or line.endswith("may be interested in")
+                 or LI_START.match(line)]
         b = b[heads[-1] + 1:] if heads else b
         if len(b) < 2:
             continue
@@ -474,6 +481,21 @@ def take(lines):
     return len(kept), dropped
 
 
+def one(sender, text):
+    """The leads of one alert email that the agent gives with its sender. The email is kept with the taken
+    mails, one time, so that the next search reads it."""
+    allowed = _allowed()
+    mail = {"from": _sender(sender), "text": text}
+    if not text.strip() or (allowed is not None and mail["from"] not in allowed):
+        raise AlertsError("not read: the email has no text, or its sender is not a saved sender of alert emails")
+    if mail not in taken():
+        target = Path(settings.path("alert-mail"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(mail, ensure_ascii=False) + "\n")
+    return leads([mail], allowed, Path(settings.path("logs")) / "alert-tokens.jsonl", _ask)
+
+
 def taken():
     try:
         text = Path(settings.path("alert-mail")).read_text(encoding="utf-8")
@@ -532,8 +554,8 @@ def waiting(db=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="The alert reader for job alert emails.")
-    p.add_argument("command", choices=("text", "permit", "senders", "login", "find", "connect", "take", "read", "waiting"))
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=("text", "permit", "senders", "login", "find", "connect", "take", "jobs", "read", "waiting"))
     p.add_argument("values", nargs="*")
     p.add_argument("--days", type=int, default=3)
     args = p.parse_args(argv)
@@ -583,6 +605,16 @@ def main(argv=None):
         elif command == "take" and not values:
             kept, dropped = take(sys.stdin)
             print(f"kept: {kept} mails. Dropped unread: {dropped} (another sender, or no text)")
+        elif command == "jobs" and len(values) in (1, 2):
+            try:
+                text = Path(values[1]).read_text(encoding="utf-8") if values[1:] else sys.stdin.read()
+            except (OSError, ValueError):  # the text of the error holds a path: only its kind is said
+                raise AlertsError("the file with the text of the email cannot be read") from None
+            found = one(values[0], text)
+            for lead in found:
+                print(json.dumps(lead, ensure_ascii=False))
+            if not found:
+                print("job_alerts: no job in this email", file=sys.stderr)
         elif command == "read" and not values:
             for lead in read(args.days, Path(settings.path("logs")) / "alert-tokens.jsonl"):
                 print(json.dumps(lead, ensure_ascii=False))

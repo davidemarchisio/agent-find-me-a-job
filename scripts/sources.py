@@ -298,7 +298,7 @@ def _feed(feed):
 def _test(test):
     """True for a saved test of the form that scripts/source_works.py writes."""
     return (isinstance(test, dict) and test.get("state") in TESTS
-            and all(isinstance(test.get(f, False), bool) for f in ("own_titles", "list_only"))
+            and all(isinstance(test.get(f, False), bool) for f in ("own_titles", "list_only")) and isinstance(test.get("why", ""), str)
             and isinstance(test.get("dates", []), list) and all(d == "" or _date(d) for d in test.get("dates", [])))
 
 

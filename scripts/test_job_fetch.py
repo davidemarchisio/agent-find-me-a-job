@@ -7,11 +7,13 @@ of a real domain.
 
 Run: python3 scripts/test_job_fetch.py
 """
+import errno
 import http.server
 import io
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -19,14 +21,15 @@ import tempfile
 import threading
 import types
 import unittest
-from unittest import mock
 import urllib.error
 import urllib.request
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
 import job_fetch  # noqa: E402
+import make_cv_file  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 
@@ -523,6 +526,65 @@ class ReadThroughABrowser(Case):
         self.assertRaises(OSError, check.read, PAGE)
 
 
+class Files(Case):
+    """An address that gives a file and no page."""
+
+    def reader(self, body):
+        def no_page(url):
+            raise job_fetch.IsFile("this address is a file, not a page, and it is not read. " + job_fetch.BY_HAND)
+        return checker({**NO_RULES, PAGE: (200, body)}, readers={"crawl4ai": no_page})[0]
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "pdftotext is not installed")
+    def test_a_pdf_gives_its_text_through_both_reads(self):
+        check = self.reader(make_cv_file.pdf("A letter has one page.\nThe date is on the right."))
+        for text in (check.read(PAGE), check(PAGE)[1]):
+            self.assertIn("A letter has one page.", text)
+            self.assertIn("The date is on the right.", text)
+
+    def test_a_file_that_is_not_read_ends_with_one_line_that_says_what_the_user_can_do(self):
+        cases = [(b"PK zip", "a file, not a page")]
+        if shutil.which("pdftotext"):
+            cases += [(make_cv_file.pdf(""), "pictures and no text"), (b"%PDF-1.4 damaged", "damaged or locked")]
+        for body, words in cases:
+            with self.assertRaisesRegex(job_fetch.ReadError, words) as caught:
+                self.reader(body).read(PAGE)
+            self.assertIn("Open it yourself", str(caught.exception))
+        with mock.patch.object(job_fetch.shutil, "which", lambda name: None), self.assertRaisesRegex(job_fetch.ReadError, "not installed"):
+            self.reader(b"%PDF-1.4").read(PAGE)
+
+    def test_the_file_goes_through_the_checks_of_each_address(self):
+        def no_page(url):
+            raise job_fetch.IsFile("file")
+        check, net = checker({**NO_RULES, PAGE: (302, b"http://inside/x")}, readers={"crawl4ai": no_page},
+                             resolve=lambda host, port=None, **more: (PRIVATE if host == "inside" else PUBLIC)(host, port))
+        self.assertRaises(ValueError, check.read, PAGE)
+        self.assertNotIn("http://inside/x", net.asked)
+
+    def test_the_cause_of_each_failure_is_in_plain_words_with_no_path_and_no_address(self):
+        logs = settings.path("logs")
+        cases = ((OSError(errno.EROFS, "Read-only", logs + "/secret-name"), "the personal folder is read-only for this program"),
+                 (PermissionError(errno.EACCES, "denied", logs + "/secret-name"), "no permission for a file in the personal folder"),
+                 (PermissionError(errno.EACCES, "denied", "/secret-name"), "no permission for a file in a folder outside the personal folder"),
+                 (OSError(errno.ENOSPC, "full", "/secret-name"), "the disk is full"),
+                 (TimeoutError("secret-name"), job_fetch.NO_ANSWER),
+                 (urllib.error.URLError(socket.gaierror("secret-name")), job_fetch.NO_CONNECTION),
+                 (urllib.error.URLError(TimeoutError()), job_fetch.NO_ANSWER),
+                 (job_fetch.Blocked("the site refused the request"), "the site refused the request"),
+                 (OSError("status 500"), "the site answered with the status 500"),
+                 (OSError("secret-name"), "an error of the system (OSError)"))
+        for error, words in cases:
+            self.assertEqual(job_fetch.cause(error), words)
+
+    def test_the_command_does_not_call_a_file_of_this_computer_forbidden(self):
+        for error, code, line in ((PermissionError(errno.EACCES, "denied", settings.path("logs") + "/secret-name"), 1,
+                                   "job_fetch: not read: no permission for a file in the personal folder\n"),
+                                  (PermissionError("a rule of the site"), 3, "forbidden: a rule of the site\n")):
+            check = mock.Mock(read=mock.Mock(side_effect=error))
+            with mock.patch.dict(os.environ, {robots.LOG: os.devnull}), mock.patch("sys.stderr", io.StringIO()) as out:
+                self.assertEqual(job_fetch.main(["read", PAGE], check), code)
+            self.assertEqual(out.getvalue(), line)
+
+
 class Readers(Case):
     def run_reader(self, stdout, returncode=0):
         calls = []
@@ -580,6 +642,13 @@ class Readers(Case):
             raise subprocess.TimeoutExpired(argv, 1)
 
         self.assertRaises(OSError, job_fetch.crawl4ai, PAGE, slow, "crwl-tool")
+
+    def test_the_local_reader_names_why_it_gave_no_page(self):
+        for problem, words in (("Page.goto: Download is starting", "a file, not a page"), ("Page.goto: net::ERR_NAME_NOT_RESOLVED", "no connection"),
+                               ("Page.goto: Timeout 60000ms exceeded", "no answer in time"), ("another", "gave no page")):
+            run, _ = self.run_reader(json.dumps({"success": False, "error_message": problem, "markdown": None}))
+            with self.assertRaisesRegex(job_fetch.ReadError, words):
+                job_fetch.crawl4ai(PAGE, run, "crwl-tool")
 
     def test_the_command_of_the_local_reader_comes_from_the_computer_file(self):
         before = os.environ.get(settings.VARIABLE)

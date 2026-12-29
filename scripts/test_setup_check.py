@@ -26,7 +26,7 @@ import writes  # noqa: E402
 
 EXAMPLE = os.path.join(ROOT, "examples", "person-de")
 PACK = "de"  # the pack of the example person
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 
 
 def leaves(data):
@@ -152,7 +152,17 @@ class Points(Case):
     def test_a_step_that_is_not_done_is_an_open_point_and_no_failure(self):
         settings.clear("profile.targets.titles")
         self.check()
-        self.assertIn("  - the step targets is started, missing: profile.targets.titles: run /setup targets", self.out)
+        self.assertIn("  - the step targets is started: run /setup targets", self.out)
+        self.assertNotIn("started, missing", self.out)  # a point names no part as a file saves it
+
+    def test_the_open_browser_part_names_the_command_that_the_accounts_step_names(self):
+        settings.set("profile.alerts.reader", "off")  # the mail question has its answer
+        settings.clear("computer.forms")
+        settings.set("setup-state.steps.accounts", "later")
+        self.check()
+        self.assertIn("  - the browser part of the accounts step is open: run /setup browser\n", self.out)
+        self.assertNotIn("/setup accounts", self.out)
+        self.assertNotIn("computer.forms", self.out)
 
     def test_the_count_of_the_job_sources_is_shown_against_three(self):
         self.assertEqual(self.check(), 0)

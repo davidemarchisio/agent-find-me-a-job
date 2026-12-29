@@ -46,10 +46,9 @@ class BaseInstall(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.copy, "scripts", "setup_sources.py")))
 
     def test_the_whole_test_suite_of_the_base_install_passes(self):
-        done = run(sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py",
-                   cwd=self.copy, env=self.env)
-        self.assertEqual(done.returncode, 0, done.stderr[-3000:])
-        self.assertRegex(done.stderr, r"Ran \d{3,} tests")
+        done = run(sys.executable, "-B", os.path.join("scripts", "run_tests.py"), cwd=self.copy, env=self.env)
+        self.assertEqual(done.returncode, 0, done.stderr[-9000:])
+        self.assertRegex(done.stderr, r"Ran \d{3,} tests of")
 
     def test_setup_shows_no_switch_for_these_readers(self):
         with tempfile.TemporaryDirectory() as my:

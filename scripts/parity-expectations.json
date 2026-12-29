@@ -1,0 +1,32 @@
+{
+  "about": "The fixed look and the fixed rules of the documents of an application. scripts/parity_check.py compares one application with them and prints each difference. The file holds structure only: no value of a person.",
+  "header": {
+    "name": "capital letters",
+    "contact_order": ["email", "linkedin", "phone", "place"],
+    "place": "the city, a comma, the country",
+    "street": "not shown"
+  },
+  "summary": {"heading": "a section with its heading", "place": "the first section"},
+  "sections": ["summary", "differentiators", "experience", "education", "certifications", "languages", "skills"],
+  "job": {
+    "heading": "\\cvrole",
+    "line_start": "\\textbf{",
+    "space_after_list": "\\vspace{0.3em}"
+  },
+  "cv_page_limit": "none",
+  "letter": {
+    "order": ["\\cvheader", "\\\\[2.5em]", "\\today", "\\vspace{1.8em}", "\\vspace{0.6em}", "%% letter text starts", "%% letter text ends", "\\personname"],
+    "subject": "bold, directly below the header",
+    "date": "\\today",
+    "salutation": "bold",
+    "address_block": "none",
+    "after_the_name": "nothing",
+    "pages": 1
+  },
+  "pdf_names": ["CV_{person}_{employer}_{role}.pdf", "Cover_Letter_{person}_{employer}_{role}.pdf"],
+  "content": {
+    "employments": "each job heading of the master is in the tailored experience",
+    "certificates": "the tailored certificates hold as many lines as the master",
+    "matching_facts": "a word of 6 letters or more that a list line of the master shares with the ad is in the tailored CV"
+  }
+}

@@ -83,6 +83,10 @@ View job: https://www.linkedin.example/comm/jobs/view/555/?trackingId=x
 ---------------------------------------------------------
 """
 
+GREETED = """Hi Max,
+Musterlager GmbH is hiring for a Lagerleiter and 1 more role
+""" + ALERT.split("preferences.\n")[1]  # the start that most of these emails have: two lines before the first job
+
 DIGEST = """Job-Benachrichtigung
 Passende Ergebnisse anzeigen: https://de.indeed.example/jobs?q=x
 Lagerleiter
@@ -157,6 +161,10 @@ class Case(unittest.TestCase):
 class Parsers(Case):
     def test_the_named_parsers_read_title_company_place_and_the_job_page(self):
         site = "https://www.linkedin.example/jobs/view/"
+        for start in (GREETED, GREETED.split("\n", 1)[1], "Hello Max,\n" + GREETED.split("\n", 2)[2]):  # both lines, one of them
+            self.assertEqual(job_alerts.parse_linkedin(start),
+                             [("Lagerleiter", "Musterlager GmbH", "Musterstadt", site + "111/"),
+                              ("Teamleiter Lager", "Beispiel Logistik AG", "Musterstadt", site + "222/")], start[:20])
         self.assertEqual(job_alerts.parser(FIRST)(ALERT), [
             ("Lagerleiter", "Musterlager GmbH", "Musterstadt", site + "111/"),
             ("Teamleiter Lager", "Beispiel Logistik AG", "Musterstadt", site + "222/")])
@@ -396,6 +404,54 @@ class Connector(Case):
         self.assertEqual((entry["name"], entry["enabled"]), ("alerts", True))
         with mock.patch.object(job_alerts, "_http", side_effect=AssertionError("a request was made")):
             self.assertEqual([lead["title"] for lead in entry["fetch"]()], ["Lagerleiter", "Teamleiter Lager"])
+
+    def test_one_command_takes_the_text_of_one_email_of_each_named_kind_and_prints_its_jobs(self):
+        kinds = {  # a sender of each named parser, an invented email of its form, and the titles of its jobs
+            "linkedin": (FIRST, GREETED, ["Lagerleiter", "Teamleiter Lager"]),
+            "indeed": (SECOND, DIGEST, ["Lagerleiter", "Teamleiter Lager"]),
+            "arbeitsagentur": ("suche@mail.arbeitsagentur.example", "Neue Stellenangebote zu Ihrer Suche:\nLagerleiter (m/w/d)\n"
+                               "Musterlager GmbH\nMusterstadt\nhttps://www.arbeitsagentur.example/jobsuche/jobdetail/10000-1111-S\n",
+                               ["Lagerleiter (m/w/d)"]),
+            "stepstone": ("info@jobagent.stepstone.example", "Ihre neuen Jobs:\nLagerleiter (m/w/d)\n"
+                          "https://www.stepstone.example/job/1\nMusterlager GmbH\nMusterstadt\n", ["Lagerleiter (m/w/d)"]),
+            "xing": ("jobs@mail.xing.example", "Lagerleiter\nhttps://www.xing.example/m/abc123\nMusterlager GmbH\nMusterstadt\n",
+                     ["Lagerleiter"]),
+            "interamt": ("suche@interamt.example", "Neue Treffer: https://www.interamt.example/suche?id=1", []),
+        }
+        self.assertEqual(sorted(kinds), sorted(job_alerts.PARSERS))
+        self.person({**ON, "accounts.mail": "connector", "alerts.senders": [sender for sender, _, _ in kinds.values()] + [OTHER]},
+                    login=False)
+        with mock.patch.object(job_alerts, "_ask", no_model), mock.patch.object(job_alerts, "_http", side_effect=AssertionError):
+            for kind, (sender, text, titles) in kinds.items():
+                code, out, err = self.command("jobs", sender, stdin=text)
+                self.assertEqual((code, [json.loads(line)["title"] for line in out.splitlines()]), (0, titles), kind)
+                self.assertEqual("no job" in err, not titles, kind)
+            file = self.my / "one-mail.txt"  # the text can come from a file too
+            file.write_text(ALERT, encoding="utf-8")
+            code, out, _ = self.command("jobs", f"Alerts <{FIRST}>", str(file))
+            first = json.loads(out.splitlines()[0])
+            self.assertEqual((code, first["company"], first["location"]), (0, "Musterlager GmbH", "Musterstadt"))
+            self.assertEqual(self.command("jobs", STRANGER, stdin=ALERT)[0], 1)  # with no label: only a saved sender
+            self.assertEqual(self.command("jobs", FIRST, stdin=" \n")[0], 1)
+            code, _, err = self.command("jobs", FIRST, str(self.my / "no-such-file.txt"))
+            self.assertEqual((code, "no-such-file" in err, "cannot be read" in err), (1, False, True))
+        # with no named parser the model is asked one time. Each email that was given waits for the search
+        answer = '[{"title": "Lagerleiter", "company": "Kranwerk", "location": "Musterstadt", "link": "L0"}]'
+        with mock.patch.object(job_alerts, "_ask", lambda *a: (answer, {"input_tokens": 1})):
+            code, out, _ = self.command("jobs", OTHER, stdin="Lagerleiter at Kranwerk https://stellen.amt.example/1")
+        self.assertEqual((code, json.loads(out)["url"]), (0, "https://stellen.amt.example/1"))
+        self.assertEqual(len(job_alerts.taken()), 8)  # the same mail is kept one time
+        self.command("jobs", FIRST, stdin=GREETED)
+        self.assertEqual(len(job_alerts.taken()), 8)
+        self.assertEqual(job_alerts.source(3)["enabled"], True)
+
+    def test_the_read_test_names_the_one_command_and_no_log_file_of_the_agent_program(self):
+        text = (Path(ROOT) / ".claude" / "commands" / "setup-accounts.md").read_text(encoding="utf-8")
+        step = text.split("## Step 5. The read test")[1].split("\n## ")[0]
+        for part in ("python3 scripts/job_alerts.py jobs '<the sender>'", "Never take the text of an email from a log file of the agent program",
+                     "read that one email again"):
+            self.assertIn(part, step)
+        self.assertNotIn("job_alerts.py take", step)
 
     def test_a_search_has_the_alert_source_only_when_the_reader_is_on(self):
         for answer, names in (("off", ["inbox"]), ("on", ["inbox", "alerts"])):

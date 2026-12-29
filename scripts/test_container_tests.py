@@ -6,6 +6,8 @@ python3 scripts/container_tests.py.
 
 Run: python3 scripts/test_container_tests.py
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -99,11 +101,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual(last, ['CMD ["python3", "-B", "scripts/run_tests.py", "-v"]'])
         self.assertEqual(container_tests.RUN[-1], container_tests.IMAGE)  # no other command in the place of that one
         import run_tests
-        with mock.patch.object(run_tests.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+        with mock.patch.object(run_tests.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="")) as run, \
+                mock.patch.dict(os.environ), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(run_tests.main(ROOT, verbose=True), 0)
-        folders = [call.args[0][call.args[0].index("-s") + 1] for call in run.call_args_list]
-        self.assertEqual(folders, run_tests.folders(ROOT))  # scripts/, and each folder of optional/ that is there
-        self.assertTrue(all(call.args[0][-1] == "-v" for call in run.call_args_list))
+        calls = [call.args[0] for call in run.call_args_list]
+        self.assertEqual({call[call.index("-s") + 1] for call in calls}, set(run_tests.folders(ROOT)))  # scripts/, and each folder of optional/ that is there
+        self.assertIn("test_container_tests.py", [call[call.index("-p") + 1] for call in calls])
+        self.assertTrue(all(call[-1] == "-v" for call in calls))
 
 
 if __name__ == "__main__":

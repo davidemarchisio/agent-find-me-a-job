@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -99,6 +100,14 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.path("database"), os.path.join(self.my, "search", "job-search.db"))
         self.assertEqual(settings.path("runs"), os.path.join(self.my, "search", "runs"))
 
+    def test_path_of_the_python_is_the_project_environment_when_it_is_there(self):
+        with tempfile.TemporaryDirectory() as repo, mock.patch.object(settings, "ROOT", repo):
+            self.assertEqual(settings.path("python"), sys.executable)
+            python = os.path.join(repo, ".venv", "bin", "python")
+            os.makedirs(os.path.dirname(python))
+            os.symlink(sys.executable, python)
+            self.assertEqual(settings.path("python"), python)
+
     def test_path_default_is_my_in_the_repo(self):
         del os.environ[settings.VARIABLE]
         self.assertEqual(settings.path("my"), os.path.join(ROOT, "my"))
@@ -181,6 +190,45 @@ class SettingsTest(unittest.TestCase):
             if len(value) > 4:
                 self.assertNotIn(value, done.stderr)
         self.assertEqual(self.saved("profile.json"), before)
+
+    def test_the_optional_lines_of_the_cv_header_are_fields_of_the_person(self):
+        good = ("linkedin.com/in/max-mustermann-example", "https://www.linkedin.com/in/max-mustermann-example/",
+                "http://mustermann.example", "www.mustermann.example/lager~1_1?a=1&b=2#top")
+        for name in ("linkedin", "github", "website"):
+            for value in good:
+                done = self.run_cli("set", f"profile.person.{name}", f" {value} ")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(self.saved("profile.json")["person"][name], value)  # saved as the person wrote it
+        bad = ("max-mustermann-example", "linkedin.com/in/max mustermann", "https://", "mustermann.example/{lager}",
+               "mustermann.example/a\\b", "max.mustermann@mustermann.example", "mustermann.example/läger")
+        for value in bad:
+            done = self.run_cli("set", "profile.person.website", value)
+            self.assertEqual(done.returncode, 1, value)
+            self.assertIn("the value is not of the kind address: profile.person.website", done.stderr)
+            self.assertNotIn(value, done.stderr)
+        self.assertEqual(self.saved("profile.json")["person"]["website"], good[-1])
+        # the other lines: a list. A line with a comma needs the form of a JSON list
+        self.assertEqual(self.run_cli("set", "profile.person.extra", "Portfolio: mustermann.example").returncode, 0)
+        self.assertEqual(settings.get("profile.person.extra"), ["Portfolio: mustermann.example"])
+        self.assertEqual(self.run_cli("set", "profile.person.extra", '["Musterstadt, Nord", "+49 30 23125 000"]').returncode, 0)
+        self.assertEqual(settings.get("profile.person.extra"), ["Musterstadt, Nord", "+49 30 23125 000"])
+        self.assertEqual(settings.check(), [])
+        for name in ("linkedin", "github", "website", "extra"):  # each one is optional: a removed field is no problem
+            self.assertEqual(self.run_cli("clear", f"profile.person.{name}").returncode, 0)
+            self.assertNotIn(name, self.saved("profile.json")["person"])
+        self.assertEqual(settings.check(), [])
+
+    def test_the_check_of_one_file_names_no_value_of_a_later_step(self):
+        settings.clear("profile.targets.titles")
+        settings.set("computer.backup_folder", "/backup")
+        whole = self.run_cli("check")
+        self.assertEqual((whole.returncode, whole.stdout), (1, "missing: profile.targets.titles\n"))
+        self.assertEqual(self.run_cli("check", "profile").returncode, 1)
+        pack = "region." + settings.get("profile.regions")[0]
+        self.assertEqual(self.run_cli("check", pack).stdout, "the settings are complete\n")
+        settings.clear(pack + ".countries")
+        self.assertEqual(self.run_cli("check", pack).stdout, f"missing: {pack}.countries\n")
+        self.assertEqual(self.run_cli("check", "no-such-file").returncode, 1)
 
     def test_a_new_file_carries_the_format_number(self):
         empty = tempfile.mkdtemp()
@@ -388,8 +436,9 @@ class ShippedRegionTest(unittest.TestCase):
 
 
 class ConventionPacksTest(unittest.TestCase):
-    """The four packs whose conventions the region builder made. Three have conventions only; the UK has a source pack too."""
-    PACKS = ("uk", "us", "nordics", "global-remote")
+    """The five packs whose conventions the region builder made. Two have conventions only; the UK, Italy and the pack for remote work have a source pack too."""
+    PACKS = ("uk", "us", "nordics", "global-remote", "it")
+    WITH_SOURCES = ("uk", "it", "global-remote")
 
     def pack(self, name):
         with open(os.path.join(ROOT, "regions", name, "region.json"), encoding="utf-8") as f:
@@ -419,7 +468,7 @@ class ConventionPacksTest(unittest.TestCase):
             for field in pack:  # the record of the run of the builder is no part of a shipped pack
                 self.assertTrue(field in ("format", "about") or field != "run" and "region." + field in settings.FIELDS,
                                 name + ": " + field)
-            files = ["region.json", "sources.json"] if name == "uk" else ["region.json"]  # the UK has a source pack too
+            files = ["region.json", "sources.json"] if name in self.WITH_SOURCES else ["region.json"]
             self.assertEqual(sorted(os.listdir(os.path.join(ROOT, "regions", name))), files, name)
 
     def test_no_country_is_in_two_packs(self):

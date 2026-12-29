@@ -47,6 +47,10 @@ The three kinds of "page", and the address of each:
              the JSON itself is the list. "title", "location" and "posted" are the paths in
              one job. "link" is the address of the job: one path as {a.b}, or a text with
              {path} parts. A link with no host is on the host of the list.
+For list and json: an address with {q} has a search by word: the site is read one time for each
+title of the user (profile.targets.titles), with the title in place of {q}, and a job that two
+titles find is one job. So one entry serves each title: a fixed list page of one title finds
+that title only. {q} has no meaning for the kind sitemap.
 For list and json: an address with {n} is a paged list. n starts at "first" (0) and grows by
 "step" (1), for "max_pages" (10) pages, and the list ends at a page with no new job.
 For each kind: "pause", the seconds between two requests (3), and "max_ads" (50). Also
@@ -290,17 +294,30 @@ def _slug(url):
     return re.sub(r"[-_]+", " ", (words or parts or [""])[-1])
 
 
-def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sleep):
-    """(jobs, status) of one site. `keep` is the title filter."""
+def _clean(value):
+    """A title, a place or a company of a job as plain text: no tag of the page (<br>, <h2>), one space between words."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", value)).split())
+
+
+CUT = "it was read up to a limit of its entry (max_pages pages, or max_ads ads): it can hold more jobs"
+
+
+def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sleep, titles=()):
+    """(jobs, status) of one site. `keep` is the title filter. titles: the titles of the user, for an address with {q}."""
     address, page = source["address"], source["page"]
     by_sitemap, pause = page["kind"] == "sitemap", page.get("pause", PAUSE)
     fresh = lambda day: not since or not day or day >= since  # noqa: E731
     if by_sitemap:  # the words of the address stand for the title until the page is read
         found, cut = {url: (title, "", "") for title, url in sitemap_urls(address, page["link"], check, since)}, False
-    elif page["kind"] == "json":
-        found, cut = _paged(address, page, lambda url: _data_page(url, page, check), sleep)
     else:
-        found, cut = _paged(address, page, lambda url: _list_page(url, page, check, sleep), sleep)
+        one = _data_page if page["kind"] == "json" else lambda url, page, check: _list_page(url, page, check, sleep)
+        if "{q}" in address and not titles:
+            raise ValueError("the address has a search word ({q}) and the profile has no title (profile.targets.titles)")
+        found, cut = {}, False
+        for word in (titles if "{q}" in address else [""]):  # a search by word: one list for each title of the user
+            new, more = _paged(address.replace("{q}", urllib.parse.quote(word)), page, lambda url: one(url, page, check), sleep)
+            found.update({url: job for url, job in new.items() if url not in found})
+            cut = cut or more
     wanted = [(url, job) for url, job in found.items() if keep(job[0]) and fresh(job[2])]
     limit = page.get("max_ads", MAX_ADS)
     jobs, opened, refused = [], 0, 0
@@ -323,7 +340,7 @@ def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sle
         elif by_sitemap:  # the words of an address alone are no job
             continue
         if keep(job["title"]) and fresh(job["posted"]):
-            jobs.append({key: html.unescape(value) if key in ("title", "location", "company") else value
+            jobs.append({key: _clean(value) if key in ("title", "location", "company") else value
                          for key, value in job.items()})
     status = "list only" if refused and not opened else "truncated" if cut or len(wanted) > limit else "ok"
     return jobs, status
@@ -338,9 +355,11 @@ def refusal(items, source):  # noqa: A002 - the same name as in scripts/sources.
     return None
 
 
-def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep, only=None):  # noqa: A002
+def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep, only=None, titles=None):  # noqa: A002
     """One status dict for each site of the sources, each followed by its jobs. only: the name
-    of the one site to read; each other site gets no line and no request."""
+    of the one site to read; each other site gets no line and no request. titles: the titles of the
+    user for an address with {q} (None: profile.targets.titles)."""
+    titles = fetch_ats._optional("profile.targets.titles", []) if titles is None else titles
     check = check or job_fetch.make_check(items)
     keep = lambda title: all_titles or fetch_ats.on_track(title, words, skip)  # noqa: E731
     for source in items:
@@ -358,7 +377,7 @@ def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sle
             yield line("off", error=reason)
             continue
         try:
-            jobs, status = read_site(source, check, keep, since, sleep)
+            jobs, status = read_site(source, check, keep, since, sleep, titles)
         except job_fetch.Blocked as error:
             yield line("blocked", error=str(error))
             continue
@@ -368,7 +387,7 @@ def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sle
         except Exception as error:  # one dead site must not stop the others
             yield line("failed", error=f"{type(error).__name__}: {error}")
             continue
-        yield line(status, len(jobs))
+        yield line(status, len(jobs), CUT if status == "truncated" else "")
         for job in jobs:
             yield {"source": name, **job}
 
@@ -401,4 +420,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

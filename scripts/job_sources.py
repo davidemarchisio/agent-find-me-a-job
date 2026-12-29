@@ -112,7 +112,9 @@ The sources of one search (search_sources), for scripts/job_pass.py:
   fields above, that is on for the reader type api (on by default, or switched on by the user). This file imports no code of
   that folder. It runs the file <a name of the five>.py there as a command (part_reader):
       search PACK DAYS   one status line {"status", "error"}, then one JSON line for each lead
+      test PACK DAYS     the same, for the test of setup: one title and a small number of jobs
       page URL           {"status", "text"} of the page of one job; exit 3 after a block or a refusal
+  A search ends after PART_TIMEOUT seconds, a test and the read of one page after TEST_TIMEOUT seconds.
   With no such folder, no such file or no switch there is no such source, and the page reader
   refuses the host as before. page_check sends the page of a job of such a source to its reader,
   one call at a time, and each other address to the page reader.
@@ -151,7 +153,8 @@ CREDIT = {"adzuna": "Adzuna"}  # the source name that the service asks for
 KEYS = {"adzuna": ("adzuna_id", "adzuna_key")}
 ADZUNA_PAGE, ADZUNA_MAX_PAGES = 20, 5
 TAG = re.compile(r"<[^>]+>")
-PART_TIMEOUT = 3600  # seconds for one call of a reader of the optional part
+PART_TIMEOUT = 3600  # seconds for one search of a reader of the optional part
+TEST_TIMEOUT = 120  # seconds for its test in setup, and for the read of one page
 DAYS = 30  # the value of {days} in an address when a read has no first day: the test of a source in setup
 
 
@@ -427,18 +430,28 @@ def part_reader(items, url):
     return None
 
 
-def _part(path, *args, run=subprocess.run):
-    """One call of a reader of the optional part: (exit code, the text that it printed)."""
-    done = run([sys.executable, "-B", path, *args], capture_output=True, encoding="utf-8", errors="replace",
-               stdin=subprocess.DEVNULL, timeout=PART_TIMEOUT)
+def _part(path, *args, run=subprocess.run, timeout=TEST_TIMEOUT):
+    """One call of a reader of the optional part: (exit code, the text that it printed). It runs with the
+    Python of the project environment, which holds the library of a reader, whatever Python runs this file.
+    A reader that gives no answer in its time is stopped: TimeoutError."""
+    try:
+        done = run([settings.path("python"), "-B", path, *args], capture_output=True, encoding="utf-8", errors="replace",
+                   stdin=subprocess.DEVNULL, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"the reader gave no answer in {timeout} seconds and was stopped") from None
     return done.returncode, done.stdout
 
 
-def part_search(path, pack, days, run=subprocess.run):
+def part_search(path, pack, days, run=subprocess.run, test=False):
     """The leads of one search of a reader of the optional part. A reader that is off gives none.
     A block or a failure with no lead raises. Each call asks the reader, and the reader asks its
-    site: no lead and no answer is kept for the day."""
-    code, text = _part(path, "search", pack, str(days), run=run)
+    site: this function keeps no lead and no answer. Setup keeps the answer of its test for the first
+    search of the same day (keep, kept). test: the small search of setup."""
+    try:
+        code, text = _part(path, "test" if test else "search", pack, str(days), run=run,
+                           timeout=TEST_TIMEOUT if test else PART_TIMEOUT)
+    except TimeoutError as error:
+        raise RuntimeError(f"failed: {error}") from None
     try:
         status, *leads = [json.loads(line) for line in text.splitlines() if line.strip()] if code == 0 else [None]
         state, error = status["status"], status.get("error", "")
@@ -447,6 +460,47 @@ def part_search(path, pack, days, run=subprocess.run):
     if state in FAILED and not leads:
         raise RuntimeError(f"{state}: {error}")
     return [lead for lead in leads if isinstance(lead, dict)]
+
+
+def _kept_file(pack):
+    return os.path.join(settings.path("logs"), f"setup-sources-{pack}-first.json")
+
+
+def _kept(pack):
+    try:
+        with open(_kept_file(pack), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def keep(pack, address, today, state, error, leads):
+    """Setup keeps the answer of its test of a reader of the optional part: the first search of the same day
+    takes it, so the site gets one request for the test and the first search."""
+    data = {**_kept(pack), address: {"day": today.isoformat(), "state": state, "error": error, "leads": leads}}
+    os.makedirs(settings.path("logs"), exist_ok=True)
+    with open(_kept_file(pack), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+
+def kept(pack, address, today, days):
+    """The leads that the test of setup read today, one time: the next search asks the reader. None: setup read
+    nothing today. A test that got no lead (no answer in its time, a refusal) raises on each search of that day:
+    no new request goes to the site after it."""
+    data = _kept(pack)
+    entry = data.get(address)
+    if not isinstance(entry, dict) or entry.get("day") != today.isoformat():
+        return None
+    if not entry.get("leads"):
+        state = entry.get("state") if entry.get("state") in FAILED else "failed"
+        raise RuntimeError(f"{state}: {entry.get('error') or 'the test of setup got no ad'} (the test of setup asked this "
+                           "site today: no second request is made on the same day)")
+    del data[address]
+    with open(_kept_file(pack), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    since = (today - dt.timedelta(days=days)).isoformat()
+    return [lead for lead in entry["leads"] if isinstance(lead, dict) and (lead.get("posted") or since) >= since]
 
 
 def page_check(items, check=None, run=subprocess.run):
@@ -506,7 +560,8 @@ def search_sources(today, days):
                 label = prefix + name
                 if found.get(label, {"pack": pack})["pack"] != pack:  # the same name in two packs: two sources
                     label = f"{label} ({pack})"
-                entry = found.setdefault(label, {"name": label, "enabled": False, "fetch": fetch, "pack": pack})
+                entry = found.setdefault(label, {"name": label, "enabled": False, "fetch": fetch, "pack": pack, "addresses": []})
+                entry["addresses"].append(source["address"])  # for the state of the pack after a search (job_run.follow_sources)
                 if field == "feed" and source[field].get("kind") == "json" and not source[field].get("countries") \
                         and "{q}" not in source["address"]:
                     entry["place_filter"] = True  # a list of each job of a board, with no country field: the place text decides
@@ -516,16 +571,17 @@ def search_sources(today, days):
             if not path or source["reader"] != READER or not sources.on(source["status"].get(READER)):
                 continue  # the switch of this source itself decides
 
-            def fetch(path=path, pack=pack, name=source.get("name") or source["address"]):
+            def fetch(path=path, pack=pack, name=source.get("name") or source["address"], address=source["address"]):
+                leads = kept(pack, address, today, days)  # the answer of the test of setup serves the first search
                 return [{"company": lead.get("company") or name, "title": lead.get("title") or "", "location": lead.get("location") or "",
                          "url": lead.get("url"), "posted": lead.get("posted") or None, "deadline": None,
                          "jd": lead.get("jd") or None, "pack": pack, **({} if lead.get("company") else {"stand_in": True})}
-                        for lead in part_search(path, pack, days)]
+                        for lead in (part_search(path, pack, days) if leads is None else leads)]
 
             label = "part:" + (source.get("name") or source["address"])
             if found.get(label, {"pack": pack})["pack"] != pack:
                 label = f"{label} ({pack})"
-            found.setdefault(label, {"name": label, "enabled": True, "fetch": fetch, "pack": pack})
+            found.setdefault(label, {"name": label, "enabled": True, "fetch": fetch, "pack": pack, "addresses": [source["address"]]})
     return list(found.values())
 
 
@@ -553,4 +609,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

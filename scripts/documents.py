@@ -232,7 +232,7 @@ def pick(names, max_kb=None):
 
 
 def main(args):
-    parser = argparse.ArgumentParser(prog="documents.py", description="The documents to attach and their list.")
+    parser = argparse.ArgumentParser(prog="documents.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     adder = commands.add_parser("add")
     adder.add_argument("file")

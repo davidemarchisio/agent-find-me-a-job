@@ -10,6 +10,7 @@ Test: python3 optional/restricted-sources/test_script_reader.py
 import os
 import sys
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import script_reader  # noqa: E402
 

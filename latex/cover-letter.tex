@@ -3,31 +3,33 @@
 % Compile with scripts/latex_build.py. The letter has one page: if it is longer, cut text.
 % Never change the margins, the font size or the spacing to make it fit.
 \documentclass[11pt]{article}
+% The language of this document, for the hyphenation and for the date: the name that the package babel
+% uses, for example english, ngerman, french or portuguese. With no line here, it is the language of the
+% region. For a letter in another language, remove the sign % before the next line and write the name in it.
+%\newcommand{\documentlanguage}{english}
 \usepackage{cvstyle_v2} % the same style as the CV
 
 \begin{document}
 
+% The line below the name: the same line as in the CV of this application. With no line here, the header
+% shows the default line of the profile.
+%\cvtagline{LINE BELOW THE NAME}
 \cvheader
 
 \vspace{1.5em}
 
-% --- The employer ---
-EMPLOYER\\
-CONTACT PERSON\\
-EMPLOYER CITY
-
-% --- Place and date ---
-\begin{flushright}
-\personcity, \regiondate
-\end{flushright}
-
 % --- Subject line ---
-\textbf{SUBJECT}
+\textbf{SUBJECT}\\[2.5em]
+
+% --- Place and date: the date is written in the language of the document ---
+\begin{flushright}
+\personcity, \today
+\end{flushright}
 
 \vspace{1.8em}
 
 % --- Salutation ---
-SALUTATION
+\textbf{SALUTATION}
 
 \vspace{0.6em}
 
@@ -42,7 +44,8 @@ PROBLEM PARAGRAPH
 \vspace{0.5em}
 
 % --- Paragraph 2: the fit (3 or 4 sentences) ---
-% 2 or 3 results from the CV. Each number must be in the sections of the personal folder.
+% 2 or 3 results from the CV, each with its number and each for one requirement of the ad.
+% Each number must be in the sections of the personal folder.
 FIT PARAGRAPH
 
 \vspace{0.5em}

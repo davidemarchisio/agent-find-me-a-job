@@ -19,6 +19,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
+import job_pass  # noqa: E402
 import job_state  # noqa: E402
 import settings  # noqa: E402
 import setup_check  # noqa: E402
@@ -38,8 +39,8 @@ def parts(total):
 
 
 def no_reasons(lines):
-    """The lines of a list with no line of reasons: the first line, one line for each ad, the last line."""
-    return [line for line in lines if not line.startswith("   ")]
+    """The lines of a list with no line of reasons and of groups: the first line, one line for each ad, the last line."""
+    return [line for line in lines if not line.startswith(("   ", "Group "))]
 
 
 class Case(unittest.TestCase):
@@ -74,6 +75,12 @@ class Case(unittest.TestCase):
                             ("key-%d" % n, COMPANIES[n], TITLES[n], "Town", "open", 60 + n, path))
         con.close()
 
+    def read_all(self):
+        """The session reads each ad of the check before the first list."""
+        self.ok("ads")
+        for number in range(1, len(self.check()["keys"]) + 1):
+            self.ok("ad", str(number))
+
     def run_command(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
@@ -101,8 +108,9 @@ class Case(unittest.TestCase):
 class List(Case):
     def test_the_list_is_the_ten_best_ads_with_the_best_first(self):
         self.ads()
+        self.read_all()
         self.ok("list")
-        lines = self.out.splitlines()
+        lines = no_reasons(self.out.splitlines())
         self.assertEqual(lines[0], "Round 1 of 2. The ads, the best first:")
         self.assertEqual(lines[1], "1. 71% | Miller | Larch | Town")
         self.assertEqual(lines[10], "10. 62% | Driver | Cedar | Town")
@@ -122,8 +130,9 @@ class List(Case):
             con.execute("update jobs set fit_reasons=? where key='key-1'", (json.dumps(reasons),))
             con.execute("update jobs set fit_reasons='no JSON' where key='key-0'")
         con.close()
+        self.read_all()
         self.ok("list")
-        self.assertEqual(self.out.splitlines()[1:7], [
+        self.assertEqual(self.out.splitlines()[2:8], [
             "1. 61% | Baker | Birch | Town",
             '   fits: Ward care (the scoring rules say: "cared for the patients of a medical ward")',
             "   gap: No night shifts", "   flag: relocation: Town",
@@ -141,17 +150,70 @@ class List(Case):
         with con:
             con.execute("update jobs set p_must=30, p_work=20, p_level=5, p_domain=3, p_practical=3 where key='key-1'")
         con.close()
+        self.read_all()
         self.ok("list")
-        self.assertEqual(self.out.splitlines()[1:4], [
+        self.assertEqual(self.out.splitlines()[2:5], [
             "1. 61% | " + " | ".join((TITLES[1], COMPANIES[1], "Town")),
-            "   parts: must 30, work 20, level 5, domain 3, practical 3",
+            "   parts: must 30 (no quote), work 20 (no quote), level 5 (no quote), domain 3 (no quote), practical 3 (no quote)",
             "2. 60% | " + " | ".join((TITLES[0], COMPANIES[0], "Town"))])
 
+    def test_the_list_marks_a_part_with_no_quote_and_the_full_job_shows_the_quotes(self):
+        self.ads(1)
+        saved = {"quotes": {"must": "The full text of the ad", "work": "no quote", "level": "from the title only"}}
+        con = job_state.connect(settings.path("database"))
+        with con:
+            con.execute("update jobs set p_must=30, p_work=20, p_level=5, fit_reasons=?", (json.dumps(saved),))
+        con.close()
+        self.read_all()
+        self.assertIn('   must 30, the ad says: "The full text of the ad"\n   work 20: no quote\n   level 5: from the title only', self.out)
+        self.ok("list")
+        self.assertIn("   parts: must 30, work 20 (no quote), level 5 (from the title only)", self.out)
+
     def test_with_no_scored_ad_the_command_names_the_search(self):
-        self.fails("run one search first: python3 scripts/job_run.py daily", "list")
+        self.fails("run one search first: python3 scripts/job_run.py daily", "ads")
         self.ads(0)
-        self.fails("run one search first", "list")
+        self.fails("run one search first", "ads")
         self.assertEqual(self.check(), {})
+
+    def kept_none(self):
+        """A search that read the sources and kept no ad: one dropped for the place, one for the level, one with no score."""
+        self.ads(0)
+        con = job_state.connect(settings.path("database"))
+        with con:
+            con.execute("insert into source_runs values ('2026-01-05T08:00:00', 'feed:a', 1, 3, null)")
+            for n, (status, why) in enumerate((("dropped", "place: Arbeitsort Graz | outside the places that the user named"),
+                                               ("dropped", "level: Sie kommissionieren | level 0, a level that the user excluded"),
+                                               ("score_failed", "the model gave no answer for this ad"))):
+                con.execute("insert into jobs (key, company, title, location, status, drop_reason) values (?,?,?,?,?,?)",
+                            ("gone-%d" % n, COMPANIES[n], TITLES[n], "Town", status, why))
+        con.close()
+
+    def test_a_search_that_kept_no_ad_is_said_in_plain_words_and_saved_as_an_open_point(self):
+        settings.set("profile.places", ["Musterstadt"])
+        self.kept_none()
+        self.ok("ads")
+        self.assertIn("I found no job in Musterstadt today: the search read 3 ads and kept none (1 for the place, "
+                      "1 for the level, 1 with no score).", self.out)
+        self.assertIn("You can widen the places, the lowest pay or the levels", self.out)
+        for name in COMPANIES + TITLES:
+            self.assertNotIn(name, self.out)
+        self.assertEqual(self.check()["state"], scores.NO_AD)
+        self.ok("status")
+        self.assertIn("open point: the score check is open: the first search kept no job. Widen the places, the lowest "
+                      "pay or the levels (/setup targets), then run /setup sources", self.out)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            setup_check.main([])
+        self.assertIn("the score check is open: the first search kept no job", out.getvalue())  # the status and the last screen
+        self.ok("list")  # the list says the same, and shows no ad
+        self.assertIn("I found no job in Musterstadt today", self.out)
+
+    def test_a_check_begins_when_a_later_search_keeps_an_ad(self):
+        self.kept_none()
+        self.ok("ads")
+        self.ads(3)
+        self.ok("ads")
+        self.assertEqual((self.check()["state"], len(self.check()["keys"])), (scores.READ, 3))
 
     def test_with_no_search_and_fewer_than_three_jobs_by_hand_the_check_is_open(self):
         self.search_runs(False)
@@ -162,6 +224,7 @@ class List(Case):
 
     def test_a_list_that_waits_is_shown_again_with_the_same_ads(self):
         self.ads(3)
+        self.read_all()
         self.ok("list")
         first = self.out
         self.ads_more()
@@ -175,10 +238,54 @@ class List(Case):
         con.close()
 
 
+class Calibration(Case):
+    def test_the_first_list_waits_until_each_ad_was_read_in_full(self):
+        self.ads(3)
+        self.fails("read the ads first: python3 scripts/setup_scores.py ads", "list")
+        self.ok("ads")
+        self.assertIn("1. 62% | Driver | Cedar | Town", self.out)
+        self.ok("ad", "1")
+        self.assertIn("The full text of the ad with the number 2 of the test.", self.out)
+        self.ok("ad", "3")
+        self.fails("not read yet: 2", "list")
+        self.fails("a number names no ad", "ad", "4")
+        self.ok("ad", "2")
+        self.ok("list")
+        self.assertIn("Round 1 of 2", self.out)
+
+    def test_changed_rules_score_the_ads_again_before_the_first_list_and_use_no_round(self):
+        self.ads(3)
+        self.ok("ads")
+        with self.assertRaises(scores.ScoreError):  # no change of the rules before the ads were read
+            scores.again(lambda jds: [{"parts": parts(80)} for _ in jds])
+        self.read_all()
+        lines = scores.again(lambda jds: [{"parts": parts(80)} for _ in jds])
+        self.assertEqual((lines[0], self.check()["rounds"], self.fit("key-0")), ("Round 1 of 2. The ads, the best first:", 0, ("open", 80)))
+
+    def test_two_runs_of_one_ad_land_in_one_group_and_the_screen_says_that_close_scores_are_equal(self):
+        self.ads(3)
+        found = []
+        for total in (81, 92):  # a stand-in of the scorer: the same ad moves by 11 points between two runs
+            con = job_state.connect(settings.path("database"))
+            with con:
+                con.execute("update jobs set status='new', fit=null where key='key-1'")
+            job_pass._score(con, lambda jds, total=total: [{"parts": parts(total)} for _ in jds])
+            found.append(con.execute("select fit from jobs where key='key-1'").fetchone()[0])
+            con.close()
+        self.assertEqual((found, scores.groups(sorted(found, reverse=True))), ([81, 92], [1, 1]))
+        self.assertEqual(scores.groups([90, 79, 78, 67, 66, None]), [1, 1, 2, 2, 3, None])
+        self.read_all()
+        self.ok("list")  # 92, 62 and 60
+        self.assertEqual([line for line in self.out.splitlines() if line.startswith("Group")],
+                         ["Group 1, 92%:", "Group 2, 62% to 60%: these scores are equal"])
+        self.assertIn("The scores of one group are equal: the same ad can move by 11 points between two runs.", self.out)
+
+
 class Rounds(Case):
     def setUp(self):
         super().setUp()
         self.ads()
+        self.read_all()
         self.ok("list")
 
     def scorer(self, hard=()):
@@ -233,6 +340,19 @@ class Rounds(Case):
         self.assertTrue(lines[10].startswith("10. no score, dropped: "), lines[10])
         self.assertIn("| Farmer | Fir | Town", lines[10])
 
+    def test_an_ad_with_no_answer_of_the_model_in_two_tries_is_shown_as_no_score_with_its_cause(self):
+        self.ok("round", "1")
+        tries = []
+
+        def silent(jds):  # the model leaves the ad with the number 5 out of each answer
+            tries.append(len(jds))
+            return [None if "number 5 " in jd else {"parts": parts(90 - int(jd.split("number ")[1].split()[0]))} for jd in jds]
+        lines = no_reasons(scores.again(silent))
+        self.assertEqual(tries, [10, 1])  # one more try for the one ad
+        self.assertEqual(lines[10], "10. no score: the model gave no answer of use for this ad in two tries (the model gave no answer "
+                         "for this ad). It has no place in the order. A search does not try again: python3 scripts/job_rescore.py does"
+                         " | Farmer | Fir | Town")
+
     def test_a_model_that_gives_no_score_leaves_the_check_waiting_for_the_next_try(self):
         self.ok("round", "1")
 
@@ -258,6 +378,8 @@ class Rounds(Case):
 
     def test_a_new_check_begins_after_a_saved_one(self):
         self.ok("round", "none")
+        self.fails("read the ads first", "list")
+        self.read_all()
         self.ok("list")
         self.assertEqual((self.check()["state"], self.check()["rounds"]), (scores.WAITS, 0))
 

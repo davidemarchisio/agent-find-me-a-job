@@ -295,7 +295,7 @@ class ShippedPacks(unittest.TestCase):
     def test_each_source_pack_has_a_state_no_problem_and_no_reader_of_the_five_sources(self):
         folder = os.path.join(ROOT, "regions")
         packs = sorted(name for name in os.listdir(folder) if os.path.exists(os.path.join(folder, name, "sources.json")))
-        self.assertEqual(packs, ["de", "uk"])
+        self.assertEqual(packs, ["de", "global-remote", "it", "uk"])
         for name in packs:
             with open(os.path.join(folder, name, "sources.json"), encoding="utf-8") as f:
                 pack = json.load(f)
@@ -305,6 +305,45 @@ class ShippedPacks(unittest.TestCase):
                               and (item["reader"], item["status"]) != ("hand", {})], name)
             with open(os.path.join(folder, name, "region.json"), encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["pack_date"], pack["state"]["date"], name)
+
+    def test_each_source_of_the_pack_for_remote_work_is_a_job_api_with_its_status_and_no_filter_for_a_country(self):
+        with open(os.path.join(ROOT, "regions", "global-remote", "sources.json"), encoding="utf-8") as f:
+            pack = json.load(f)
+        self.assertEqual([item["name"] for item in pack["sources"]], ["Remote OK", "Jobicy", "Himalayas"])
+        for item in pack["sources"]:
+            status = item["status"]["api"]
+            self.assertEqual((item["reader"], item["country"], status["state"]), ("api", "ZZ", "allowed"), item["name"])
+            self.assertTrue(status["quote"] and status["link"] and status["read"], item["name"])
+            self.assertNotRegex(item["address"], r"(?i)geo=|country=|seniority=")
+            self.assertEqual(item.get("samples", []), [], item["name"])  # a sample link can name a title of a user
+        self.assertEqual([(item["tested"], item["test"]["state"]) for item in pack["sources"] if "test" in item],
+                         [("2026-12-28", "fails")])  # the one test that was made with an address of this file
+
+    def test_the_pack_for_italy_holds_no_value_of_a_person_and_the_checks_accept_it_in_a_personal_folder(self):
+        with open(os.path.join(ROOT, "regions", "it", "sources.json"), encoding="utf-8") as f:
+            pack = json.load(f)
+        with open(os.path.join(ROOT, "regions", "it", "region.json"), encoding="utf-8") as f:
+            region = json.load(f)
+        for item in pack["sources"]:  # a test of a source is made with the titles of a user: the pack holds none
+            self.assertFalse({"tested", "ads", "samples", "test", "ats"} & set(item), item["name"])
+            self.assertEqual((item["country"], item["status"][item["reader"]]["state"]), ("IT", "allowed"), item["name"])
+        self.assertEqual((pack["state"]["working"], pack["state"]["state"]), ("0", "by hand only"))
+        self.assertEqual((region["countries"], region["page_limits"]["cv"]), (["IT"], "2"))
+        self.assertNotIn("user decided", json.dumps(region))
+        self.assertNotIn("latex_language", region)  # setup takes it from the language of the CV of the user
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        my = os.path.join(folder.name, "my")
+        shutil.copytree(os.path.join(ROOT, "examples", "person-de"), my)
+        shutil.copytree(os.path.join(ROOT, "regions", "it"), os.path.join(my, "region", "it"))
+        with open(os.path.join(my, "profile.json"), encoding="utf-8") as f:
+            profile = json.load(f)
+        with open(os.path.join(my, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({**profile, "regions": [*profile["regions"], "it"]}, f)
+        for script, args in (("settings.py", ["check"]), ("sources.py", ["check", "it"])):
+            result = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", script), *args],
+                                    env={**os.environ, settings.VARIABLE: my}, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
 
 
 class ShippedPack(unittest.TestCase):

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """The answers of a form of an application, the answer file of "forms by hand", and the local test form.
 
+  python3 scripts/apply_form.py answer               the list: each saved answer with its question, as JSON.
+                                                     An answer with no question has the state "confirm".
   python3 scripts/apply_form.py answer KEY...        print the answers of these fields as JSON. Exit 3: the
-                                                     profile holds no answer for one field or more. The
-                                                     answers that it holds are printed, and each other field
-                                                     is named: the application command says what follows.
-  python3 scripts/apply_form.py remember KEY VALUE   save an answer that the user gave for each later form.
+                                                     profile holds no answer for one field or more, or an
+                                                     answer has no question. The answers that it holds are
+                                                     printed, and each other field is named: the application
+                                                     command says what follows.
+  python3 scripts/apply_form.py remember KEY VALUE QUESTION   save an answer that the user gave for each later
+                                                     form, with its question in plain words. A yes or a no
+                                                     alone is refused: the answer is a sentence that holds
+                                                     the subject.
   python3 scripts/apply_form.py by-hand FOLDER [KEY...]   forms by hand: write the answers and the files of the
                                                      application my/applications/FOLDER to its file
                                                      ANSWER_FILE. The user fills the form with it.
@@ -13,11 +19,17 @@
                                                      The first line is its address. Stop it with a signal: the
                                                      last line is the count of submissions, and exit 1 says
                                                      that a form was submitted.
+  python3 scripts/apply_form.py fields               the fields of the local test form: the names for `answer`,
+                                                     the fields for a file, and the boxes.
 
 A KEY is the name of one answer, in small letters with "_" between words. A key of PERSON is a
 contact value of the profile. Each other key is an entry of the block form_answers of the profile.
 Setup asks one time for the answers that many forms want (the forms step). A key of SENSITIVE is
 never asked in setup and never guessed: the user gives it one time, when a form requires it.
+Each answer keeps its question (the block form_questions of the profile): a field of a form is matched
+by the question, not only by the key. An answer with no question was saved before the questions were
+kept. What it means is not sure, so no form uses it: the user says one time what it means, and `remember` saves
+it again with its question.
 No command sends a thing: the test form is a page of this computer, and it keeps nothing.
 Test: python3 scripts/test_apply_form.py
 """
@@ -29,9 +41,11 @@ import signal
 import sys
 
 sys.dont_write_bytecode = True
+import latex_build  # noqa: E402
 import settings  # noqa: E402
 
-PERSON = ("name", "email", "phone", "street", "postcode", "city", "country")
+PERSON = ("name", "email", "phone", "street", "postcode", "city", "country",
+          "linkedin", "github", "website")  # the three web addresses are optional: a user can have none
 SENSITIVE = ("health", "birth_date", "nationality", "marital_status", "religion", "criminal_record",
              "current_pay", "past_pay")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
@@ -39,6 +53,24 @@ SECRET = re.compile(r"pass(word|code|phrase)?|pin|token|secret|login_code|(api_|
 ANSWER_FILE = "form-answers.md"
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-form.html")
 STOP = 3  # the exit code of an unknown answer
+CONFIRM = "confirm"  # the state of an answer that was saved with no question
+# A yes or a no alone can be read in two ways: "no" to "do you need a permit?" is "yes" to "may you work here?".
+BARE = ("yes", "no", "y", "n", "true", "false", "ja", "nein", "sim", "não", "nao", "si", "sì", "oui", "non")
+
+
+def question(key):
+    """The question of one form answer, or None when none is saved."""
+    try:
+        return settings.get(f"profile.form_questions.{key}")
+    except settings.SettingsError as error:
+        if str(error).startswith("missing"):
+            return None
+        raise
+
+
+def usable(key):
+    """True for a contact value and for a form answer that has its question."""
+    return key in PERSON or bool(question(key))
 
 
 def answer(key):
@@ -53,9 +85,16 @@ def answer(key):
 
 
 def answers(keys):
-    """(the answers that the profile holds, the keys with no answer), both in the order of the keys."""
-    found = {key: answer(key) for key in keys}
+    """(the answers that the profile holds, the keys with no answer), both in the order of the keys.
+    An answer with no question is no answer here: the user says first what it means."""
+    found = {key: answer(key) if usable(key) else None for key in keys}
     return {k: v for k, v in found.items() if v is not None}, [k for k, v in found.items() if v is None]
+
+
+def listed():
+    """Each saved form answer with its question. An answer with no question has the state "confirm"."""
+    return [{"key": key, "question": question(key), "answer": value} if question(key) else
+            {"key": key, "answer": value, "state": CONFIRM} for key, value in saved()[1].items()]
 
 
 def saved():
@@ -76,10 +115,16 @@ def by_hand(folder, keys=()):
         raise ValueError("no folder of an application has this name")
     person, block = saved()
     files = sorted(name for name in os.listdir(place) if name.lower().endswith(".pdf"))
+    # A plain file is left out only when its copy with the name for an employer is in the folder.
+    files = [name for name in files if not any(other.startswith(latex_build.PLAIN.get(name, "\0") + "_") for other in files)]
     unknown = [key for key in keys if key not in person and key not in block]
+    unsure = [key for key in block if not question(key)]
     lines = [f"# Form answers: {folder}", "", "Fill the form yourself with these answers. Nothing was sent.", "",
              "## Contact", *(f"- {key}: {value}" for key, value in person.items()), "",
-             "## Saved answers", *(f"- {key}: {value}" for key, value in block.items())]
+             "## Saved answers", *(f"- {key} ({question(key)}): {value}" for key, value in block.items() if key not in unsure)]
+    if unsure:
+        lines += ["", "## Confirm first", "These answers were saved with no question. Check what each one means "
+                  "before you use it.", *(f"- {key}: {block[key]}" for key in unsure)]
     if unknown:
         lines += ["", "## No answer is saved", "Give these answers yourself at their fields.",
                   *(f"- {key}" + (" (sensitive)" if key in SENSITIVE else "") for key in unknown)]
@@ -150,13 +195,19 @@ def page():
 def main(args):
     command, rest = (args[0], args[1:]) if args else ("", [])
     keys = rest[1:] if command == "by-hand" else rest[:1] if command == "remember" else rest
-    usable = {"answer": len(rest) >= 1, "remember": len(rest) == 2, "by-hand": len(rest) >= 1, "page": not rest}
-    if not usable.get(command) or not all(KEY.fullmatch(key) for key in keys):
+    fits = {"answer": True, "remember": len(rest) == 3, "by-hand": len(rest) >= 1, "page": not rest, "fields": not rest}
+    if not fits.get(command) or not all(KEY.fullmatch(key) for key in keys):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     try:
         if command == "page":
             return page()
+        if command == "fields":
+            with open(PAGE, encoding="utf-8") as f:
+                found = re.findall(r'<input type="(\w+)" name="(\w+)"', f.read())
+            for label, kinds in (("answers", None), ("files", "file"), ("boxes, never ticked in a test", "checkbox")):
+                print(f"{label}: " + " ".join(name for kind, name in found if (kind == kinds if kinds else kind not in ("file", "checkbox"))))
+            return 0
         if command == "remember":
             if any(SECRET.fullmatch(word) for word in (rest[0], *rest[0].split("_"))):
                 print("apply_form: a password, a code or a key is never saved", file=sys.stderr)
@@ -164,16 +215,28 @@ def main(args):
             if rest[0] in PERSON:
                 print(f"apply_form: {rest[0]} is a contact value of the profile, not a form answer", file=sys.stderr)
                 return 2
+            if not rest[1].strip() or not rest[2].strip():
+                print("apply_form: an answer needs its question in plain words: remember KEY VALUE QUESTION", file=sys.stderr)
+                return 2
+            if rest[1].strip().strip(".!").lower() in BARE:
+                print("apply_form: a yes or a no alone can be read in two ways. Save the answer as a full sentence that "
+                      "holds the subject, for example \"I need no work permit for <country>\"", file=sys.stderr)
+                return 2
             settings.set(f"profile.form_answers.{rest[0]}", rest[1])
-            print(f"saved: profile.form_answers.{rest[0]}")
+            settings.set(f"profile.form_questions.{rest[0]}", rest[2])
+            print(f"saved: profile.form_answers.{rest[0]}, with its question")
         elif command == "by-hand":
             print(by_hand(rest[0], keys))
+        elif not keys:
+            print(json.dumps(listed(), ensure_ascii=False, indent=2))
         else:
             found, unknown = answers(keys)
             print(json.dumps(found, ensure_ascii=False, indent=2))
             if unknown:
                 for key in unknown:
                     kind = "a sensitive answer: only the user gives it" if key in SENSITIVE \
+                        else "saved with no question: the user says first what it means, then `remember` saves " \
+                             "it with its question" if answer(key) is not None \
                         else "the profile holds no answer"
                     print(f"unknown answer: {key} ({kind})", file=sys.stderr)
                 print("Guess no answer. Take one only from a file of the user that shows it. A field that the form "
@@ -189,4 +252,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

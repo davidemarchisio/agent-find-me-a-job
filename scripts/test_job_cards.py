@@ -374,6 +374,41 @@ class Read(Rows):
         with_no_rules = job_cards.row_for_card(self.db, 101)["fit_reasons"]  # the person of the test has no scoring rules
         self.assertEqual((with_no_rules["strengths"], with_no_rules["not_shown"]), ([], 3))
 
+    def test_one_command_shows_a_job_by_its_card_or_its_number(self):
+        ad = self.tmp / "ad.md"
+        ad.write_text("Lagerleiter. Sie führen zehn Personen.", encoding="utf-8")
+        parts = dict(zip(("p_must", "p_work", "p_level", "p_domain", "p_practical"), (30, 20, 15, 10, 5)))
+        flag = 'relocation: Kiel (the ad says: "Der Umzug ist nötig.")'
+        self.add("Lagerleiter", card_id="101", jd_path=str(ad), flag="instruction in the ad", **parts,
+                 fit_reasons=json.dumps({"gaps": ["SAP"], "flags": [flag], "quotes": {"must": "Sie führen zehn Personen."}}))
+        self.add("Schichtleiter Lager", fit=None, status="dropped", drop_reason="hard requirement: a forklift licence")
+        shown = job_cards.show(self.db, card="101", rules="")
+        self.assertIn('must 30, the ad says: "Sie führen zehn Personen."', shown)
+        for part in ("80% | Lagerleiter | Musterlager GmbH | Stuttgart", "work 20: no quote",
+                     "gap: SAP", f"flag: {flag}", "the check for instructions: instruction in the ad", SITE + "Lagerleiter",
+                     "Sie führen zehn Personen."):
+            self.assertIn(part, shown)
+        dropped = job_cards.show(self.db, number=2, rules="")
+        self.assertIn("no score, dropped: hard requirement: a forklift licence", dropped)
+        self.assertIn("no text of the ad is saved", dropped)
+        self.assertEqual(job_cards.show(self.db, number=1, rules=""), shown)
+        self.assertIsNone(job_cards.show(self.db, card="999", rules=""))
+        self.assertIsNone(job_cards.show(self.tmp / "none.db", number=1, rules=""))
+        self.assertEqual(job_cards.job_list(self.db, "schicht musterlager"),
+                         ["2. no score, dropped: hard requirement: a forklift licence | Schichtleiter Lager | Musterlager GmbH | Stuttgart"])
+        self.assertEqual([line.split(".")[0] for line in job_cards.job_list(self.db)], ["1", "2"])
+
+    def test_the_command_line_shows_a_job_and_the_list(self):
+        self.add("Lagerleiter", card_id="101")
+        run = lambda *args: subprocess.run([sys.executable, "-B", job_cards.__file__, *args], capture_output=True,  # noqa: E731
+                                           text=True, env={**os.environ, settings.VARIABLE: self.my})
+        os.makedirs(os.path.dirname(settings.path("database")), exist_ok=True)
+        shutil.copy(self.db, settings.path("database"))
+        for args in (("show", "101"), ("show", "--job", "1"), ("jobs",), ("jobs", "lager")):
+            done = run(*args)
+            self.assertEqual((done.returncode, "Lagerleiter" in done.stdout), (0, True), done.stderr)
+        self.assertEqual([run(*args).returncode for args in (("show", "999"), ("show",), ("show", "--job", "x"))], [1, 2, 2])
+
     def test_no_database_gives_no_row_and_makes_no_file(self):
         self.assertIsNone(job_cards.row_for_card(self.tmp / "none.db", "101"))
         self.assertFalse((self.tmp / "none.db").exists())

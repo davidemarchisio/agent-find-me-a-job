@@ -385,6 +385,17 @@ class Command(Case):
         self.assertEqual(search.call_args.args[2], 3)
         self.assertEqual(sleep.call_args_list, [mock.call(arbeitsagentur.PAUSE)])  # the wait before the next call of the file
 
+    def test_the_test_of_setup_is_one_request_for_the_first_title_and_few_jobs(self):
+        asked = []
+
+        def get(url, headers):
+            asked.append(url)
+            return 200, json.dumps({"ergebnisliste": [{}] * conditions.TEST_JOBS, "maxErgebnisse": 500}).encode()
+        self.assertEqual(arbeitsagentur.search(self.items, ["Lagerleiter", "Teamleiter"], 8, small=True, get=get,
+                                               sleep=lambda seconds: None)[0], "ok")
+        self.assertEqual(len(asked), 1)
+        self.assertIn(f"was=Lagerleiter&veroeffentlichtseit=8&angebotsart=1&size={conditions.TEST_JOBS}&page=1", asked[0])
+
     def test_the_ad_text_prints_the_page_and_waits_before_the_next_call(self):
         with mock.patch.object(arbeitsagentur.sources, "load_all", return_value=self.items), \
                 mock.patch.object(arbeitsagentur.time, "sleep") as sleep:

@@ -12,6 +12,9 @@ through the door of this reader and at least conditions.SLOW seconds apart.
 Commands: linkedin.py search PACK DAYS    one status line as JSON {"status", "error"}, then one
                                           line for each job: company, title, location, url,
                                           posted, jd (the ad text, or null)
+          linkedin.py test PACK DAYS      the same, for the test of setup: the first title only,
+                                          conditions.TEST_JOBS jobs, one page of the guest
+                                          search, and no request for an ad text
           linkedin.py page URL            {"status", "text"} of the page of one job, as JSON.
                                           Exit 3: blocked or refused, with no request or after
                                           a refusal of the site. Exit 1: each other problem.
@@ -69,6 +72,7 @@ import sys
 import time
 import urllib.parse
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conditions  # noqa: E402  (it adds the folder scripts to the path)
 import fetch_ats  # noqa: E402
@@ -111,9 +115,9 @@ def cards(page):
                    "url": f"{SITE}/jobs/view/{number}", "posted": posted[1] if posted else None, "jd": None}
 
 
-def _guest(ask, titles, days, words, skip, names, leads):
+def _guest(ask, titles, days, words, skip, names, leads, pages=MAX_PAGES):
     """The guest search for some titles: it adds the jobs that pass the title filter to leads.
-    Each title is read page by page, up to MAX_PAGES pages: the next page starts after the cards
+    Each title is read page by page, up to `pages` pages: the next page starts after the cards
     of the pages before, and a page with no card ends the title. A request that the site refuses,
     or that fails, ends its title: the jobs of the pages before stay, and the next title is asked.
     Returns (the number of titles that were read to their end, the problems as texts)."""
@@ -139,12 +143,12 @@ def _guest(ask, titles, days, words, skip, names, leads):
                     break
             name, answer, found = first
             start = 0
-            for number in range(MAX_PAGES):
+            for number in range(pages):
                 for lead in found:
                     if lead["url"] not in leads and fetch_ats.on_track(lead["title"], words or titles, skip):
                         leads[lead["url"]] = lead
                 start += answer.count("<li>")  # each card counts, also one that cannot be read: the next page must not move
-                if "<li>" not in answer or number == MAX_PAGES - 1:
+                if "<li>" not in answer or number == pages - 1:
                     break
                 answer = page(title, name, start)
                 found = list(cards(answer))
@@ -172,13 +176,17 @@ def _texts(ask, leads):
             lead["jd"] = text[1].strip() if text else None
 
 
-def search(items, titles, days, words=(), skip=(), place="", codes=(), library=None, environ=None, **door):
+def search(items, titles, days, words=(), skip=(), place="", codes=(), library=None, environ=None, small=False, **door):
     """(status, error, leads) of one search: the library first, then the guest search for the
     titles that the library did not reach, then the ad text of each job that has none. A
-    request that the site refuses at the door is left out: the leads that were found are given."""
+    request that the site refuses at the door is left out: the leads that were found are given.
+    small: the size of the test of setup, for the first title."""
+    titles = titles[:1] if small else titles
     names = [name for name in ([place] if isinstance(place, str) else place) if isinstance(name, str) and name.strip()]
     sleep = door.get("sleep", time.sleep)
     more = {name: value for name, value in (("library", library), ("environ", environ)) if value is not None}
+    if small:
+        more.update(texts=False, most=conditions.TEST_JOBS)
     status, error, found, left = script_reader.reach(SOURCE, items, titles, days, words, skip, names,
                                                      sleep=sleep, codes=codes, **more)
     if status == "off":
@@ -187,17 +195,18 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
     door = {**door, "wait": max(door.get("wait", 0), conditions.SLOW)}  # this site refuses fast requests
     notes, read = [error] if error else [], status == "ok"
     try:
-        if left or any(lead["jd"] is None for lead in found):
+        if left or not small and any(lead["jd"] is None for lead in found):
             sleep(conditions.SLOW)  # the library made the last request, with no door: the first request of the door waits too
             ask = conditions.door(items, SOURCE, READER, **door)
             if left:
-                done, problems = _guest(ask, left, days, words or titles, skip, names, leads)
+                done, problems = _guest(ask, left, days, words or titles, skip, names, leads, 1 if small else MAX_PAGES)
                 read = read or bool(done)
                 refused = [f"the guest search left out {len(problems)} titles ({problems[0]})"] if problems else []
                 notes = [*([f"the guest search read {done} of {len(titles)} titles"] if done else []), *refused, *notes]
                 if problems and not done and not leads and any("refused" in problem for problem in problems):
                     status = "blocked"
-            _texts(ask, list(leads.values()))
+            if not small:
+                _texts(ask, list(leads.values()))
     except (conditions.Blocked, conditions.Refused) as stop:
         notes.insert(0, str(stop))
         if not leads and not read:
@@ -205,7 +214,7 @@ def search(items, titles, days, words=(), skip=(), place="", codes=(), library=N
     except (OSError, ValueError) as stop:
         notes.insert(0, type(stop).__name__)
     if leads or read:
-        return "ok", "; ".join(notes), list(leads.values())
+        return "ok", "; ".join(notes), list(leads.values())[:conditions.TEST_JOBS if small else None]
     return (status if status in ("blocked", "failed") else "failed"), "; ".join(notes), []
 
 
@@ -221,12 +230,13 @@ def page(items, url, **door):
 def main(args):
     optional = fetch_ats._optional
     try:
-        if args[:1] == ["search"] and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
+        if args[:1] in (["search"], ["test"]) and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
             pack = args[1]
             status, error, leads = search(
                 sources.load(pack), optional("profile.targets.titles", []), int(args[2]),
                 optional("profile.targets.title_words", []), optional("profile.targets.skip_words", []),
-                optional(f"region.{pack}.country_names", []), optional(f"region.{pack}.countries", []))
+                optional(f"region.{pack}.country_names", []), optional(f"region.{pack}.countries", []),
+                small=args[0] == "test")
             print(json.dumps({"status": status, "error": error}))
             for lead in leads:
                 print(json.dumps(lead))

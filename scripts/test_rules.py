@@ -35,15 +35,17 @@ import settings  # noqa: E402
 import setup_cowork  # noqa: E402
 import setup_portfolio  # noqa: E402
 import tracker  # noqa: E402
+import verify_application  # noqa: E402
 
 RULE_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "GLOSSARY.md", "INSTALL-FOR-AGENTS.md", "README.md")
 POINTERS = ("CLAUDE.md", "GEMINI.md")
 SKILLS = (".claude/skills/application-tailor/SKILL.md", ".claude/skills/application-verifier/SKILL.md",
           ".claude/skills/german-labour-law/SKILL.md", ".claude/skills/positioning/SKILL.md",
           ".claude/skills/positioning/email-patterns.md")
-COMMANDS = (".claude/commands/apply.md", ".claude/commands/setup.md")
+SETUP_TEXT = ".claude/setup-text.md"  # the whole setup text: the setup command loads it in parts
+COMMANDS = (".claude/commands/apply.md", ".claude/commands/setup.md", SETUP_TEXT)
 SKILL_ROOT, COMMAND_ROOT, AGENT_ROOT = ".claude/skills/", ".claude/commands/", ".claude/agents/"
-INSTRUCTIONS = (SKILL_ROOT, COMMAND_ROOT, AGENT_ROOT)  # each .md file below them is read
+INSTRUCTIONS = (SKILL_ROOT, COMMAND_ROOT, AGENT_ROOT, SETUP_TEXT)  # each .md file below them is read
 WEB_FILES = ("robots.txt",)  # a file of a web host, not of this folder
 OTHER_PROGRAM = ".opencode"  # OpenCode reads AGENTS.md and the skills by itself: it gets no copy
 README = RULE_FILES[-1]
@@ -63,6 +65,8 @@ RUN_FILES = (apply_email.TEXT, apply_email.RECORD, f"my/applications/<folder>/{a
                                                                        f"{setup_cowork.NAME}.zip")),
              # the two work files of the interview skill: the pasted profile of an interviewer and the research
              "my/applications/<folder>/interviewer-<n>.md", "my/applications/<folder>/research-<date>.md",
+             # the record of the check rounds of an application: the check of an application writes it
+             f"my/applications/<folder>/{verify_application.ROUNDS}",
              # the PDF of the CV that setup makes: the compile writes it beside the CV file
              f"my/{settings.PLACES['cv'][:-4]}.pdf")
 MAIL_LABEL = re.compile(r"`Job applications/[^`/]+`")  # the name of a mail label below another label, not a path
@@ -294,8 +298,23 @@ class RulesTest(unittest.TestCase):
         self.assertIn("my/rules.md", sections[-1])
         self.assertNotIn("my/rules.md", "".join(sections[1:-1]))
 
-    def test_the_automatic_memory_is_off(self):
-        self.assertIs(json.loads(read(CLAUDE_SETTINGS))["autoMemoryEnabled"], False)
+    def test_the_system_does_not_change_the_setup_of_the_agent_program_of_the_user(self):
+        # The settings file of the system holds its two hooks and nothing else: no switch of the memory,
+        # no permission rule, no plugin, no environment value.
+        self.assertEqual(list(json.loads(read(CLAUDE_SETTINGS))), ["hooks"])
+        part = next(s for s in re.split(r"(?m)^## ", read("AGENTS.md")) if s.startswith("9. "))
+        for words in ("are the setup of the user", "The system switches none of them off",
+                      "no rule of this file is stronger than an instruction of the user about them",
+                      "no personal value of the user goes into a tracked file or into a commit",
+                      "a memory tool that shares its notes with other people"):
+            self.assertIn(words, part)
+        # No text forbids a memory tool or says that the memory is off.
+        for name in ("AGENTS.md", "INSTALL-FOR-AGENTS.md", "README.md", "docs/install.md", "docs/limits-cost-privacy.md",
+                     ".claude/commands/setup.md", SETUP_TEXT):
+            for old in ("Use no memory tool", "Leave it off", "memory of Claude Code is off", "turn memory tools off"):
+                self.assertNotIn(old, read(name), name)
+        for name in ("INSTALL-FOR-AGENTS.md", "docs/limits-cost-privacy.md"):
+            self.assertIn("switches none of them off", read(name), name)
 
 
 if __name__ == "__main__":

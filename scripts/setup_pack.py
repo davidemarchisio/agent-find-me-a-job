@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The region step of setup for a user whose country has a shipped pack.
+"""The region step of setup for a user whose country has a shipped pack. Each command but `copy` works
+for a pack that the region builder made too (scripts/setup_region.py), after the run of the builder ended.
 
 Commands:
   setup_pack.py notice              the facts of the one notice before the first costly step
@@ -10,12 +11,16 @@ Commands:
   setup_pack.py rules cv            the rules of a CV, to compare with the old CV of the user
   setup_pack.py rules letter        the rules of a letter, for the one sample letter
   setup_pack.py rules all           each rule ("show all")
-  setup_pack.py rule TOPIC TEXT     save the new text of one rule in the copy of the user
-  setup_pack.py value TOPIC NAME NUMBER   save a new number of one rule in the copy of the user
+  setup_pack.py rule TOPIC TEXT     save the new text of one rule in the copy of the user. TOPIC is the name
+                                    of the rule as the screen shows it, in quotes, or its name in the file
+  setup_pack.py value TOPIC NAME NUMBER   save a new number of one rule in the copy of the user. NAME is the
+                                    name of the number in the file: a wrong name prints the names of the rule
+  setup_pack.py not-applied TOPIC TEXT    mark one rule as not applied in full by this version, with one
+                                    sentence: what the documents do not do, or which value the user has not
   setup_pack.py photo [yes | no]    say if a photo is usual in the region; with a word, save the answer
   setup_pack.py sample              check the text of the sample letter (standard input) with the rules
   setup_pack.py documents           the documents that the region uses, and who makes each one
-  setup_pack.py tokens NUMBER       add the tokens that a part of the step used
+  setup_pack.py tokens              add the tokens that the system measured since the last measure
   setup_pack.py accept              record that the user accepted the rules, the tone and the documents
   setup_pack.py check               exit 0 when the step is done; if not, each missing part
 
@@ -24,7 +29,8 @@ Exit 1: a problem, with its message, or `check` found a missing part. Exit 2: th
 
 The rules:
 - The pack is the shipped pack that names the country of the profile (regions/<pack>/region.json,
-  the list countries). With no such pack this tool does nothing: the region builder makes a pack.
+  the list countries). With no such pack it is the pack of the user that names the country: the
+  region builder made it. With no pack at all this tool does nothing.
 - `copy` copies each file of the pack one time. The date of the pack is the value pack_date of the
   copy. A file that is there is kept: no two files are merged. When the shipped conventions are
   newer, `copy` names the topics that differ, and `copy --over` replaces the conventions of the
@@ -32,7 +38,7 @@ The rules:
 - Each change is saved in the copy of the user. No command writes into the folder regions/.
 - Only `notice`, `approve` and `check` work before the yes of the user. At the limit, the commands
   of the screen (rules, sample) do nothing; an answer that the user gave is still saved.
-- The step counts the tokens that the command reports with `tokens`. It cannot measure them.
+- The step counts the tokens that the system measures (scripts/setup_state.py): the agent gives no number.
 
 Test: python3 scripts/test_setup_pack.py
 """
@@ -59,6 +65,30 @@ ONE_SOURCE = "I found only one source for these rules. I use a careful value unt
 NO_SOURCE = "No page that was read gives these rules. I use a careful value until you change it."
 NOT_AGREED = ("The pages that were read do not agree on these rules, or they give no number. "
               "I use a careful value until you change it.")
+NOT_APPLIED = ("This version does not apply these rules in full. Each line says what the documents do not do, "
+               "or which value I do not have from you.")
+# The name of each topic on the screen. The user sees no name as the file saves it.
+NAMES = {
+    "cv_length": "The length of a CV", "photo_personal_data": "The photo and the personal data",
+    "dates": "The dates of a CV", "date_form": "The form of a full date", "paper": "The paper size",
+    "section_order": "The order of the parts of a CV", "letter_length": "The length of a letter",
+    "letter_counts": "The paragraphs and the words of a letter",
+    "greeting_closing": "The greeting and the closing of a letter", "formality": "The tone",
+    "self_promotion": "Praise of your own work", "words_to_avoid": "Words to avoid",
+    "certificates": "Certificates and other documents", "salary": "The pay",
+    "follow_up": "A question about a sent application", "job_titles": "Job titles",
+    "outreach_emails": "An email to a person at an employer", "skills": "The skills part of a CV",
+}
+# The words after the number of a value, and the sentence of a value that is a word.
+NUMBERS = {
+    "paragraphs": "paragraphs", "words_min": "words or more", "words_max": "words or fewer", "days": "days",
+    "payments_year": "payments in one year", "first_words": "words at most in a first email",
+    "introduction_words": "words at most in an email after an introduction",
+    "no_answer_words": "words at most in a second email", "second_email_days": "days before a second email",
+    "lines": "lines of skills at most", "skills_in_a_line": "skills at most in one line",
+}
+WORDS = {"photo": {"usual": "a photo is usual", "not usual": "a photo is not usual"},
+         "address": {"full": "the header shows the full address", "city": "the header shows the town only"}}
 USUAL = "usual"  # the value photo of the rule photo_personal_data, where a CV has a photo as a rule
 
 
@@ -110,6 +140,18 @@ def shipped_pack():
                     "Go on with the section \"A country with no shipped pack\" of the setup text")
 
 
+def own_pack():
+    """The pack of the country of the profile: the shipped one, or the one that the region builder made."""
+    try:
+        return shipped_pack()
+    except PackError:
+        country = str(settings.get("profile.person.country")).upper()
+        for pack in _optional("profile.regions", []):
+            if country in (str(code).upper() for code in _optional(f"region.{pack}.countries", [])):
+                return pack
+        raise
+
+
 def _approved():
     if not _optional("setup-state.agents_approved", ""):
         raise PackError("the user did not approve the costly steps: show the notice, and run `approve` after the yes")
@@ -118,9 +160,10 @@ def _approved():
 def _pack():
     """The pack of the step, when the user approved and the copy is there."""
     _approved()
-    pack = shipped_pack()
+    pack = own_pack()
     if not _optional(f"region.{pack}.pack_date", ""):
-        raise PackError("the personal folder has no copy of the pack: run `copy`")
+        raise PackError("the personal folder has no copy of the pack: run `copy`. For a pack that the region builder "
+                        "makes: the run of the builder has not ended")
     return pack
 
 
@@ -187,9 +230,26 @@ def copy(over=False):
     return [*lines, f"the pack: {pack}", f"the date of the pack: {own}"]
 
 
-def _shown(topic, rule):
-    numbers = ", ".join(f"{name} = {number}" for name, number in rule.get("values", {}).items())
-    return f"- {topic}: {rule['rule']}" + (f" (values: {numbers})" if numbers else "")
+def plain(topic):
+    """The name of a topic on the screen."""
+    return NAMES.get(topic, topic.replace("_", " "))
+
+
+def topic_of(name, saved):
+    """The topic that a name means: its name on the screen, or its name in the file."""
+    return next((topic for topic in saved if name in (topic, plain(topic)) or name.strip().casefold() == plain(topic).casefold()), name)
+
+
+def numbers(rule):
+    """The values of a rule in plain words, in brackets, or an empty text."""
+    parts = [WORDS.get(name, {}).get(value) or f"{value} {NUMBERS.get(name, name.replace('_', ' '))}"
+             for name, value in rule.get("values", {}).items()]
+    return f" ({', '.join(parts)})" if parts else ""
+
+
+def _shown(topic, rule, mark=True):
+    return f"- {plain(topic)}: {rule['rule']}{numbers(rule)}" + (
+        f" Not applied by this version: {rule['not_applied']}" if mark and "not_applied" in rule else "")
 
 
 def _hosts(rule):
@@ -209,7 +269,9 @@ def rules(which=""):
         for sentence, group in ((ONE_SOURCE, [t for t in weak if _hosts(weak[t]) == 1]),
                                 (NO_SOURCE, [t for t in weak if _hosts(weak[t]) == 0]),
                                 (NOT_AGREED, [t for t in weak if _hosts(weak[t]) > 1])):
-            lines += [sentence, *(_shown(topic, weak[topic]) for topic in group)] if group else []
+            lines += [sentence, *(_shown(topic, weak[topic], mark=False) for topic in group)] if group else []
+        marked = [f"- {plain(topic)}: {rule['not_applied']}" for topic, rule in saved.items() if "not_applied" in rule]
+        lines += [NOT_APPLIED, *marked] if marked else []
         return lines + [f"{len(saved) - len(weak)} more rules are confirmed by two sources or more: `rules all` shows each rule"]
     topics = {"cv": CV, "letter": LETTER, "all": tuple(saved)}[which]
     lines = [_shown(topic, saved[topic]) for topic in topics if topic in saved]
@@ -224,20 +286,26 @@ def rules(which=""):
 def _rule(pack, topic):
     saved = settings.get(f"region.{pack}.rules")
     if topic not in saved:
-        raise PackError(f"the pack has no rule with this name. The names: {', '.join(saved)}")
+        raise PackError(f"the pack has no rule with this name. The names: {', '.join(map(plain, saved))}")
     return saved[topic]
 
 
-def change(topic, text=None, name=None, number=None):
-    """Save a new text or a new number of one rule in the copy of the user."""
+def change(topic, text=None, name=None, number=None, mark=None):
+    """Save a new text, a new number or the mark "not applied" of one rule in the copy of the user."""
     pack = _pack()
+    topic = topic_of(topic, settings.get(f"region.{pack}.rules"))
     rule = dict(_rule(pack, topic))
-    if text is not None:
+    if mark is not None:
+        if not mark.strip():
+            raise PackError("not saved: give one sentence that says what is not applied")
+        have = rule.get("not_applied", "")  # a mark that the pack holds stays: the sentence of the user is added
+        rule["not_applied"] = have if mark.strip() in have else f"{have} {mark.strip()}".strip()
+    elif text is not None:
         rule["rule"] = text
     else:
-        numbers = [key for key, value in rule.get("values", {}).items() if str(value).isdigit()]
-        if name not in numbers:
-            raise PackError(f"the rule has no number with this name. The names: {', '.join(numbers) or 'none'}")
+        names = [key for key, value in rule.get("values", {}).items() if str(value).isdigit()]
+        if name not in names:
+            raise PackError(f"the rule has no number with this name. The names: {', '.join(names) or 'none'}")
         rule["values"] = {**rule["values"], name: str(settings._number(number, 0, 10 ** 6))}
     settings.set(f"region.{pack}.rules.{topic}", rule)
     _record("the user changed a rule of the region")
@@ -278,9 +346,10 @@ def documents():
             f"the user gives, the system cannot make them: {', '.join(sorted(set(uses) - set(made))) or 'none'}"]
 
 
-def tokens(number):
+def tokens(number=None):
+    """Add the tokens of the step: the count that the system measured, or a number from a record."""
     _approved()
-    total = used() + settings._number(number, 0, 10 ** 12)
+    total = used() + (settings._number(number, 0, 10 ** 12) if number is not None else setup_state.measure("region") or 0)
     settings.set("setup-state.region_tokens", total)
     return total
 
@@ -297,11 +366,11 @@ def check():
     if not _optional("setup-state.agents_approved", ""):
         missing.append("the approval of the costly steps: show the notice, then `approve`")
     try:
-        pack = shipped_pack()
+        pack = own_pack()
     except PackError as error:
         return [*missing, str(error)]
     if not _optional(f"region.{pack}.pack_date", ""):
-        missing.append("the copy of the pack with its date: `copy`")
+        missing.append("the copy of the pack with its date: `copy`, or the end of the run of the region builder")
     elif pack not in _optional("profile.regions", []):
         missing.append("the name of the pack in the profile: `copy`")
     missing += settings._check_file("region", pack)
@@ -328,6 +397,9 @@ def main(args, stdin=None):
         elif command == "value" and len(rest) == 3:
             change(rest[0], name=rest[1], number=rest[2])
             print(f"saved in your copy: the value {rest[1]} of the rule {rest[0]}")
+        elif command == "not-applied" and len(rest) == 2:
+            change(rest[0], mark=rest[1])
+            print(f"saved in your copy: the rule {rest[0]} has the mark \"not applied by this version\", with your sentence")
         elif command == "photo" and rest in ([], ["yes"], ["no"]):
             print(photo(*rest))
         elif command == "sample" and not rest:
@@ -336,9 +408,9 @@ def main(args, stdin=None):
             return 1 if problems else 0
         elif command == "documents" and not rest:
             print("\n".join(documents()))
-        elif command == "tokens" and len(rest) == 1:
-            total = tokens(rest[0])
-            print(f"tokens of this step: {total} of {_limit()}")
+        elif command == "tokens" and len(rest) <= 1:
+            total = tokens(*rest)
+            print(f"tokens of this step: {setup_state.of_limit(total, _limit())}")
             _open()
         elif command == "accept" and not rest:
             accept()
@@ -364,4 +436,5 @@ def main(args, stdin=None):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

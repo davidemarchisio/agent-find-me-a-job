@@ -6,11 +6,12 @@
   "week_start": "monday",
   "paper": "a4",
   "latex_language": "ngerman",
-  "section_order": ["experience", "education", "skills"],
-  "page_limits": {"cv": "2", "cover-letter": "1"},
+  "section_order": ["summary", "differentiators", "experience", "education", "certifications", "languages", "skills"],
+  "page_limits": {"cover-letter": "1"},
   "documents": {"certificates": "user", "cv": "system", "cover-letter": "system"},
   "countries": ["DE"],
   "country_names": ["Germany", "Deutschland"],
+  "header_country": "Deutschland",
   "posted_words": {
     "today": "Posted Today",
     "yesterday": "Posted Yesterday",
@@ -54,12 +55,13 @@
     "no experience in", "I lack", "although I have not"
   ],
   "offer_phrases": [
-    "umzugsbereit", "bereit umzuziehen","Gehaltsvorstellung", "Kündigungsfrist", "frühestmöglicher Eintritt",
-    "willing to relocate", "open to relocation", "salary expectation", "notice period"
+    "Gehaltsvorstellung", "Kündigungsfrist", "frühestmöglicher Eintritt", "salary expectation", "notice period"
   ],
+  "move_phrases": ["umzugsbereit", "bereit umzuziehen", "willing to relocate", "open to relocation"],
+  "headline_avoid": ["CPO", "CDO"],
   "rules": {
     "cv_length": {
-      "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. A person with many years of work can need more: then the user sets a higher limit.",
+      "rule": "The read pages name 2 pages as the usual length of a CV. A person with many years of work needs more, so the pack sets no page limit for the CV: the value page_limits.cv is empty, and a CV of 3 or 4 pages passes. Cut a line because it does not serve the ad, never to reach a count of pages. A user who wants a limit sets the value page_limits.cv.",
       "links": [
         "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
@@ -75,9 +77,11 @@
         "https://www.tu-chemnitz.de/career-service/pdf/bewerberbroschuere_2026_onlineversion.pdf"
       ],
       "values": {
-        "photo": "usual"
+        "photo": "usual",
+        "address": "city"
       },
-      "state": "confirmed"
+      "state": "confirmed",
+      "not_applied": "This version puts no photo on a CV. The header of the CV shows the town, and no street and no postcode, until the value address of this rule is \"full\"."
     },
     "dates": {
       "rule": "A CV is a table with a column for the time and a column for the content. In each part the newest entry is first. Each entry has its start and its end. Leave no time without an entry when the facts permit it: a gap brings a question in the interview. The CV ends with the place, the date and the signature.",
@@ -86,7 +90,8 @@
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
         "https://www.uni-saarland.de/fileadmin/upload/einrichtung/career-center/Material/Dokumente/Doks_DEU/3_Lebenslauf.pdf"
       ],
-      "state": "confirmed"
+      "state": "confirmed",
+      "not_applied": "This version prints a CV as a list of entries, and not as a table with two columns. It prints each time as your CV gives it, and it adds no month to a year. It prints no line with the place, the date and the signature at the end of the CV."
     },
     "date_form": {
       "rule": "Write a full date as day.month.year in numbers, with four digits for the year (the value date_format): \"TT.MM.JJJJ\". The form with the name of the month, such as \"3. August 2021\", is correct too. In a letter the date is on the right side, and the place can stand before it with a comma. Write a time in the CV as month/year: one read page gives this form.",
@@ -105,7 +110,7 @@
       "state": "confirmed"
     },
     "section_order": {
-      "rule": "A CV is a table. The contact data are first. Then come the work and the education, then more training and the skills. The parts have no fixed headings: the parts are blocks by topic. The order of the work and the education depends on the person: one read page puts the work first, and the pages for students put the education first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "rule": "A CV is a table. The contact data are first. Then come the work and the education, then more training and the skills. The parts have no fixed headings: the parts are blocks by topic. The order of the work and the education depends on the person: one read page puts the work first, and the pages for students put the education first. The default is the value section_order: a summary with its heading, the strengths that set the person apart (the file differentiators), the work, the education, the certificates, the languages, and the skills at the end. A section with no text of the person is left out. The user can change the order.",
       "links": [
         "https://www.deutschland.de/de/topic/wirtschaft/tipps-fuer-die-bewerbung-um-einen-job-in-deutschland",
         "https://www.leuphana.de/services/career-service/bewerben/die-schriftliche-bewerbung/der-lebenslauf.html",
@@ -143,7 +148,8 @@
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html",
         "https://www.tu-chemnitz.de/career-service/pdf/bewerberbroschuere_2026_onlineversion.pdf"
       ],
-      "state": "confirmed"
+      "state": "confirmed",
+      "not_applied": "This version prints the full name below the closing of a letter: the letter has no signature."
     },
     "formality": {
       "rule": "A letter is a formal business letter in the form of the standard DIN 5008: the sender, the address of the employer, the date, the subject line, the greeting, the text, the closing and the signature. Address the reader with \"Sie\". One read page says: use \"Sie\" also when the ad says \"Du\" and this is the first contact, and use \"Du\" only when the ad or the contact person offers it. Write short, active sentences that are easy to read.",
@@ -179,10 +185,14 @@
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/lebenslauf.html",
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/anschreiben.html"
       ],
-      "state": "confirmed"
+      "state": "confirmed",
+      "not_applied": "This version puts no line \"Anlagen\" at the end of a letter."
     },
     "salary": {
       "rule": "State a pay only when the ad asks for it. State it as gross pay for one year, as one number or as a small range. Put it in the last part of the letter.",
+      "values": {
+        "payments_year": "12"
+      },
       "links": [
         "https://www.uni-muenster.de/CareerService/infos/bewerbung/schriftliche-bewerbung.html",
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/gehalt.html",
@@ -204,7 +214,7 @@
       "state": "confirmed"
     },
     "job_titles": {
-      "rule": "A job title has no fixed meaning: a \"Manager\" can lead a team at one employer and have no staff at another, and the same title can stand for different levels. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "rule": "A job title has no fixed meaning: a \"Manager\" can lead a team at one employer and have no staff at another, and the same title can stand for different levels. Decide if a job fits by its tasks and its requirements, not by its title. A short form of a title can have two meanings for a German reader: the three letters of a chief officer for the product also stand for the chief officer of purchasing and for the one of data protection, and the three letters of a chief officer for digital work also stand for the one of data. Write such a title in full in the line below the name and in the summary: the value headline_avoid holds the short forms, and the check of an application fails a line below the name that holds one. A title that the user held is a fact and stays as it is. A title of one word can name another kind of work in another industry: put the field of work before it.",
       "links": [
         "https://www.uni-kassel.de/uni/studium/kontakt-und-beratung/servicestellen/career-service/bewerbungstipps/stellenausschreibungen-interpretieren.html",
         "https://karrierebibel.de/jobtitel/",
@@ -213,11 +223,12 @@
       "state": "confirmed"
     },
     "outreach_emails": {
-      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words. A second email after no answer waits 10 days or more after the first one.",
       "values": {
         "first_words": "150",
         "introduction_words": "120",
-        "no_answer_words": "80"
+        "no_answer_words": "80",
+        "second_email_days": "10"
       },
       "links": [],
       "state": "not confirmed"

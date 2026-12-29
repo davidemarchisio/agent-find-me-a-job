@@ -17,24 +17,27 @@ The rules:
 - When no script reader of Indeed or of Glassdoor and no reader for LinkedIn is on, nothing
   is installed. A browser reader, or a reader of another source, installs nothing. These
   readers are on by default, so setup shows the install step in the sources step.
-- The install goes into the Python environment that runs this file. This file never asks for
-  admin rights. A Python that the system manages can refuse the install: then the install
-  fails with the message of the installer, and the user runs this file with the Python
-  environment of this project. Setup shows the command to the user and runs it only after a yes.
+- The install goes into the Python environment of this project (the folder .venv), whatever
+  Python runs this file. When there is no such environment, this file makes it. So a Python
+  that the system manages, and that refuses a package, is no problem. A search starts these
+  readers with the Python of the project environment too (scripts/job_sources.py). After the
+  install this file asks that Python for the library, and says in one line that a search sees it.
+- This file never asks for admin rights. Setup shows the command to the user and runs it only
+  after a yes.
 
 Test: python3 optional/restricted-sources/test_script_reader.py
 """
-import importlib.metadata
 import os
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import script_reader  # noqa: E402  (it adds the folder scripts to the path)
 import settings  # noqa: E402
 import sources  # noqa: E402
 
-COMMAND = [sys.executable, "-m", "pip", "install", "--requirement", script_reader.REQUIREMENTS]
+VERSION = "import importlib.metadata, sys; print(importlib.metadata.version(sys.argv[1]))"
 
 
 def needed(items):
@@ -42,10 +45,10 @@ def needed(items):
 
 
 def _installed():
-    try:
-        return importlib.metadata.version(script_reader.PACKAGE) == script_reader.pinned()
-    except importlib.metadata.PackageNotFoundError:
-        return False
+    """True when the Python that a search starts for these readers has the library in the fixed version."""
+    done = subprocess.run([settings.path("python"), "-c", VERSION, script_reader.PACKAGE], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True)
+    return done.returncode == 0 and done.stdout.strip() == script_reader.pinned()
 
 
 def state(items, installed=None):
@@ -53,21 +56,31 @@ def state(items, installed=None):
 
 
 def install(items, run=None, installed=None):
-    """(exit code, message). It runs the one install command, and only for the state "needed"."""
+    """(exit code, message). It installs only for the state "needed": it makes the project environment
+    when there is none, installs the library there, and asks the Python of a search for the library."""
+    run, installed = run or subprocess.run, installed or _installed
     now = state(items, installed)
     if now == "no switch":
         return 3, "no reader that calls the library is on: nothing is installed"
     if now == "installed":
-        return 0, "the library is installed: nothing to do"
-    done = (run or subprocess.run)(COMMAND, stdin=subprocess.DEVNULL)
-    return (0, "the library is installed") if done.returncode == 0 else (1, "the install failed")
+        return 0, "the library is installed, and a search sees it: nothing to do"
+    folder = os.path.join(settings.path("repo"), ".venv")
+    python = os.path.join(folder, "bin", "python")
+    if not os.path.isfile(python) and run([sys.executable, "-m", "venv", folder], stdin=subprocess.DEVNULL).returncode:
+        return 1, "the install failed: the project environment was not made. The computer step of setup names the package that is missing"
+    if run([python, "-m", "pip", "install", "--requirement", script_reader.REQUIREMENTS], stdin=subprocess.DEVNULL).returncode:
+        return 1, "the install failed: the lines above name the cause"
+    if not installed():
+        return 1, f"the install failed: a search does not see the library. {script_reader.INSTALL}"
+    return 0, "the library is installed, and a search sees it"
 
 
 def main(args):
     try:
         items = sources.load_all()
         if not args:
-            print(state(items))
+            now = state(items)
+            print(f"{now}: {script_reader.INSTALL}" if now == "needed" else now)
             return 0
         if args == ["run"]:
             code, message = install(items)

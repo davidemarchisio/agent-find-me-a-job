@@ -21,6 +21,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
+import fetch_ats  # noqa: E402
 import job_flags  # noqa: E402
 import job_levels  # noqa: E402
 import job_scorer  # noqa: E402
@@ -31,7 +32,7 @@ import setup_state  # noqa: E402
 import setup_targets  # noqa: E402
 
 EXAMPLE = os.path.join(ROOT, "examples", "person-de")
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 
 
 def example(*names):
@@ -138,6 +139,37 @@ class Proposal(Case):
             self.assertFalse(os.path.exists(setup_targets.proposal_path()))
         self.assertEqual(self.run_command("propose", stdin="no JSON"), 1)
 
+    def test_the_senior_level_follows_the_wanted_titles_and_a_removed_title_reaches_the_title_filter(self):
+        settings.set("profile.targets.skip_words", ["Praktikum"])  # a word that another work saved
+        gone = "Standortleiter Logistik"  # the user removed the title of the highest level from the proposal
+        self.assertEqual(self.propose(unwanted_titles=[gone]), 0, self.out)
+        self.ok("show")
+        self.assertIn(f"titles that you do not want: {gone}\n", self.out)
+        self.ok("accept")
+        # the list has the levels 0 to 3, and no wanted title is above level 2
+        self.assertIn("the senior level: 2, the highest level of a title that you want\n", self.out)
+        self.assertEqual(settings.get("profile.targets.senior_level"), 2)
+        self.assertEqual(settings.get("profile.targets.unwanted_titles"), [gone])
+        self.assertEqual(settings.get("profile.targets.skip_words"), ["Praktikum", gone])
+        self.assertFalse(fetch_ats.on_track(gone + " (m/w/d)", *map(settings.get, (
+            "profile.targets.title_words", "profile.targets.skip_words"))))
+        # a new accept with another answer: the old title leaves the filter, and the word of the other work stays
+        self.assertEqual(self.propose(unwanted_titles=["Leiter Fuhrpark"]), 0, self.out)
+        self.ok("accept")
+        self.assertEqual(settings.get("profile.targets.skip_words"), ["Praktikum", "Leiter Fuhrpark"])
+        self.assertEqual(self.propose(), 0, self.out)
+        self.ok("accept")
+        self.assertEqual(settings.get("profile.targets.skip_words"), ["Praktikum"])
+        self.assertEqual(setup_targets._optional("profile.targets.unwanted_titles"), [])
+        # a title that the user wants is not dropped by a title that the user does not want
+        self.assertEqual(self.propose(unwanted_titles=["Lagerleiter"]), 1)
+        self.assertIn("unwanted_titles", self.out)
+
+    def test_the_form_of_the_proposal_is_printed_with_exit_0(self):
+        self.ok()  # the step tells the session to run the tool with no argument
+        self.assertIn("The proposal is one JSON object", self.out)
+        self.assertEqual(self.run_command("nothing"), 2)
+
     def test_a_second_accept_replaces_the_tracks(self):
         self.accepted()
         new = {"tracks": {"Lager": "Leitung eines Lagers"}, "title_list": {"Lager": ["Leiter Lager"]}}
@@ -155,12 +187,49 @@ class Proposal(Case):
         self.ok("accept", "--over")
 
 
+class Exclude(Case):
+    def test_the_excluded_levels_are_saved_and_said_back_in_one_line(self):
+        self.fails("accept", "exclude", "0")
+        self.accepted()
+        self.ok("exclude", "1,0")
+        self.assertEqual(job_levels.excluded_levels(), [0, 1])
+        self.assertEqual(self.out, "excluded levels: 0 (Helfer, Fachkraft, Mitarbeiter), 1 (Schichtführer, Schichtleiter, "
+                                   "Teamleiter, Gruppenleiter). A job of such a level gets no job card\n")
+        self.fails("7", "exclude", "0,7")
+        self.assertEqual(job_levels.excluded_levels(), [0, 1])
+        self.ok("exclude", "none")
+        self.assertEqual((job_levels.excluded_levels(), self.out), ([], "excluded levels: none\n"))
+
+    def test_the_step_is_open_until_the_user_answered_and_a_new_list_of_levels_asks_again(self):
+        self.accepted()
+        self.fails("the excluded levels", "check")
+        self.ok("exclude", "0")
+        self.run_command("check")
+        self.assertNotIn("the excluded levels", self.out)
+        self.accepted()  # the same levels: the answer stays
+        self.assertEqual(job_levels.excluded_levels(), [0])
+        self.assertEqual(self.propose(levels=[{"level": 0, "words": ["Leiter"]}]), 0, self.out)
+        self.ok("accept")
+        self.fails("the excluded levels", "check")
+
+
+class Places(Case):
+    def test_the_places_are_said_back_in_one_line(self):
+        self.fails("profile.places", "places")
+        settings.set("profile.places", "Germany, remote within the EU")
+        self.ok("places")
+        self.assertEqual(self.out, "places: Germany, remote within the EU. A job whose ad names another place gets no job card, "
+                                   "and a job that its source lists for another country is not read\n")
+
+
 class Pay(Case):
     def test_a_pay_is_saved_with_its_currency_and_its_period(self):
         self.ok("pay", "42000", "eur", "year")
         self.assertEqual([settings.get(f"profile.targets.pay_floor.{name}") for name in ("amount", "currency", "period")],
                          [42000, "EUR", "year"])
-        self.assertIn("Pay floor: 42000 EUR for each year", job_scorer.person())
+        self.assertIn("Pay floor: 42000 EUR for each year, before tax", job_scorer.person())
+        # the answer shows how a pay for one month is compared, with the count of the region pack
+        self.assertIn(f"a pay that an ad states for one month counts {job_scorer.payments_year()} times for one year", self.out)
 
     def test_skip_means_no_limit(self):
         self.ok("pay", "42000", "EUR", "year")
@@ -185,6 +254,7 @@ class Rules(Case):
         self.assertIsNone(job_scorer.rubric_warning())
         self.ok("rules", "show")
         self.assertIn("## Hard requirements", self.out)
+        self.ok("exclude", "none")
         self.fails("the rules file of the user", "check")
         setup_rules.make()
         self.ok("check")
@@ -234,12 +304,13 @@ class CommandFile(Case):
             return f.read().split("## /setup targets")[1].split("## /setup sources")[0]
 
     def test_the_command_file_names_each_command_of_the_step(self):
-        for command in ("propose", "show", "accept", "accept --over", "pay", "pay skip", "rules", "rules show", "check"):
+        for command in ("propose", "show", "accept", "accept --over", "exclude", "places", "pay", "pay skip", "rules", "rules show", "check"):
             self.assertIn(f"python3 scripts/setup_targets.py {command}", self.section())
 
     def test_the_pay_question_says_the_effect_and_the_step_asks_for_no_token_limit(self):
         text = self.section()
         self.assertIn(setup_targets.PAY_EFFECT, text)
+        self.assertIn(job_scorer.PAY_RULE, setup_targets.PAY_EFFECT)  # the scorer and the step use the same words
         self.assertIn("Ask for no token limit", text)
         self.assertIn("for no approval of the scoring rules", text)
 

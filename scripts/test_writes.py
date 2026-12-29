@@ -150,15 +150,34 @@ THIRD_PARTY = ("posting_guard", "test_posting_guard")  # files of another projec
 
 
 class BytecodeTest(unittest.TestCase):
-    """A command that the user runs with plain python3 leaves no bytecode folder in the scripts folder."""
+    """A command that the user runs with plain python3 leaves no bytecode folder in this folder."""
+
+    def files(self):
+        """{the name of a script: its path}, of scripts/ and of the optional part when it is there."""
+        folders = [os.path.join(ROOT, "scripts"), os.path.join(ROOT, "optional", "restricted-sources")]
+        return {name[:-3]: os.path.join(folder, name) for folder in folders if os.path.isdir(folder)
+                for name in os.listdir(folder) if name.endswith(".py")}
+
+    def test_a_tool_of_each_folder_that_runs_in_the_plain_form_makes_no_new_file(self):
+        env = {name: value for name, value in os.environ.items() if name != "PYTHONDONTWRITEBYTECODE"}
+        with tempfile.TemporaryDirectory() as copy:
+            for folder in ("scripts", "optional"):
+                if os.path.isdir(os.path.join(ROOT, folder)):
+                    shutil.copytree(os.path.join(ROOT, folder), os.path.join(copy, folder), ignore=shutil.ignore_patterns("__pycache__"))
+            before = {path for path, _, _ in os.walk(copy)}
+            tools = [path for name, path in self.files().items() if name in ("setup_state", "job_run", "install_script_reader", "linkedin", "indeed")]
+            self.assertGreaterEqual(len(tools), 2)
+            for path in tools:
+                subprocess.run([sys.executable, os.path.join(copy, os.path.relpath(path, ROOT)), "no-such-command"], cwd=copy, env=env,
+                               stdin=subprocess.DEVNULL, capture_output=True)
+            self.assertEqual({path for path, _, _ in os.walk(copy)} - before, set())
 
     def test_each_command_script_switches_bytecode_off_before_it_loads_a_script_of_the_folder(self):
-        folder = os.path.join(ROOT, "scripts")
-        local = re.compile(r"(?:import|from)\s+(\w+)")
-        scripts = {name[:-3] for name in os.listdir(folder) if name.endswith(".py")}
+        local = re.compile(r"\s*(?:import|from)\s+(\w+)")
+        scripts = self.files()
         late, commands = [], 0
-        for name in sorted(scripts):
-            with open(os.path.join(folder, name + ".py"), encoding="utf-8") as f:
+        for name, path in sorted(scripts.items()):
+            with open(path, encoding="utf-8") as f:
                 lines = f.read().split("\n")
             if name in THIRD_PARTY or not any(line.startswith("if __name__") for line in lines):
                 continue  # no command: the script that loads it has the switch
@@ -241,6 +260,7 @@ class Runs(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.base = folder.name
         self.found = []
+        self.in_repo = set()  # each write in the folder of the scripts, outside the personal folder
 
     def program(self, name, text):
         """A program of this test, in a folder that is not watched. Its path."""
@@ -265,10 +285,12 @@ class Runs(unittest.TestCase):
         self.assertEqual(got, code, shown)
         self.assertEqual(writes.outside(found), [], shown)
         self.found += [path for root, path in found if root == "my"]
+        self.in_repo |= {path for root, path in found if root == "repo"}
         return printed
 
     def tool(self, name, *args, code=0, text=None):
-        return self.run_command([sys.executable, "-B", os.path.join(self.root, "scripts", name), *args], code, text=text)
+        """Run one tool in the plain form of the texts, with no -B: a folder of compiled files is a write that no place names."""
+        return self.run_command([sys.executable, os.path.join(self.root, "scripts", name), *args], code, text=text)
 
     def form_browser(self):
         """Save a stand-in as the form browser, with a free port and a profile in the personal folder."""
@@ -309,7 +331,7 @@ class Runs(unittest.TestCase):
         self.tool("settings.py", "get", "profile.form_answers")
         self.tool("apply_form.py", "answer", "name", "email")
         self.tool("apply_form.py", "answer", "gender", code=3)
-        self.tool("apply_form.py", "remember", "work_permit", "yes")
+        self.tool("apply_form.py", "remember", "work_permit", "Ich brauche kein Visum und keine Arbeitserlaubnis", "Do you need a visa or a work permit to work in Germany?")
         self.run_command([os.path.join(self.root, "scripts", "form_browser.sh")])
         self.tool("apply_form.py", "by-hand", APPLICATION, "name", "email", "gender")
         if card:
@@ -394,6 +416,9 @@ class SetupTest(Runs):
     each command that the setup command names for a user with a CV file, in the order of the nine
     steps. The test gives what the agent and the user give: the answers, the read of the CV, the
     proposal of the titles. No install runs, no address is opened and no model is called.
+
+    The user names one fault of the system in the session. The session notes it in the personal folder.
+    At the end, no tracked file of the folder is changed: the test fails when a command of setup changes one.
     """
 
     def setUp(self):
@@ -401,7 +426,9 @@ class SetupTest(Runs):
         self.root = os.path.join(self.base, "copy")
         shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns(
             ".git", ".worktrees", "my", ".venv", "node_modules", "__pycache__", PLANTED))
-        subprocess.run(["git", "-C", self.root, "init", "--quiet"], check=True, capture_output=True)
+        for args in (["init", "--quiet"], ["add", "--all"],
+                     ["-c", "user.name=test", "-c", "user.email=test@localhost", "commit", "--quiet", "-m", "the start"]):
+            subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)
         self.my = os.path.join(self.root, "my")  # the place of the personal folder of a user
 
     @needs(*TOOLS, "git")
@@ -427,8 +454,15 @@ class SetupTest(Runs):
         self.assertIn("tests: all passed", self.tool("setup_check.py"))
         for part in ("profile.json", "computer.json", "setup-state.json", "cv.pdf", "facts.md", "region/de/region.json",
                      "search/title-list.json", "search/scoring-rules.md", "rules.md", "search/inbox.jsonl", "tracker.csv",
-                     f"applications/{APPLICATION}/form-answers.md", "browser-profiles/form-browser/Preferences"):
+                     f"applications/{APPLICATION}/form-answers.md", "browser-profiles/form-browser/Preferences",
+                     "setup-faults.md"):
             self.assertIn(part, self.found)
+        # Setup changes the personal folder only. Outside it, the tools of the computer step wrote the local git
+        # settings and the allow rules, and no command changed another file of this folder: no tool, no style, no text.
+        self.assertEqual(self.in_repo, {".git/config", ".claude/settings.local.json"})
+        changed = subprocess.run(["git", "-C", self.root, "status", "--porcelain", "--untracked-files=no"],
+                                 capture_output=True, text=True, check=True).stdout
+        self.assertEqual(changed, "")  # each file of the system is as the commit of the start has it
 
     def record(self, part, *files):
         self.tool("setup_state.py", "record", part, *files)
@@ -466,12 +500,14 @@ class SetupTest(Runs):
     def cv(self):
         import test_setup_cv
         self.tool("setup_cv.py", "text", os.path.join(self.my, "documents", "cv.txt"))
-        self.tool("setup_cv.py", code=2)  # it prints the form of the read
+        self.tool("setup_cv.py")  # it prints the form of the read, with exit 0
         self.tool("setup_cv.py", "read", text=json.dumps({**test_setup_cv.the_read(), "origin": "cv.txt"}))
         self.tool("setup_cv.py", "contact")
-        self.tool("settings.py", "set", "profile.form_answers.work_permit", "no")
+        self.tool("apply_form.py", "remember", "work_permit", "Ich brauche kein Visum und keine Arbeitserlaubnis", "Do you need a visa or a work permit to work in Germany?")
         self.record("the work permit")
         self.tool("setup_cv.py", "flagged")
+        # The user names a fault of the system. The session notes it and goes on: it changes no file of the system.
+        self.tool("setup_state.py", "fault", "cv", "The dates of a job break across two lines.", "Die Daten stehen in zwei Zeilen.")
         self.tool("setup_cv.py", "answer", "1.2", "--keep")
         self.tool("setup_cv.py", "skip")
         self.tool("setup_cv.py", "write")
@@ -508,10 +544,12 @@ class SetupTest(Runs):
             rules = f.read()
         self.tool("settings.py", "get", "profile.languages")
         self.tool("settings.py", "get", "profile.places")
-        self.tool("setup_targets.py", code=2)  # it prints the form of the proposal
+        self.tool("setup_targets.py")  # it prints the form of the proposal, with exit 0
         self.tool("setup_targets.py", "propose", text=json.dumps(test_setup_targets.proposal()))
         self.tool("setup_targets.py", "show")
         self.tool("setup_targets.py", "accept")
+        self.tool("setup_targets.py", "exclude", "none")
+        self.tool("setup_targets.py", "places")
         self.tool("settings.py", "set", "profile.targets.wanted", "Lagerleitung")
         self.tool("settings.py", "set", "profile.targets.unwanted", "Nachtschicht")
         self.record("wanted and unwanted work")
@@ -562,10 +600,15 @@ class SetupTest(Runs):
             self.tool("setup_limited.py", "lead", "--company", company, "--title", "Lagerleiter", "--text-file", ad)
         self.tool("setup_limited.py", "files")
         self.tool("setup_limited.py", "status", "de")
-        self.offline("job_run", "daily")
+        self.offline("job_run", "daily", "--no-cards")
+        self.tool("setup_scores.py", "ads", "de")
+        with open(os.path.join(self.my, "search", "scoring-rules.check.json"), encoding="utf-8") as f:
+            for number in range(1, len(json.load(f)["keys"]) + 1):
+                self.tool("setup_scores.py", "ad", str(number))
         self.tool("setup_scores.py", "list", "de")
         self.tool("setup_scores.py", "round", "none")
         self.tool("setup_scores.py", "status")
+        self.offline("job_run", "cards")
         self.record("the score check", "search/scoring-rules.check.json")
         self.tool("setup_state.py", "done", "sources")
 
@@ -580,8 +623,8 @@ class SetupTest(Runs):
         self.tool("setup_state.py", "done", "accounts")
 
     def forms(self):
-        self.tool("settings.py", "set", "profile.form_answers.earliest_start", "in drei Monaten")
-        self.tool("settings.py", "set", "profile.form_answers.relocation", "nein")
+        self.tool("apply_form.py", "remember", "earliest_start", "in drei Monaten", "The earliest day on which you can start")
+        self.tool("apply_form.py", "remember", "relocation", "Ich ziehe nicht um", "Whether you move for a job")
         self.record("the form answers")
 
     def trial(self):
@@ -592,11 +635,30 @@ class SetupTest(Runs):
         # No search runs, so the job is the file of an ad. The documents of the application are the work
         # of the agent: here they are those of the example person.
         self.run_command(["cp", "-r", os.path.join(PERSON, "applications"), self.my])
+        # The CV of this session has two jobs, and the example has three: a job that the master does not have
+        # fails the check of an application.
+        own = os.path.join(self.my, "applications", APPLICATION, "sections", "experience.tex")
+        with open(own, encoding="utf-8") as f:
+            text = f.read()
+        with open(own, "w", encoding="utf-8") as f:
+            f.write(text[:text.index("\\cvrole{Fachkraft")])
+        # The work file names the fact of each line. A fact that the master of this session does not have
+        # fails the check too: such a row gets a line of this master.
+        table = os.path.join(self.my, "applications", APPLICATION, "lines.md")
+        with open(table, encoding="utf-8") as f:
+            text = f.read()
+        for fact in ("Schichtplanung, Unterweisungen und Gespräche mit Mitarbeitenden", "Einarbeitung neuer Mitarbeitender",
+                     "Einführung fester Lagerplätze und einer laufenden Inventur"):  # each is the second cell of its row
+            text = re.sub(r"\| %s( //| \|\n)" % re.escape(fact), r"| Leitung des Lagers mit 25 Mitarbeitenden in zwei Schichten\1", text)
+        with open(table, "w", encoding="utf-8") as f:
+            f.write(text)
         self.application()
-        self.tool("setup_trial.py", "mark", "application", "1000")  # no log of a session: the agent gives its count
+        self.tool("setup_trial.py", "mark", "application")  # no log of a session: the count is "not known", and the agent gives none
         self.tool("setup_trial.py", "usage", "after", "12", "21")
         with open(os.path.join(self.my, "board.json"), encoding="utf-8") as f:
             cards = [str(card["id"]) for card in json.load(f)["tasks"] if card["title"].startswith("Beispiel Logistik AG ")]
+        self.tool("setup_trial.py", "end", code=1)  # the user did not read the documents of the trial: no last screen
+        self.tool("setup_trial.py", "letter", "ok")
         self.tool("setup_trial.py", "end", code=1)  # the card of the prepared application is still in todo: no last screen
         for card in cards:
             self.tool("board.py", "claim", card)

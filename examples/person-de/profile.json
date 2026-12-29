@@ -7,7 +7,8 @@
     "street": "Musterstraße 12",
     "postcode": "12345",
     "city": "Musterstadt",
-    "country": "DE"
+    "country": "DE",
+    "linkedin": "linkedin.com/in/max-mustermann-example"
   },
   "document_script": "LATIN",
   "places": [
@@ -98,9 +99,18 @@
   "form_answers": {
     "notice_period": "drei Monate zum Monatsende",
     "earliest_start": "nach Absprache",
-    "work_permit": "ja, keine Erlaubnis nötig",
+    "work_permit": "Ich brauche kein Visum und keine Arbeitserlaubnis",
     "driving_licence": "Klasse B",
-    "relocation": "nein"
+    "relocation": "Ich ziehe für eine Stelle nicht um",
+    "right_to_work": "Ich darf in Deutschland ohne Erlaubnis arbeiten, als Bürger eines EU-Staates"
+  },
+  "form_questions": {
+    "notice_period": "What is your notice period?",
+    "earliest_start": "On which day can you start at the earliest?",
+    "work_permit": "Do you need a visa or a work permit to work in the country of the job?",
+    "driving_licence": "Which driving licence do you have?",
+    "relocation": "Do you move for a job, and to which places?",
+    "right_to_work": "May you work in the countries of your search with no permit, and on what ground?"
   },
   "chat_language": "Deutsch",
   "document_language": "Deutsch",

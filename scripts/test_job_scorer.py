@@ -98,8 +98,9 @@ class ScorerTest(Case):
         system = " ".join(calls[0][0].split())
         for part in ("must (max 40)", "32-40:", "24-31:", "16-23:", "0-15:", "work (max 25)", "level (max 15)",
                      "domain (max 10): direct domain 8-10, adjacent 4-7, unrelated 0-3", "practical (max 10)",
-                     "Pay never changes points: a stated pay under the pay floor (no pay = 0) is a hard requirement, "
-                     "and an ad with no stated pay is not checked for pay.",
+                     "Pay never changes points.", job_scorer.PAY_RULE, "before tax",
+                     "For a pay that the ad states for one month, count the payments of one year that the facts of the person give.",
+                     "An ad with no stated pay is not checked for pay.",
                      "Score the fit to the real experience of the person, not the chance of an offer."):
             self.assertIn(part, system)
         rules_text = " ".join(job_scorer.RULES.split())
@@ -117,7 +118,7 @@ class ScorerTest(Case):
                        "Leads a team [from: led a warehouse] of 40", "[from: led a warehouse of 40 employees]", None, 7):
             self.assertIsNone(job_scorer.origin(reason, rules), reason)
 
-    def test_the_rules_and_three_facts_come_from_the_person_and_never_the_cv(self):
+    def test_the_rules_and_four_facts_come_from_the_person_and_never_the_cv(self):
         calls = []
         job_scorer.make_scorer(self.log, call=fake("[]", calls))([AD])
         system, user, model = calls[0]
@@ -126,7 +127,8 @@ class ScorerTest(Case):
         profile = example("profile.json")
         floor = profile["targets"]["pay_floor"]
         self.assertIn(f"<person>\nHome: {profile['person']['city']}, {profile['person']['country']}\n", system)
-        self.assertIn(f"Pay floor: {floor['amount']} {floor['currency']} for each {floor['period']}\n</person>", system)
+        self.assertIn(f"Pay floor: {floor['amount']} {floor['currency']} for each {floor['period']}, before tax\n"
+                      "A pay that an ad states for one month is paid 12 times in one year\nLevels of a job", system)
         for name, level in profile["languages"].items():
             self.assertIn(f"{name} ({level})", system)
         self.assertEqual(model, settings.DEFAULTS["computer.models.scoring"])
@@ -135,8 +137,49 @@ class ScorerTest(Case):
         with open(os.path.join(PERSON, "sections", "experience.tex"), encoding="utf-8") as f:
             self.assertNotIn(f.read()[:200], system)
 
+    def test_the_scorer_gets_the_places_and_takes_no_point_off_for_a_wanted_place(self):
+        self.assertIn("Places where the person wants to work: Musterstadt, remote\n", job_scorer.person())
+        system = " ".join(job_scorer.RULES.split())
+        self.assertIn("A place where the person wants to work takes no point off, also when the person must move there.", system)
+        self.assertIn('"place": {"fits": <"inside", "outside" or "unclear">, "remote": <"full", "hybrid", "no" or "">, "quote": "<the words of the ad>"}', system)
+
+    def test_the_prompt_asks_for_the_level_and_the_flags_by_the_text_of_the_ad(self):
+        system = " ".join(job_scorer.RULES.split())
+        self.assertIn('"ad_level": {"level": <number or null>, "quote": "<the words of the ad>"}', system)
+        self.assertIn("by the duties in the text of the ad, never by its title", system)
+        self.assertIn('"quote": "<the sentence of the ad that says it, or an empty text>"}', system)
+
+    def test_the_prompt_holds_the_three_rules_of_the_calibration(self):
+        system = " ".join(job_scorer.RULES.split())
+        for part in ("A special field that the ad requires and that the person has not worked in, also not close to it, "
+                     "limits the score", "is no must-have and no gap", "A place where the person wants to work takes no point off"):
+            self.assertIn(part, system)
+
+    def test_the_prompt_asks_for_a_quote_of_the_ad_for_each_part(self):
+        system = " ".join(job_scorer.RULES.split())
+        for part in ("must", "work", "level", "domain", "practical"):
+            self.assertIn(f'"{part}"', system.split('"quotes": {')[1].split("}")[0])
+        self.assertIn("Never write a sentence that the ad does not hold", system)
+
+    def test_the_scorer_gets_the_levels_and_the_excluded_ones(self):
+        self.assertNotIn("Excluded", job_scorer.person())  # the example person excludes none
+        make_person(self, {"targets.excluded_levels": [0]})
+        text = job_scorer.person()
+        self.assertIn("- level 0 (excluded: the person takes no job of this level): Helfer, Fachkraft, Mitarbeiter", text)
+        self.assertIn("- level 2: Lagerleiter, Leiter, Head", text)
+
+    def test_the_payments_of_one_year_are_a_value_of_the_pack(self):
+        rule = {"rule": "An ad states the pay for one month, before tax.", "links": [], "state": "not confirmed"}
+        make_person(self, add={"rules": {"salary": {**rule, "values": {"payments_year": "14"}}}})
+        self.assertIn("A pay that an ad states for one month is paid 14 times in one year\n", job_scorer.person())
+        for values in ({}, {"payments_year": "13-14"}, {"payments_year": "0"}):  # no number that a reader can use: the careful default
+            make_person(self, add={"rules": {"salary": {**rule, "values": values}}})
+            self.assertEqual(job_scorer.payments_year(), 12, values)
+        with open(os.path.join(ROOT, "scripts", "job_scorer.py"), encoding="utf-8") as f:
+            self.assertIsNone(re.search(r"\b1[2-4]\b", f.read().split("def payments_year")[1].split("\ndef ")[0]))  # no count in code
+
     def test_a_person_with_no_pay_floor_gets_no_pay_check(self):
-        make_person(self, profile={"targets.pay_floor": None, "person.city": None, "languages": None},
+        make_person(self, profile={"targets.pay_floor": None, "person.city": None, "languages": None, "targets.levels": None, "places": None},
                     files=[(RULES, "Lead a warehouse.")])
         self.assertEqual(job_scorer.person(), "Home: DE\nPay floor: none")
 

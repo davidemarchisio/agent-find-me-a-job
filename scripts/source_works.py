@@ -2,52 +2,46 @@
 """The check "a source works", and the state of a region.
 
 Python:  works(source, ads, today, check, ...)    the result of one test of one source
-         record(source, results, today, country)  save the tests of a source in its entry
+         record(source, result, today, country)   save the test of a source in its entry
+         tested(items)                            how many sources passed, and why the others did not
          region_state(items), count(items)        the state of a region from its saved tests
          save_state(pack, today, country)         find the state of a pack and save it
+         follow_search(read, today)               a source that a search read an ad from works
          page_live(check, url, closed), item_live(ad, today), from_links(address, links)
 Command: source_works.py state PACK COUNTRY       save the state of the pack and print it
 
 This file makes no request by itself. `check` is the page reader of scripts/job_fetch.py
-(make_check): it refuses each address that must not be read, and it stops after a block.
+(make_check): it refuses each address that must not be read. A page that the site refuses gives its status, and the
+next page is read.
 
-A source works when one test of it has each of these clauses:
-    ads       at least 5 different ads for the tested job
-    region    at least 80% of them are in the region
-    first     at least 3 of the first 5 are for the searched job
-    live      3 opened ads are live
-    address   the search address comes from the links of the site
+The rule, in one sentence (RULE): a source works when it gave at least one open ad in your
+region for one of your titles.
 
-One test is one search for one job: a common job, or a title of the user (own=True). The ads
-are the jobs that the reader gave, in the order of the source. Setup adds two marks to each
-ad: "in_region" (the place of the ad is in the region) and "for_job" (the ad is for the
-searched job). An ad with no mark does not count for that clause. Two ads with the same
-address are one ad.
+The ads are the jobs that the reader gave, in the order of the source. Setup adds two marks to
+each ad: "in_region" (the place of the ad is in the region) and "for_job" (the ad is for a title
+of the user). An ad with both marks fits. How many other ads the source gave does not count: the
+search drops them. Two ads with the same address are one ad. A test that fails has its cause in
+one plain line ("why").
 
 The rules:
 - Live, for an ad with a page: the page is read, the site answers 200, and the text of the
   page holds no closed word of the pack (region.<pack>.closed_words). A page that is gone,
   that says closed, or that cannot be read is not live. The check opens the ads in the order
-  of the source, stops at 3 live ads, and opens 5 pages at most.
+  of the source, stops at the first live ad, and opens 5 pages at most.
 - Live, for an item of a feed or an API: an item with the full ad text ("jd") counts as an
   opened ad, and no page is read. It is live when it is in the feed of today and its closing
   date, if the feed gives one, has not passed. An item with no text is opened as a page.
 - No age limit is set. The date of each ad is recorded ("dates"), also the date of an old ad.
-- The search address is never guessed: it is the address of a link of the site, with another
-  search word. The host, the path and the names of the query are the ones of that link. With
-  another address the test fails, and no page is opened.
-- A source with no search by word (search=False: a feed, an employer board, a list) is tested
-  on what it returns: the ads that count are only those for the titles of the user
-  ("for_job"). The clauses first and address do not apply.
+- The search address of a website is never guessed: it is the address of a link of the site,
+  with another search word (links). The host, the path and the names of the query are the ones
+  of that link. With another address the test fails, and no page is opened. An interface for
+  programs (a feed, an API, an employer board) has no such link: links=None.
 - List only (list_only=True): the source permits its list and not its ad pages. No ad page of
   the source is opened. An ad counts as live only at the own address of the employer
   ("employer_url", on another host than the source), and only when that address is permitted
   and the ad is live there. This holds also for an item with the full ad text.
 - A search that needs a form (form=True): the state is "needs a reader". There is no form
   reader, no form is sent, and nothing is opened.
-- No page is opened when another clause fails. One case is different: a test with a title
-  of the user opens its ads also when it has too few of them, because one live ad for the
-  title counts for the state of the region ("own_titles"). It opens none with a guessed address.
 
 The state of a region, from the tests that are saved in the sources of the pack:
     ready          at least 3 sources work, at least 2 of them are local to the country with
@@ -71,6 +65,9 @@ The state of a region, from the tests that are saved in the sources of the pack:
   or its ATS, or its host.
 - The state is saved as sources.<pack>.state with the date and the country of the test. It
   is the state of the region of one user on one date.
+- The state follows a search (follow_search): a source that is on and that gave a search of
+  scripts at least one ad works from then on, whatever its test said. Its test names that
+  search as its cause. A source that gave a search no ad keeps its test.
 
 Test: python3 scripts/test_source_works.py
 """
@@ -84,7 +81,8 @@ sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import settings  # noqa: E402
 import sources  # noqa: E402
 
-ADS, IN_REGION, FIRST, FOR_JOB, LIVE = 5, 0.8, 5, 3, 3
+RULE = "A source works when it gave at least one open ad in your region for one of your titles."
+NO_CAUSE = "its test is from an earlier version: test it again"
 OPENED = 5  # the pages that one test opens at most
 READY = {"working": 3, "local": 2, "own_titles": 2}
 COUNTRY_SITES = ("indeed",)  # a part of the host name, between two dots, as in sources.RESTRICTED
@@ -139,33 +137,29 @@ def _different(ads):
     return list(found.values())
 
 
-def works(source, ads, today, check, closed=(), search=True, address=None, links=(), list_only=False, form=False,
-          own=False, feed=None):
-    """The result of one test: the state, each clause (None: it does not apply, or it was not
-    tested), the number of ads, the live sample links and the date of each ad. feed=True: the
-    ads are the items of an API also when the source has no field "feed" or "ats" (a reader of
-    the optional part)."""
-    result = {"state": "needs a reader", "clauses": {}, "ads": 0, "samples": [], "dates": [],
+def works(source, ads, today, check, closed=(), address=None, links=None, list_only=False, form=False, feed=None):
+    """The result of one test (RULE): the state, the cause of a "fails" in one line, the number
+    of ads that fit, the live sample link and the date of each ad that fits. links: the links of
+    the site, for a website whose search address must be one of them. feed=True: the ads are the
+    items of an API also when the source has no field "feed" or "ats" (a reader of the optional part)."""
+    result = {"state": "needs a reader", "why": "", "ads": 0, "samples": [], "dates": [],
               "list_only": bool(list_only), "own_titles": False}
     if form:
         return result
-    items = _different(ads)
-    if not search:
-        items = [ad for ad in items if ad.get("for_job") is True]
-    clauses = {
-        "address": from_links(address, links) if search else None,
-        "ads": len(items) >= ADS,
-        "region": bool(items) and sum(ad.get("in_region") is True for ad in items) >= IN_REGION * len(items),
-        "first": sum(ad.get("for_job") is True for ad in items[:FIRST]) >= FOR_JOB if search else None,
-        "live": None,
-    }
-    result.update(clauses=clauses, ads=len(items), dates=[ad.get("posted") or "" for ad in items])
-    if clauses["address"] is not False and (own or all(value is not False for value in clauses.values())):
+    given = _different(ads)
+    fits = [ad for ad in given if ad.get("for_job") is True and ad.get("in_region") is True]
+    result.update(state="fails", ads=len(fits), dates=[ad.get("posted") or "" for ad in fits])
+    if not (links is None or from_links(address, links)):
+        result["why"] = "the search address is no link of the website"
+    elif not given:
+        result["why"] = "it gave no ad"
+    elif not fits:
+        jobs, places = (sum(ad.get(mark) is True for ad in given) for mark in ("for_job", "in_region"))
+        result["why"] = f"none of its {len(given)} ads fits: {jobs} for your titles, {places} in your region, none with both"
+    else:
         feed = ("feed" in source or "ats" in source) if feed is None else feed
-        host, live, opened = sources._host(source.get("address")), [], 0
-        for ad in items:
-            if len(live) == LIVE:
-                break
+        host, opened = sources._host(source.get("address")), 0
+        for ad in fits:
             if feed and ad.get("jd") and not list_only:
                 open_, url = item_live(ad, today), ad["url"]
             else:
@@ -175,21 +169,30 @@ def works(source, ads, today, check, closed=(), search=True, address=None, links
                 opened += 1
                 open_ = page_live(check, url, closed)
             if open_:
-                live.append((url, ad))
-        clauses["live"] = len(live) == LIVE
-        result["samples"] = [url for url, _ in live]
-        result["own_titles"] = bool(own) and any(ad.get("for_job") is True for _, ad in live)
-    result["state"] = "works" if all(value is not False for value in clauses.values()) else "fails"
+                result.update(state="works", own_titles=True, samples=[url])
+                break
+        else:
+            result["why"] = f"{len(fits)} of its ads fit, and none of them could be opened as an open ad"
     return result
 
 
-def record(source, results, today, country):
-    """Save the tests of one source in its entry: the test date, the country of the test, the
-    number of ads, the sample links, the state and the date of each ad."""
-    best = max(results, key=lambda r: (r["state"] == "works", r["state"] == "needs a reader", r["ads"]))
-    source.update(tested=today.isoformat(), country=country.upper(), ads=best["ads"], samples=best["samples"])
-    source["test"] = {"state": best["state"], "list_only": best["list_only"], "dates": best["dates"],
-                      "own_titles": any(r["own_titles"] for r in results)}
+def record(source, result, today, country):
+    """Save the test of one source in its entry: the test date, the country of the test, the number of
+    ads that fit, the sample link, the state with its cause, and the date of each ad."""
+    source.update(tested=today.isoformat(), country=country.upper(), ads=result["ads"], samples=result["samples"])
+    source["test"] = {name: result[name] for name in ("state", "why", "list_only", "dates", "own_titles")}
+
+
+def tested(items):
+    """(the number of sources that passed, [(name, cause)] of the others): each source that is on and has a test."""
+    passed, others = 0, []
+    for source in items:
+        test = source.get("test")
+        if isinstance(test, dict) and sources.on(source.get("status", {}).get(source.get("reader"))):
+            passed += test.get("state") == "works"
+            if test.get("state") == "fails":
+                others.append((source.get("name") or sources._host(source.get("address")), test.get("why") or NO_CAUSE))
+    return passed, others
 
 
 def _platform(source):
@@ -235,6 +238,33 @@ def save_state(pack, today, country):
                         ("working", str(count(items)["working"])), ("state", state)):
         settings.set(f"sources.{pack}.state.{name}", value)
     return state
+
+
+def follow_search(read, today):
+    """The state of a pack follows what a search read. read: {pack: {address: the ads that the search took in}}.
+    A source that is on, that did not pass its test (or has none), and that gave the search an ad works from now
+    on: the search keeps only an ad of the region for a title of the user. A source that gave no ad stays as it
+    is: one search with no ad proves nothing. It gives the names of the sources that changed."""
+    changed = []
+    for pack, counts in read.items():
+        items = sources.load(pack)
+        found = []
+        for source in items:
+            n, test = counts.get(source.get("address")), source.get("test")
+            test = test if isinstance(test, dict) else {}
+            if n and test.get("state") != "works" and sources.on(source.get("status", {}).get(source.get("reader"))):
+                source["test"] = {"list_only": False, "dates": [], **test, "state": "works", "own_titles": True,
+                                  "why": f"the search read {n} ad{'s' if n > 1 else ''} from it on {today.isoformat()}"}
+                source["tested"] = today.isoformat()
+                found.append(source.get("name") or sources._host(source.get("address")))
+        if found:
+            settings.set(f"sources.{pack}.sources", items)
+            try:
+                save_state(pack, today, settings.get(f"sources.{pack}.state.country"))
+            except settings.SettingsError:  # no setup test saved a state yet: the status reads the state from the sources
+                pass
+            changed += found
+    return changed
 
 
 def main(args):

@@ -117,7 +117,9 @@ class FixedText(Case):
         self.save(source("board-one"), source("board-two", "forbidden"), source("board-four", "blocked"),
                   source("board-five", "unclear"), source("board-six", works="needs a reader"), source("board-seven", works=False))
         lines = limited.fixed_text(PACK).splitlines()
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 6)
+        self.assertEqual(lines.pop(2), f"1 of 2 tested sources passed their test. The others: board-seven ({source_works.NO_CAUSE}). A search still "
+                                       "reads them, but you can miss the jobs that only these sites have.")
         self.assertEqual(lines[1], "Sites to read yourself: board-two (the terms or the robots.txt forbid it); board-four (the site refused my "
                                    "request); board-five (the terms are unclear); board-six (it needs a reader that is not built).")
         self.assertIn("switch its reader on with `/setup sources`", lines[2])

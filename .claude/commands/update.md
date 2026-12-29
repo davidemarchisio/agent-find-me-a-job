@@ -14,7 +14,7 @@ The tool does six steps and no more:
 
 1. It stops if a tracked file has a local change, and it names each such file.
 2. It notes the present commit.
-3. It runs `git pull --ff-only`.
+3. It runs `git pull --ff-only`. After it, the tool names each shared file of `latex/` that the new version changed and that the user replaced in `my/latex/`, and each changed command or skill that has own steps in `my/steps/`.
 4. It runs the tests of the personal folder: `my/` is ignored, and no file under it is tracked.
 5. It runs the check of the settings.
 6. If a check fails, it shows what failed and the one command that returns to the commit of step 2.
@@ -30,7 +30,8 @@ The tool does six steps and no more:
 
 Answer in the language that the user writes in.
 
-- **The tool stopped at a local change.** Name each file. Say: move the change to `my/rules.md`, or undo it, then run `/update` again. Do not undo the change by yourself.
+- **The tool stopped at a local change.** Name each file. Say: move the change to its place in `my/` (the part "Your own changes" of `docs/daily-use.md` names each place), or undo it, then run `/update` again. Do not undo the change by yourself.
+- **The tool named a file with a new version.** Show the line. The own file of the user is still used: the user reads both files and decides.
 - **The pull failed.** Show the message of git. No file was changed.
 - **A check failed.** Show what failed. A line "missing" names a field that the new version needs: `/setup` asks for it. Show the one command that returns to the commit before the update, and say that the user decides if that command runs.
 - **The tool printed a notice.** Show it in full, before all other text.

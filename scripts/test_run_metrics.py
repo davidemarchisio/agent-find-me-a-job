@@ -215,9 +215,20 @@ class RunListTest(Case):
             self.assertRaises(ValueError, run_metrics.add_fault, name, what, cards, by, self.runs, day)
         self.assertEqual(len((self.one / run_metrics.FAULTS).read_text().splitlines()), 2)
 
+    def test_a_search_with_a_model_program_that_reports_no_tokens_shows_not_measured(self):
+        folder = self.search("2026-11-20-daily", 0, sources=[])
+        write(folder / "tokens.jsonl", {"model": "small", "input_tokens": 0, "measured": False})
+        row = self.row(folder)
+        self.assertEqual((row[3], row[4]), ("not measured", "?"))  # the cells of the tokens and of the cost
+        self.assertIn("the model program reports no tokens", row[-1])
+
     def test_a_session_whose_log_is_gone_gives_question_marks(self):
         row = self.row(self.search("2026-11-01-daily", 5, "gone"))
         self.assertEqual((row[2:5], row[-1]), (["?"] * 3, "log missing: gone"))
+        printed = run_metrics.render(self.runs, self.logs)  # the printed table leaves this row out, and the file keeps it
+        self.assertNotIn("2026-11-01-daily |", printed.split("\n\n")[0])
+        self.assertNotIn("log missing", printed.split("\n\n")[0])
+        self.assertIn("| 2026-11-01-daily | daily | ? | ? | ? |", (self.runs / "runs.md").read_text(encoding="utf-8"))
 
     def test_the_table_of_the_sources_flags_waste_and_gaps(self):
         self.assertEqual(run_metrics.yields([self.one, self.two, self.three])[2:], [
@@ -287,7 +298,7 @@ class RunListTest(Case):
             printed = run_metrics.render()
             self.assertEqual(run_metrics.session_logs().parent, self.logs / "projects")
             self.assertRegex(run_metrics.session_logs().name, r"^[A-Za-z0-9-]+$")
-        self.assertEqual(printed.count("\n| "), 2)  # two headers, no row
+        self.assertNotIn("| Run |", printed)  # no row that the table can fill: the run table is not printed
         self.assertTrue((self.my / "search" / "runs" / "runs.md").exists())
         with mock.patch.dict(os.environ, {"HOME": str(self.logs)}):
             os.environ.pop("CLAUDE_CONFIG_DIR", None)

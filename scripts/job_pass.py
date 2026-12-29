@@ -12,8 +12,11 @@ salary, relocation. A lead with "refused" (the reason) is not taken in: its sour
 Intake, for each lead:
 - The place filter is for one kind of source only: a source with "place_filter": True
   (job_sources.search_sources: a list of each job of a board, with no country field). A lead of
-  such a source with a place abroad (job_flags.foreign) is not taken in. A lead of each other
-  source is taken in with each place: a lead of an agent, of an alert email, of an employer board.
+  such a source with a place abroad (job_flags.foreign) is not taken in.
+- The places of the user (profile.places) are a rule of the intake, for each source but the leads by
+  hand: a lead whose place field names a country and no place of the user (job_flags.outside) is not
+  taken in. Its ad is not read and no model is called for it. A lead with no place, with a place that
+  names no known country or with a word for remote work is taken in: the scorer judges it by its ad.
 - The profile has no age limit by default (profile.search.max_ad_days is 0). When the user sets a
   number, a lead from a source (not a lead by hand, the source HAND) with an ad that is older
   (job_flags.too_old) is not taken in.
@@ -27,8 +30,14 @@ Intake, for each lead:
 
 Scoring: scorer(ads) gets up to BATCH ad texts (each cut to JD_MAX characters) and returns one
 answer for each ad, in the same order. An answer is
-    {"parts": {must, work, level, domain, practical}, "flags", "strengths", "gaps"}
-and this file adds the parts to the fit. Or, for a hard requirement that the person does not meet,
+    {"parts": {must, work, level, domain, practical}, "place": {"fits", "remote", "quote"},
+     "ad_level": {"level", "quote"}, "flags": [{"flag", "quote"}], "strengths", "gaps",
+     "missing_specialism": {"what", "quote"}, "quotes": {the five parts}}
+and this file adds the parts to the fit. A missing specialism whose quote is in the ad caps the fit at CAP
+and is the first gap: it lowers a score and removes no job. A job in another field than the person (the part
+"must" is MISMATCH or less, the lowest band of the scorer) has the fit FAR at most, so the other parts never lift
+it to just below the limit of a card; when this lowers a score, its first gap says so. A job outside the places of the profile (profile.places) is
+dropped when the quote is in the ad. With no such quote it gets a flag and stays. A job by hand stays. Or, for a hard requirement that the person does not meet,
     {"hard_requirement": {"quote", "why"}}
 with a quote of 15 or more characters from the ad: the role is dropped and not scored, or it goes to
 the roles that the user must judge (job_flags.hard_requirement). verify() checks the form of an
@@ -41,7 +50,13 @@ as new for the next pass, and the pass goes on. flags, strengths and gaps of a g
 "card": {"contact", "pay", "relocation"}; each value is kept only when the ad holds it word for
 word, and never in place of the value of the lead. A stated pay that says "no pay" drops the role
 when the profile has a pay floor (job_flags.pay_reason): this is the one pay that code drops. Each
-other stated pay is judged by the scorer, against the pay floor, as a hard requirement.
+other stated pay is judged by the scorer, against the pay floor, as a hard requirement. A job whose highest pay
+("pay_top" of the answer) is below the pay floor by job_scorer.PAY_MARGIN percent or less is no hard requirement: it
+is scored, and it gets the flag NEAR_PAY. The
+level of a job is the ad_level of the answer when its quote is in the ad and is no part of the title. A job
+of a level that the user excluded is then dropped. When only the title names such a level (job_levels.excluded),
+the job goes to the roles that the user must judge: no title alone drops a job. A job by hand stays.
+Each saved flag has the sentence of the ad that says it, or the words "not stated in the ad".
 
 The cards are made by scripts/job_cards.py. Test: python3 scripts/test_job_pass.py
 """
@@ -61,7 +76,9 @@ import job_fetch
 import job_flags
 import job_guard
 import job_language
+import job_levels
 import job_same
+import job_scorer
 import job_spacing
 import job_state
 import posting_guard
@@ -73,6 +90,10 @@ from job_state import dedup_key
 
 THRESHOLD = 50  # a role with a lower fit gets no card
 NEXT, NOW = 60, 75  # the fit from which a role is in the horizon next, and now
+CAP = NEXT - 1  # the highest fit of a job whose ad requires a special field that the person has not: it keeps its card, in "later"
+MISMATCH = 15  # the top of the lowest band of the part "must" (job_scorer.RULES): the job is in another field than the person
+FAR = THRESHOLD - 15  # the highest fit of such a job: the other parts cannot lift it to just below the limit of a card
+FAR_GAP = "outside your field: the core of this job is a profession or a special field that your scoring rules do not show"
 BATCH = 10  # ads in one model call
 DEAD_AFTER = 2  # batches in a row with two raised calls each: the model is dead, scoring stops
 WORKERS = 5  # model calls at the same time
@@ -87,9 +108,13 @@ MIN_QUOTE = 15  # visible characters of the quote of a hard requirement, so that
 JD_MAX = 20_000  # characters of an ad that the scorer gets: BATCH of them fit in one prompt
 MIN_PAGE = 500  # visible characters of a page that was read for its ad: fewer is a cut page or a block
 CARD = ("contact", "pay", "relocation")
+NEAR_PAY = "pay: just below your lowest pay"  # the one flag for a pay: this file makes it (_near_pay), never the model
+FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY)  # the start of each flag that a job can have
+NO_QUOTE, TITLE_ONLY = "no quote", "from the title only"  # the marks of a score part with no sentence of the ad
 REASONS = ("flags", "strengths", "gaps")  # kept in fit_reasons, up to 3 short texts each
 HAND = "inbox"  # the source name of the leads by hand: a person chose them, so an age limit of the profile does not apply
 NO_CALL = "model call failed:"  # the start of the reason of a scorer call that raised
+NO_ANSWER = "the model gave no answer for this ad"  # the reason of an ad that the answer of a call left out
 
 
 def gate(jd, fmt="html"):
@@ -142,6 +167,8 @@ def verify(score, jd):
     with no visible reason or with no quote of 15 or more characters from the ad; or, for a scored
     role, parts that are missing, are no whole numbers or are out of range. flags, strengths and
     gaps are optional: they are kept when they are texts, and never checked."""
+    if score is None:
+        return NO_ANSWER
     if not isinstance(score, dict):
         return "score is malformed"
     hard = score.get("hard_requirement")
@@ -152,12 +179,28 @@ def verify(score, jd):
             return "hard requirement without a visible reason"
         if not _quoted(hard["quote"], _norm(jd)):
             return "hard requirement quote under 15 characters or not in the ad"
+        top, floor = hard.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
+        if floor and type(top) in (int, float) and top >= _near(floor):  # job_scorer.PAY_RULE: such a job is kept
+            return "the stated pay reaches the lowest pay or is just below it: no hard requirement"
         return None
     parts = score.get("parts")
     if not isinstance(parts, dict) or set(parts) != set(CAPS) or any(
             type(parts[k]) is not int or not 0 <= parts[k] <= CAPS[k] for k in CAPS):
         return "parts missing or out of range"
     return None
+
+
+def _near(floor):
+    """The lowest amount that is just below the lowest pay (job_scorer.PAY_MARGIN): a job from there up is kept."""
+    return floor * (100 - job_scorer.PAY_MARGIN) / 100
+
+
+def _near_pay(score, pay):
+    """The flag of a scored job whose highest pay is just below the lowest pay, with the pay that the ad states; else None."""
+    top, floor = score.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
+    if not floor or type(top) not in (int, float) or not _near(floor) <= top < floor:
+        return None
+    return {"flag": NEAR_PAY, "quote": pay or ""}
 
 
 def horizon(fit, spacing_blocked):
@@ -181,11 +224,85 @@ def rank_key(r):
     return (-r["seniority"], not r["low_competition"], _date_key(r["posted"]), r["deadline"] or "9999-12-31", -r["fit"])
 
 
-def _reasons(score):
-    """flags, strengths and gaps as they are saved: up to 3 visible texts each, cut; each other value is dropped."""
+HEAD = "Location of the role: "  # the line of the source before the text of the ad
+
+
+def _said(quote, jd, title=None):
+    """The quote as it is saved when the ad holds it, else None. With a title: the line of the source and the words of
+    the title are no text of the ad."""
+    if title is not None:
+        jd = jd.split("\n\n", 1)[-1] if jd.startswith(HEAD) else jd
+    if not isinstance(quote, str) or not _quoted(quote, _norm(jd)) or (title is not None and _norm(quote) in _norm(title)):
+        return None
+    return _plain(quote)[:REASON_MAX]
+
+
+def _ad_level(score, jd, title):
+    """(the level by the text of the ad, its quote), or (None, None) when the ad shows no level of the profile."""
+    got = score.get("ad_level") if isinstance(score.get("ad_level"), dict) else {}
+    quote = _said(got.get("quote"), jd, title)
+    known = type(got.get("level")) is int and got["level"] in {entry["level"] for entry in job_levels._list()}
+    return (got["level"], quote) if quote and known else (None, None)
+
+
+def _remote(score, jd):
+    """The quote of the ad that says that the job is fully remote, or None."""
+    place = score.get("place") if isinstance(score.get("place"), dict) else {}
+    return _said(place.get("quote"), jd) if place.get("remote") == "full" else None
+
+
+def _flags(score, jd):
+    """The flags as they are saved, up to 3, each with the sentence of the ad that says it. A fully remote job has no
+    flag for a relocation."""
+    remote, out = _remote(score, jd), []
+    if remote:
+        out.append(f'remote: full (the ad says: "{remote}")')
+    for flag in score.get("flags") if isinstance(score.get("flags"), list) else []:
+        flag = flag if isinstance(flag, dict) else {"flag": flag}
+        text, quote = _field(flag.get("flag")) or "", _said(flag.get("quote"), jd)
+        if text.casefold().startswith(FLAGS) and not (remote and text.casefold().startswith(("relocation", "remote"))):
+            out.append(f'{text} (the ad says: "{quote}")' if quote else f"{text} (not stated in the ad)")
+    return out[:3]
+
+
+def _missing(score, jd):
+    """The special field that the ad requires and the person has not, with its quote; None with no quote of the ad."""
+    got = score.get("missing_specialism") if isinstance(score.get("missing_specialism"), dict) else {}
+    what, quote = _field(got.get("what")), _said(got.get("quote"), jd)
+    return f'missing specialism: {what} (the ad says: "{quote}")' if what and quote else None
+
+
+def _far(parts):
+    """True for a job outside the field of the person whose other parts lift it above FAR: its fit is FAR."""
+    return parts["must"] <= MISMATCH and sum(parts.values()) > FAR
+
+
+def _quotes(score, jd, title):
+    """For each score part the sentence of the ad that it rests on, NO_QUOTE when the ad does not hold it, or
+    TITLE_ONLY when only the title of the job holds it. The place stands in the line of the source too."""
+    got, out = score.get("quotes") if isinstance(score.get("quotes"), dict) else {}, {}
+    for part in CAPS:
+        said = got.get(part)
+        in_title = isinstance(said, str) and _norm(said) and _norm(said) in _norm(title)
+        out[part] = (_said(said, jd, title) or (None if in_title else _said(said, jd) if part == "practical" else None)
+                     or (TITLE_ONLY if in_title else NO_QUOTE))
+    return out
+
+
+def _reasons(score, jd, title):
+    """The level by the ad (_ad_level), flags (_flags), strengths and gaps as they are saved: up to 3 visible texts each, cut; each other value is dropped."""
     def texts(v):
         return [t for t in (_field(x) for x in (v if isinstance(v, list) else [])) if t][:3]
-    return json.dumps({k: texts(score.get(k)) for k in REASONS}, ensure_ascii=False)
+    saved = {**{k: texts(score.get(k)) for k in REASONS}, "flags": _flags(score, jd), "quotes": _quotes(score, jd, title)}
+    missing = _missing(score, jd)
+    if missing:
+        saved["gaps"] = [missing, *saved["gaps"]][:3]
+    if _far(score["parts"]):
+        saved["gaps"] = [FAR_GAP, *saved["gaps"]][:3]
+    level, quote = _ad_level(score, jd, title)
+    if quote:  # also the mark that the level of the row comes from the ad: a later lead does not change it (_take)
+        saved["ad_level"] = f'{level} (the ad says: "{quote}")'
+    return json.dumps(saved, ensure_ascii=False)
 
 
 def _field(value, url=False):
@@ -246,7 +363,8 @@ def _take(con, lead, source, applied, stamp, tried, aliases, fetch, jd_dir, pack
         con.execute(
             "update jobs set urls=?, last_checked=?, posted=coalesce(posted,?), deadline=coalesce(deadline,?),"
             " low_competition=max(low_competition,?), spacing_blocked=max(spacing_blocked,?),"
-            " seniority=max(seniority,?), flag=coalesce(?,flag), language=coalesce(language,?), source=coalesce(source,?),"
+            " seniority=case when fit_reasons like '%\"ad_level\"%' or drop_reason like '%level: %' then seniority"
+            " else max(seniority,?) end, flag=coalesce(?,flag), language=coalesce(language,?), source=coalesce(source,?),"
             " employer_page=coalesce(employer_page,?), contact=coalesce(contact,?), pay=coalesce(pay,?),"
             " relocation=coalesce(relocation,?) where key=?",
             (json.dumps(found + [url] if url and url not in found else found), stamp, _day(lead.get("posted")),
@@ -293,7 +411,7 @@ def _score(con, scorer, same_role=None):
         # person cannot work at is a hard requirement that the model must quote. So the quote comes
         # from the data of the source. The label makes a place of one letter a quote of MIN_QUOTE.
         place = place.strip()[:REASON_MAX] if isinstance(place, str) else ""
-        head = f"Location of the role: {place}\n\n" if place else ""
+        head = f"{HEAD}{place}\n\n" if place else ""
         try:
             with open(path, encoding="utf-8", newline="") as f:  # newline="": the exact text that was saved
                 waiting.append((key, head + f.read(JD_MAX - len(head)), flag))  # longer: a whole page was saved, not an ad
@@ -309,21 +427,32 @@ def _score(con, scorer, same_role=None):
             con.execute("update jobs set status='score_failed', drop_reason=(select drop_reason from jobs where key=?)"
                         " where key=? and status='new' and (select status from jobs where key=?)='score_failed'",
                         (sent[job[key]], key, sent[job[key]]))
+    left = [key for key in siblings if con.execute("select 1 from jobs where key=? and status='new'", (key,)).fetchone()]
+    if any(_place_drop(con.execute("select drop_reason from jobs where key=?", (sent[job[key]],)).fetchone()) for key in left):
+        _score(con, scorer, same_role)  # the same job in another place: its own ad and its own place are judged now
 
 
 COPIED = ("fit", "p_must", "p_work", "p_level", "p_domain", "p_practical", "fit_reasons")
 
 
+def _place_drop(row):
+    """True for a job that was dropped for its place, also when its row is a copy of another one."""
+    return bool(re.match(rf"(same job as [^:]*: )?{OUTSIDE}", row["drop_reason"] or ""))
+
+
 def _copy(con, job, keys):
-    """Give each waiting row of keys the good score of the first scored row of its job, if there is one. It is not verified again."""
-    best = {}
+    """Give each waiting row of keys the good score of the first scored row of its job, if there is one. It is not
+    verified again. A job that was dropped for its place says nothing about the same job in another place."""
+    good = {}
     for r in con.execute(f"select * from jobs where status in {job_same.USABLE} order by rowid"):
-        best.setdefault(job.get(r["key"]), r)
+        good.setdefault(job.get(r["key"]), []).append(r)
+    place = dict(con.execute("select key, location from jobs"))
     with con:
         for key in keys:
-            r = best.get(job.get(key))
+            r = next((r for r in good.get(job.get(key), []) if not _place_drop(r) or r["location"] == place.get(key)), None)
             if r is None or r["key"] == key:
                 continue
+            con.execute("update jobs set seniority=? where key=?", (r["seniority"], key))
             why = r["drop_reason"]
             if why and r["status"] in ("dropped", "needs_check"):
                 why = f"same job as {r['key']}: {re.sub(r'^same job as [^:]*: ', '', why)}"
@@ -387,6 +516,18 @@ def wait_again(con, keys):
                     f" and key in ({marks})", list(keys))
 
 
+OUTSIDE = "place: "  # the start of the reason of a job that is outside the places of the user
+
+
+def _outside(score, jd, source):
+    """The quote of the ad that puts the job outside the places of the user; "" when the scorer says so with no
+    quote that the ad holds; None when the job is not outside, or when the user chose the job by hand."""
+    place = score.get("place") if isinstance(score.get("place"), dict) else {}
+    if place.get("fits") != "outside" or source == HAND or not job_flags._optional("profile.places"):
+        return None
+    return _said(place.get("quote"), jd) or ""
+
+
 def _write_score(con, key, jd, flag, score):
     hard = score.get("hard_requirement")
     if hard:
@@ -403,12 +544,43 @@ def _write_score(con, key, jd, flag, score):
         con.execute("update jobs set status=?, drop_reason=?, pay=coalesce(pay,?) where key=?",
                     ("needs_check" if flag else "dropped", f"pay: {_plain(pay)[:REASON_MAX]} | {low}", pay, key))
         return
+    row = con.execute("select title, source from jobs where key=?", (key,)).fetchone()
+    level, quote = _ad_level(score, jd, row["title"])
+    if level is not None:  # the text of the ad is stronger than the title
+        con.execute("update jobs set seniority=? where key=?", (level, key))
+    if row["source"] != HAND:  # a job by hand: the user chose it
+        word = job_levels.excluded(row["title"]) if level is None else None
+        if level in job_levels.excluded_levels():
+            con.execute("update jobs set status=?, drop_reason=? where key=?",
+                        ("needs_check" if flag else "dropped", f"level: {quote} | level {level}, a level that the user excluded", key))
+            return
+        if word:  # no title alone drops a job: the user judges it
+            con.execute("update jobs set status='needs_check', drop_reason=? where key=?",
+                        (f"level: the title says {word}, a level that the user excluded | from the title only: "
+                         "no sentence of the ad shows the level", key))
+            return
+    outside = _outside(score, jd, row["source"])
+    if outside:
+        con.execute("update jobs set status=?, drop_reason=? where key=?",
+                    ("needs_check" if flag else "dropped", f"{OUTSIDE}{outside} | outside the places that the user named", key))
+        return
+    if outside == "":  # no quote of the ad: the job stays, with a mark
+        flags = score.get("flags") if isinstance(score.get("flags"), list) else []
+        score = {**score, "flags": ["place: perhaps outside your places", *flags]}
+    near = _near_pay(score, pay)
+    if near:
+        score = {**score, "flags": [near, *(score.get("flags") if isinstance(score.get("flags"), list) else [])]}
     p, total = score["parts"], sum(score["parts"].values())
+    total = min(total, CAP) if _missing(score, jd) else total
+    total = FAR if _far(p) else total
     con.execute(
         "update jobs set status=?, drop_reason=null, fit=?, p_must=?, p_work=?, p_level=?, p_domain=?,"
         " p_practical=?, fit_reasons=? where key=?",
         ("open" if total >= THRESHOLD else "below_threshold", total, p["must"], p["work"],
-         p["level"], p["domain"], p["practical"], _reasons(score), key))
+         p["level"], p["domain"], p["practical"], _reasons(score, jd, row["title"]), key))
+    if _remote(score, jd):
+        said[CARD.index("relocation")] = None
+        con.execute("update jobs set relocation=null where key=?", (key,))  # also the value of the source or of an older score
     con.execute("update jobs set contact=coalesce(contact,?), pay=coalesce(pay,?), relocation=coalesce(relocation,?)"
                 " where key=?", (*said, key))
 
@@ -432,7 +604,7 @@ def _fetched(src, today):
     usable = [ln for ln in formed if not ln.get("refused")]
     kept = [ln for ln in usable
             if not (src.get("place_filter") is True and job_flags.foreign(ln.get("location")))
-            and not (src["name"] != HAND and job_flags.too_old(ln.get("posted"), today))]
+            and not (src["name"] != HAND and (job_flags.too_old(ln.get("posted"), today) or job_flags.outside(ln.get("location"))))]
     if len(kept) != len(usable):  # no mistake of the source: said on the screen, not in its note
         print(f"{src['name']}: {len(usable) - len(kept)} leads not taken in (a place abroad, or older than the age limit)",
               file=sys.stderr)
@@ -518,6 +690,7 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
     Each source is read at the same time, in its own thread. The leads are taken in on this thread, in
     the order of the sources.
 
+    scorer None scores nothing: a role that waits for its score stays as it is.
     aliases is the title list (job_flags.load_aliases() by default). It is read first, and so are the
     company limits: a missing file stops the pass before a write. Then a dated copy of the state file
     is made, in the folder backups beside it when backup_dir is not given.
@@ -567,7 +740,8 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
                             (stamp, src["name"], int(not failed), len(usable), error))
         job_same.applied_by_jd(con, apps, same_role)  # each ad is saved at the intake, so one time, before the scoring
         job_same.mark_applied(con, job_same.jobs(con, same_role))  # before the scoring: an applied job is not scored
-        _score(con, scorer, same_role)
+        if scorer:
+            _score(con, scorer, same_role)
         if sweep:
             expiry_sweep(con, now, sweep, cards, stamp)
         job = job_same.jobs(con, same_role)

@@ -3,12 +3,15 @@
 
 Commands:
   setup_computer.py look [--no-admin] [FEATURE...]     find each program of the list, save its place, name what is missing
-  setup_computer.py install [--no-admin] [FEATURE...]  run the installs for the user only, after the yes of the user
+  setup_computer.py install [--no-admin] [FEATURE...]  run the installs for the user only, after the yes of the user. One
+                                                       line for each install and one for a warning of its installer;
+                                                       the raw output goes to the file install.log of my/logs/
   setup_computer.py hooks                              turn on the three hooks and prove it with a refused test message
   setup_computer.py rules                              show the allow rules by purpose
   setup_computer.py rules write                        write them into the local settings file, after the yes of the user
   setup_computer.py rules off                          remove them
-  setup_computer.py backup FOLDER|none                 save the backup folder; it is outside this folder
+  setup_computer.py backup FOLDER|none                 save the backup folder; it is outside this folder. A path in the
+                                                       form of Windows (a drive letter first) is taken on WSL
   setup_computer.py pdf [LANGUAGE [TEXT]]              compile a test PDF in the language of the CV
   setup_computer.py browser                            start the search browser on a local test page
 
@@ -53,6 +56,9 @@ BACKUP = "computer.backup_folder"
 # for their caches; this variable stops the cache that npm makes in the temporary folder.
 QUIET = {"NODE_DISABLE_COMPILE_CACHE": "1"}
 NONE = "none"
+INSTALL_LOG = "install.log"
+WHOLE = f"The whole output is in the file {INSTALL_LOG} of the folder my/logs/"
+WARNINGS = (r"missing dependencies|missing librar", r"\bwarn(ing)?\b")
 WINDOWS = """Setup stops here: Windows with no WSL is not supported.
 What to do: install the Windows Subsystem for Linux, open this folder in it, then type /setup again."""
 MACOS = "macOS: this system is built, not tested. Ask the user before you go on."
@@ -212,6 +218,9 @@ def look(features=(), no_admin=False):
     manager = next((name for name in listed["admin"] if shutil.which(name)), None)
     own_tex = no_admin and not find("pdflatex")
     admin, no_line = _admin_lines(missing, tongue if need_language else None, manager, own_tex)
+    user = _installs(features, no_admin, tongue)
+    if not admin and (no_line or user):  # the screen has two groups: a group with no line says so
+        lines.append("approval 1, the admin line: not needed")
     if admin:
         lines.append("approval 1, the admin line. The user runs it in a terminal. Setup never runs it:")
         lines += [f"  {line}" for line in admin]
@@ -220,10 +229,11 @@ def look(features=(), no_admin=False):
     if no_line:
         lines.append("missing, and this list has no install line for it on this system. The user installs it "
                      "with the package manager of the system or from the site of the program: " + ", ".join(no_line))
-    user = _installs(features, no_admin, tongue)
     if user:
         lines.append("approval 2, the installs for the user only. After the yes, run `install` with the same arguments:")
         lines += [f"  {_shown(command)}" for _, commands in user for command in commands]
+    elif admin or no_line:
+        lines.append("approval 2, the installs for the user only: not needed")
     if not (admin or no_line or user):
         lines.append("missing: none")
     return lines
@@ -238,21 +248,34 @@ def _no_admin_rights(command):
 def install(features=(), no_admin=False, run=None):
     """Run each install for the user only that is still missing. It gives the lines and the count of failures."""
     _system()
+    setup_start._guarded()
     run = run or subprocess.run
-    lines, failed = [], 0
-    for program, commands in _installs(features, no_admin, language()):
-        code = 0
-        for command in commands:
-            _no_admin_rights(command)
-            argv = ["sh", "-c", command] if isinstance(command, str) else command
-            try:
-                code = run(argv, cwd=settings.path("repo"), stdin=subprocess.DEVNULL, env={**os.environ, **QUIET}).returncode
-            except OSError:
-                code = 1
-            if code:
-                break
-        failed += bool(code)
-        lines.append(f"{'FAILED' if code else 'installed'}: {program}")
+    lines, failed, warned = [], 0, False
+    os.makedirs(settings.path("logs"), exist_ok=True)
+    with open(os.path.join(settings.path("logs"), INSTALL_LOG), "wb+", buffering=0) as log:
+        for program, commands in _installs(features, no_admin, language()):
+            code, begin = 0, log.tell()
+            for command in commands:
+                _no_admin_rights(command)
+                argv = ["sh", "-c", command] if isinstance(command, str) else command
+                try:
+                    code = run(argv, cwd=settings.path("repo"), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                               env={**os.environ, **QUIET}).returncode
+                except OSError:
+                    code = 1
+                if code:
+                    break
+            failed += bool(code)
+            log.seek(begin)
+            said = [line.strip(" \t║") for line in log.read().decode("utf-8", "replace").splitlines()]
+            lines.append(f"FAILED: {program}. {WHOLE}" if code else f"installed: {program}")
+            # the line that names what is missing says more than the first line with the word "warning"
+            warning = next((line for word in WARNINGS for line in said if re.search(word, line, re.I)), None)
+            if warning and not code:
+                warned = True
+                lines.append(f"  a warning of the installer: {warning[:200]}")
+    if warned:
+        lines.append(f"A warning stops nothing now: the test of the search browser shows if the installs work. {WHOLE}")
     return lines or ["nothing to install"], failed
 
 
@@ -346,6 +369,13 @@ def backup(place):
         settings.set(BACKUP, NONE)
         return ["saved: no backup folder",
                 "WARNING: with no backup, a broken disk loses the CV, the applications and the tracker"]
+    if re.match(r"[A-Za-z]:[\\/]", place):  # a path in the form of Windows: WSL has the program that changes it
+        done = subprocess.run(["wslpath", "-u", place], capture_output=True, text=True) if shutil.which("wslpath") else None
+        if not done or done.returncode:
+            raise ComputerError("a path in the form of Windows is read on WSL only: give the path in the form of Linux")
+        place = done.stdout.strip()
+        if not place:  # an empty path would become this folder
+            raise ComputerError("the program wslpath gave no path for this path of Windows: give the path in the form of Linux")
     folder = os.path.realpath(os.path.expanduser(place))
     if not os.path.isdir(folder):
         raise ComputerError("the backup folder is not there: the user makes it first")
@@ -472,4 +502,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

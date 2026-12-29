@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """The daily and the weekly search, one command each. Each path comes from scripts/settings.py.
 
-  python3 scripts/job_run.py daily [--senior]
+  python3 scripts/job_run.py daily [--senior] [--no-cards]
   python3 scripts/job_run.py weekly [--senior]
   python3 scripts/job_run.py agents [--senior]
   python3 scripts/job_run.py due                 which search "a search" means today, in one line. It runs none.
+
+  python3 scripts/job_run.py cards               make the job cards of the open roles that have none. It reads no
+                                                 source and calls no model
+--no-cards is for the first search of setup: the roles are scored, and no job card is made before the user
+accepted the scoring. The command cards, or the next search, makes the cards.
 
 "A search" with no name is the weekly search when the last weekly search is WEEKLY_EVERY (7) days old or
 older, or when no weekly search ran yet. If not, it is the daily search. The command due says which, and
@@ -34,6 +39,8 @@ The sources are the sources of the packs of the user that a reader of the system
 emails of the user when the alert reader is on (job_alerts.source). A source
 with a status that is off is not read and is listed as "off". A source that fails is recorded,
 and the search goes on. Each lead by hand is kept, whatever the host of its link is.
+After a daily or a weekly search, a source that gave it an ad counts as working for the state of
+its pack, also when it did not pass its setup test (follow_sources); the search names it.
 
 Searches take turns: a search writes the state file only while it holds the lock file LOCK in the
 folder of the runs. A search that was stopped before its end (Ctrl-C, a crash, a dead model) and
@@ -101,6 +108,7 @@ import job_state  # noqa: E402
 import limits  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
+import source_works  # noqa: E402
 import sources  # noqa: E402
 
 DAILY_DAYS, WEEKLY_DAYS = 3, 8  # one day of overlap
@@ -345,6 +353,18 @@ def quiet_sources(con, names):
     return quiet
 
 
+def follow_sources(srcs, runs, today):
+    """The state of each pack follows what this search read: a source that gave it an ad works, whatever its setup
+    test said (source_works.follow_search). srcs: the sources of the search; runs: their lines of the summary.
+    A line of two sources with one name is left out: its count names no one source. It gives the changed names."""
+    by_name, read = {s["name"]: s for s in srcs}, {}
+    for r in runs:
+        s = by_name.get(r["source"], {})
+        if r["ok"] and r["leads"] and len(s.get("addresses", ())) == 1:
+            read.setdefault(s["pack"], {})[s["addresses"][0]] = r["leads"]
+    return source_works.follow_search(read, today) if read else []
+
+
 def first_search(runs, folder):
     """No other search came to its end yet: this one is the first search of a new user."""
     return not any("sources" in _log(f) for f in Path(runs).iterdir() if f != Path(folder))
@@ -363,11 +383,12 @@ def record_session(folder, label):
         print(f"the session was not added to the run: {type(e).__name__}", file=sys.stderr)
 
 
-def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stamp=None, first=False, **opts):
+def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stamp=None, first=False, make_cards=True, **opts):
     """One search: the pass, the cards, then pass.json in the folder. opts go to run_pass (the sweep, and
     stand-ins in tests). warning (old scoring rules) is printed and kept in pass.json; the pass still scores.
     stamp is the start of a stopped run (resumable): run_pass then skips the sources that it read.
     first: the first search of a new user, which gets no warning for the daily value of the tokens.
+    make_cards=False makes no new job card (--no-cards): the open roles wait for the next search or for new_cards.
     pass.json is written at the start, so a stopped run leaves its stamp, and again at the end, also when
     the run stops with an error, so the tokens that were used are in the log."""
     (folder / "mode.txt").write_text(f"{label}\n", encoding="utf-8")
@@ -386,7 +407,7 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
             print(f"the board gave no card list, the sweep checks each row: {type(e).__name__}", file=sys.stderr)
     try:
         ranked = job_pass.run_pass(db, srcs, scorer, applied, now, stamp=stamp, **opts)
-        made = job_cards.create_cards(db, ranked, now, board)
+        made = job_cards.create_cards(db, ranked, now, board) if make_cards else []
         job_cards.sync_cards(db, board, opts.get("aliases"), job_pass.rank_key)
         ids = [card for card, _ in made]
         con = job_state.connect(db)
@@ -439,6 +460,48 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
         write_log(folder, summary, indent=1, ensure_ascii=False)
 
 
+HAND_NAME = "jobs that you added by hand"  # the name of the source of the leads by hand (job_pass.HAND) in the report
+
+
+def report(summary, folder=None):
+    """The lines of the report of a search for a person: no JSON. The whole log stays in pass.json of the folder.
+    A source that gave no ad and has no error is in one line of names. The source of the jobs by hand is named as
+    what it is, and it is left out when the user added none."""
+    read = [r for r in summary.get("sources", []) if isinstance(r, dict)]
+    lines = [f"Search: {summary.get('pass')}, started {summary.get('started')}"]
+    if summary.get("error"):
+        lines.append(f"The search stopped with an error: {summary['error']}")
+    given = [r for r in read if r["source"] != job_pass.HAND]
+    lines.append(f"Sources read: {sum(bool(r['ok']) for r in given)} of {len(given)}. Ads taken in: {sum(r['leads'] or 0 for r in read)}.")
+    for r in read:
+        name = HAND_NAME if r["source"] == job_pass.HAND else r["source"]
+        if not r["ok"]:
+            lines.append(f"  not read: {name}: {r['error'] or 'no cause was given'}")
+        elif r["leads"]:
+            lines.append(f"  {name}: {r['leads']} ad{'' if r['leads'] == 1 else 's'}" + (f" ({r['error']})" if r["error"] else ""))
+    quiet = [r["source"] for r in given if r["ok"] and not r["leads"]]
+    if quiet:
+        lines.append(f"Sources that gave no ad: {', '.join(quiet)}")
+    if summary.get("off"):
+        lines.append(f"Sources that are off: {', '.join(summary['off'])}")
+    if "open_roles" in summary:
+        ids = ", ".join(str(card) for card in summary.get("card_ids", []))
+        lines.append(f"Open jobs: {summary['open_roles']}. New job cards: {summary.get('new_cards', 0)}"
+                     + (f" (card numbers: {ids})" if ids else "") + f". Jobs that you must judge: {summary.get('needs_check', 0)}.")
+    if "expired" in summary:
+        lines.append(f"Jobs that were closed as expired: {summary['expired']}")
+    if summary.get("test_again"):
+        lines.append(f"Sources with no ad in the last {QUIET} searches: {', '.join(summary['test_again'])}")
+    if summary.get("score_errors"):
+        lines.append(f"Calls of the scorer that failed: {len(summary['score_errors'])}")
+    lines += [f"Warning: {summary[name]}" for name in ("rubric_warning", "limit_warning") if summary.get(name)]
+    if isinstance(summary.get("tokens"), int):
+        lines.append(f"Tokens of this search: {summary['tokens']}")
+    if folder is not None:
+        lines.append(f"The whole log of this search: {os.path.relpath(Path(folder) / 'pass.json', settings.path('my'))}")
+    return lines
+
+
 def last_weekly(runs):
     """The day of the newest weekly search that has a folder, or None. A weekly search that was stopped counts too."""
     days = []
@@ -461,10 +524,24 @@ def due(runs, today):
     return label, f"{label}: the last weekly search was on {last.isoformat()} ({age} days ago)"
 
 
+def new_cards(now):
+    """Make and order the job cards of the open roles that have none, and give their count. No source is read. A
+    role that has no score yet stays as it is and waits for the next search: no model is called."""
+    runs, db = Path(settings.path("runs")), Path(settings.path("database"))
+    if not db.exists():
+        return 0
+    with pass_lock(runs):
+        made = job_cards.create_cards(db, job_pass.run_pass(db, [], None, job_applied.fetch(), now), now, job_cards.board_cli)
+        job_cards.sync_cards(db, job_cards.board_cli, rank_key=job_pass.rank_key)
+    return len(made)
+
+
 def parse(argv=None):
     p = argparse.ArgumentParser(description="Run the daily or the weekly job search, or the agents search.")
-    p.add_argument("label", choices=("daily", "weekly", "agents", "due"),
-                   help="the search to run (weekly starts agents); due only says which search is due, and runs none")
+    p.add_argument("label", choices=("daily", "weekly", "agents", "due", "cards"),
+                   help="the search to run (weekly starts agents); due only says which search is due, and runs none; "
+                        "cards makes the job cards of the open roles that have none")
+    p.add_argument("--no-cards", action="store_true", help="make no new job card (the first search of setup)")
     p.add_argument("--senior", action="store_true",
                    help="only titles from the lowest level of the target titles up (each lead by hand is kept)")
     return p.parse_args(argv)
@@ -474,6 +551,9 @@ def main(argv=None):
     args, now = parse(argv), dt.datetime.now()
     if args.label == "due":  # a question only: no search starts, and nothing is written
         print(due(settings.path("runs"), now.date())[1])
+        return
+    if args.label == "cards":
+        print(f"new job cards: {new_cards(now)}")
         return
     import job_aliases  # here: only a search needs the title warning and the scorer
     import job_scorer
@@ -522,11 +602,19 @@ def main(argv=None):
             check = job_sources.page_check(sources.load_all())  # the page reader, and the readers of the optional part
             with fetch_log(folder):
                 summary = run(args.label, now, folder, db, srcs, job_scorer.make_scorer(log), applied, job_cards.board_cli,
-                              stamp=stamp, warning=job_scorer.rubric_warning(),
+                              stamp=stamp, make_cards=not args.no_cards, warning=job_scorer.rubric_warning(),
                               first=agents or first_search(runs, folder),  # the daily value is for a search by scripts
                               fetch=check, sweep=check if args.label == "weekly" else None,
                               same_role=job_scorer.make_same_role(log), apps=job_same.application_jds())
-            print(json.dumps(summary, indent=1, ensure_ascii=False))
+            print("\n".join(report(summary, folder)))
+            try:
+                works = [] if agents else follow_sources(srcs, summary["sources"], now.date())
+            except (settings.SettingsError, sources.SourcesError) as e:  # the search is done: its result stays
+                works = []
+                print(f"the state of the sources was not updated: {type(e).__name__}", file=sys.stderr)
+            if works:
+                print(f"this search read ads from sources that did not pass their setup test. They count as working now: "
+                      f"{', '.join(works)}", file=sys.stderr)
         finally:  # under the lock, so two searches never rebuild the run list at the same time
             try:
                 import run_metrics  # here: the run list comes with the stage of the metrics

@@ -22,9 +22,9 @@ sys.dont_write_bytecode = True
 import settings  # noqa: E402
 import setup_state  # noqa: E402
 
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check", "travel", "gender",
-                "disability")  # the one screen of the forms step
+                "disability", "right_to_work")  # the one screen of the forms step
 # The kinds of data that setup never asks for. A salary expectation is not one of them.
 SENSITIVE = re.compile(r"gender|disabilit|health|birth|nationalit|marital|religio|criminal|(?:current|past|last|present)(?: or past)? (?:salary|pay)", re.I)
 
@@ -83,6 +83,27 @@ class Steps(Case):
         self.run_command("status")
         self.assertIn("start: open\n", self.out)
         self.assertEqual(self.out.splitlines()[-1], "next: computer")
+
+    def test_with_the_browser_part_open_the_accounts_step_is_open_and_the_next_line_names_the_command(self):
+        settings.set("profile.alerts.reader", "on")  # the mail part is done; the user is not at the computer
+        self.run_command("later", "accounts")
+        self.assertEqual(self.states()["accounts"], "open")  # not "done": the browser part is open
+        self.run_command("status")
+        self.assertIn("accounts: open\n  to close it: /setup browser (the browser part: it needs you at this computer)\n", self.out)
+        self.assertNotEqual(self.out.splitlines()[-1], "next: accounts")  # setup goes on with the next step
+        settings.set("computer.forms", "own browser")  # the browser part saved its answer
+        self.run_command("done", "accounts")
+        self.assertEqual(self.states()["accounts"], "done")
+        # The state of the accounts step names the way in which a form is filled.
+        for way, words in (("own browser", "in the browser that you use"), ("browser", "with the browser extension"),
+                           ("port", "through the port of the job browser"), ("by hand", "you fill them")):
+            settings.set("computer.forms", way)
+            self.run_command("status")
+            self.assertRegex(self.out, rf"accounts: done\n(  .*\n)*  the forms: .*{words}")
+        # Each other open step names its own command.
+        self.run_command("later", "forms")
+        self.run_command("status")
+        self.assertIn("forms: open\n  to close it: /setup forms\n", self.out)
 
     def test_after_a_stop_the_status_names_what_was_kept_and_the_step_that_goes_on(self):
         self.example()
@@ -259,10 +280,180 @@ class Record(Case):
             self.assertEqual(self.run_command("edited", path), 1)
 
 
+class Faults(Case):
+    """A setup session repairs no fault of the system: it notes the fault in one file of the personal folder."""
+
+    def test_a_fault_is_one_note_with_the_step_what_is_wrong_and_the_words_of_the_user(self):
+        self.example()
+        self.repo()
+        self.assertEqual(self.run_command("faults"), 0)
+        self.assertIn("notes of faults: 0", self.out)
+        with open(os.path.join(self.my, "rules.md"), "a", encoding="utf-8") as f:
+            f.write("a line of another part\n")
+        subprocess.run(["git", "-C", self.my, "add", "rules.md"], check=True)  # staged for another record
+        self.assertEqual(self.run_command("fault", "cv", "The dates of a job break\nacross two lines.", "fix the dates"), 0)
+        show = lambda *args: subprocess.run(["git", "-C", self.my, *args], capture_output=True, text=True).stdout  # noqa: E731
+        self.assertEqual(show("show", "--name-only", "--format=", "HEAD").split(), ["setup-faults.md"])  # the record holds this file only
+        self.assertEqual(show("diff", "--cached", "--name-only").split(), ["rules.md"])  # and the other file is still staged
+        self.assertIn(setup_state.SAID, self.out)
+        self.assertEqual(setup_state.SAID, "I wrote it down; setup goes on")
+        self.assertNotIn("fix the dates", self.out)  # the output holds no word of the user
+        self.assertEqual(self.run_command("fault", "other", "A tool has no help text."), 0)
+        with open(os.path.join(self.my, "setup-faults.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertTrue(text.startswith(setup_state.FAULTS_HEAD))
+        self.assertEqual(len(re.findall(r"^## \d{4}-\d\d-\d\d, step: (?:cv|other)$", text, re.M)), 2)
+        self.assertIn("- What: The dates of a job break across two lines.\n- The words of the user: fix the dates\n", text)
+        self.assertEqual(text.count("The words of the user"), 1)
+        self.assertEqual(self.run_command("faults"), 0)
+        self.assertIn("notes of faults: 2", self.out)
+        self.assertEqual(self.run_command("status"), 0)
+        self.assertIn("notes of faults of the system: 2", self.out)
+        tracked = subprocess.run(["git", "-C", self.my, "ls-files"], capture_output=True, text=True).stdout.split()
+        self.assertIn("setup-faults.md", tracked)  # the note is recorded: a stop loses nothing
+        self.assertEqual(self.run_command("edited", "setup-faults.md"), 0)
+
+    def test_a_note_needs_a_step_and_a_sentence_and_works_with_no_repo(self):
+        for args in (("fault",), ("fault", "cv"), ("fault", "kitchen", "words"), ("fault", "cv", " "), ("faults", "all")):
+            self.assertEqual(self.run_command(*args), 2, args)
+        self.assertFalse(os.listdir(self.my))
+        self.assertEqual(self.run_command("fault", "start", "The first command fails."), 0)
+        self.assertEqual(os.listdir(self.my), ["setup-faults.md"])
+        self.assertEqual(self.run_command("status"), 0)
+        self.assertEqual(self.states()["start"], "not started")  # a note is no part of a step
+
+
 class CommandFile(unittest.TestCase):
     def setUp(self):
         with open(COMMAND_FILE, encoding="utf-8") as f:
             self.text = f.read()
+
+    def test_a_setup_session_changes_the_personal_folder_only_and_notes_a_fault(self):
+        head = self.text[:self.text.index("## First: the kind of login")]
+        self.assertIn("Rule 9 holds from the first turn: a setup session changes no file of the system.", head)
+        rule = next(line for line in self.text.splitlines() if line.startswith("9. **"))
+        for words in ("**Setup changes the personal folder only.**", "You write below `my/`, and nowhere else",
+                      "the local git settings of this folder", "`.claude/settings.local.json` after the yes of the user",
+                      "Never change, make or delete another file of this folder", "It repairs no fault of the system",
+                      "python3 scripts/setup_state.py fault STEP", f'"{setup_state.SAID}"', "`my/setup-faults.md`"):
+            self.assertIn(words, rule)
+        # The offer to change a file of the system is in the text one time: in the rule that forbids it.
+        offers = [line for line in self.text.splitlines() if re.search(r"May I (?:change|fix|repair|edit)", line)]
+        self.assertEqual(offers, [rule])
+
+    def test_each_word_of_the_system_has_its_half_sentence_and_the_approval_names_a_size(self):
+        self.assertIn("python3 scripts/setup_state.py text words", self.read(".claude/commands/setup.md"))
+        table = dict(re.findall(r"^\| ([^|]+?) \| ([^|]+?) \|$", setup_state.text("words"), re.M))
+        glossary = self.read("GLOSSARY.md").casefold()
+        for word in ("guard of the personal folder", "script (of a language)", "pack", "shipped pack", "helper", "agent", "token",
+                     "context", "hook", "job card", "tracker", "score", "flag", "answer file", "local test form", "portal", "vault"):
+            self.assertIn(word, table)
+            if word not in ("pack", "agent"):  # "Region pack" is the word of the glossary; the agent is the reader of the text
+                self.assertIn(f"**{word}**:", glossary)
+        region = self.text[self.text.index("## /setup region"):self.text.index("## /setup targets")]
+        self.assertEqual(region.count("between 0.6 and 0.8 million tokens together. This is no exact measure"), 1)  # one notice for both ways
+
+    def test_each_case_that_two_sessions_decided_in_two_ways_has_one_fixed_rule(self):
+        part = lambda name, end: self.text[self.text.index("## /setup " + name):self.text.index("## /setup " + end)]  # noqa: E731
+        start, computer, cv = part("start", "computer"), part("computer", "cv"), part("cv", "region")
+        for words in ("A first message that is only a command, such as `/setup`, shows no language: write in English, save "
+                      '"English"', '"Write to me in your language, and I go on in it."',
+                      'When the line says "not known", read the first ten lines of the text to name the language'):
+            self.assertIn(words, start)
+        for words in ("First run `claude plugin list`", "When it names `writing-process`", "ask nothing, and go on with part 8"):
+            self.assertIn(words, computer)
+        for words in ("When you are sure that the profession needs none in the country", "(its name / I have none)",
+                      "In each other case, ask:", "(no / its name / I do not know)", "Save only a name"):
+            self.assertIn(words, cv)
+
+    def test_a_message_with_more_than_one_question_has_one_form_and_no_saved_status_word(self):
+        rules = {line.split(".")[0]: line for line in self.text.splitlines() if re.match(r"\d+\. \*\*", line)}
+        for words in ('starts with the word "Question" and its number: "Question 1:", "Question 2:"',
+                      "the terminal can hide a list mark", '"Answer with the number of each question, for example: 1 ok, 2 later."',
+                      "The example uses the real answers of these questions", "**One message holds the questions of one part.**",
+                      "The next part starts after the answer, unless its text says that it shares the message."):
+            self.assertIn(words, rules["14"])
+        for words in ("One question asks one thing", "Show no word as a file saves it", "a status word of a source"):
+            self.assertIn(words, rules["15"])
+        # Each fixed text that asks more than one question has the form of rule 14.
+        asked = [quoted for line in self.text.splitlines() if not line.startswith(("14.", "15."))
+                 for quoted in re.findall(r'"([^"]*)"', line) if quoted.count("?") > 1]
+        self.assertEqual(asked, [])
+        targets = self.text[self.text.index("## /setup targets"):self.text.index("## /setup sources")]
+        self.assertEqual(re.findall(r'"(Question \d):', targets), ["Question 1", "Question 2", "Question 3"])
+        # The screen of the sources is in plain words, and one command shows the quotes.
+        screen = self.text[self.text.index("### The screen of the sources"):self.text.index("### The readers of the optional part")]
+        for words in ("The lines are in plain words", "The first line is the one count", "Show no status word of the sources file",
+                      "no command line", "show the terms", "screen PACK quotes"):
+            self.assertIn(words, screen)
+        for line in self.text.splitlines():  # a saved status word is named only where the text forbids to show it
+            if re.search(r'"(?:unclear|forbidden), (?:on by default|switched on by the user)"', line):
+                self.fail(line)
+        with open(os.path.join(ROOT, ".claude", "commands", "setup-timer.md"), encoding="utf-8") as f:
+            self.assertIn("Tell the user two sentences only, before the proposal", f.read())
+
+    def test_a_session_loads_the_setup_text_one_part_at_a_time(self):
+        with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
+            command = f.read()
+        self.assertLess(len(command), 3000)  # the file that each session loads is short
+        for words in ("Argument: `$ARGUMENTS`", "python3 scripts/setup_state.py text rules", "python3 scripts/setup_state.py text STEP",
+                      "Never open the file of the whole text", "runs in a helper",
+                      "For the arguments `browser` and `helper`, load `accounts`", "For the argument `permissions`, load `computer`"):
+            self.assertIn(words, command)
+        # Each part is a part of the whole text, in its words, and no part is as long as the whole text was.
+        parts = [setup_state.text("rules")]
+        for step in (*setup_state.STEPS, "words", "timer", "portfolio", "cowork"):
+            first = setup_state.text(step)
+            self.assertTrue(first.startswith(f"## /setup {step}\n"), step)
+            more = re.findall(rf"`python3 scripts/setup_state\.py text {step} (\d+)`", first)
+            parts += [first.split("\nThis step has more parts.")[0], *(setup_state.text(step, n) for n in more)]
+        for part in parts:
+            self.assertIn(part, self.text)
+            self.assertLess(len(part), 16000)
+        self.assertGreater(sum(map(len, parts)), 0.98 * len(self.text))  # no step is left out
+        self.assertGreater(len(self.text), 5 * max(map(len, parts)))
+        self.assertEqual(len(setup_state.text("sizes").splitlines()), 1 + len(setup_state.STEPS) + 4)
+        for args in (("text", "kitchen"), ("text", "cv", "9"), ("text", "rules", "1"), ("text",)):
+            self.assertEqual(self.run_text(*args), 2, args)
+        self.assertEqual(self.run_text("text", "region", "1"), 0)
+        # The research of a region with no pack runs in a helper, and its result has a fixed, small form.
+        self.assertIn("### A country with no shipped pack", self.out)
+        for words in ("The region builder, in a helper", "Your last message is the output of the command "
+                      "`python3 scripts/setup_region.py end PACK`", "Give back no text of a page and no text of a rule"):
+            self.assertIn(words, self.out)
+        self.assertIn("it gives back three lines only", setup_state.text("sources", 4))
+        # Three more kinds of source work run in a helper, each with a short result that the text fixes.
+        for words in ("**The tests run in a helper.**", "It gives back no ad and no text of a page",
+                      "the helper is that agent: give it this section, the pack and the address",
+                      "The helper gives back two lines only"):
+            self.assertIn(words, setup_state.text("sources", 4))
+        for words in ("The read of the ads runs in a helper", "It gives back one line for each ad only",
+                      "It gives back no full text of an ad, and it changes no rule"):
+            self.assertIn(words, setup_state.text("sources", 9))
+        for words in ("the tests of the sources", "the test of a reader in a browser", "the read of the ads of the score check"):
+            self.assertIn(words, command)
+
+    def run_text(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = setup_state.main(list(args))
+        self.out = out.getvalue()
+        return code
+
+    def test_no_step_tells_the_session_to_write_a_tracked_file(self):
+        # Each step names the places that it writes. A place is below my/, or it is one of the places that rule 9 names.
+        named = [line for line in self.text.splitlines() if re.search(r"The step writes (?:these places only|`)", line)]
+        self.assertGreaterEqual(len(named), 6)
+        for line in named:
+            for place in re.findall(r"`([^`]+)`", line.split("The step writes", 1)[1].split(". ")[0]):
+                if re.fullmatch(r"[\w./<>-]+", place) and ("/" in place or "." in place):
+                    self.assertTrue(place.startswith("my/") or place == ".claude/settings.local.json", line)
+        # No sentence tells the session to edit, to write or to change a file of a tracked folder.
+        tracked = r"`(?:scripts|latex|regions|optional|examples|docs|\.claude/(?:commands|skills|agents))/[^`]*`"
+        for line in self.text.splitlines():
+            for sentence in re.split(r"(?<=[.:;]) ", line):
+                if re.search(rf"\b(?:[Ee]dit|[Ww]rite (?:to|into)|[Cc]hange|[Rr]epair|[Cc]orrect) (?:the (?:file|tool|style|text) )?{tracked}", sentence):
+                    self.fail(sentence)
 
     def test_the_steps_have_their_names_in_the_order_of_the_script(self):
         self.assertEqual(tuple(re.findall(r"^## /setup (\w+)$", self.text, re.M)[:9]), setup_state.STEPS)
@@ -270,7 +461,7 @@ class CommandFile(unittest.TestCase):
             self.assertTrue(f"/setup {part}" in self.text, part)
 
     def test_the_rules_and_the_four_screens_are_there(self):
-        self.assertEqual(len(re.findall(r"^\d+\. \*\*", self.text[self.text.index("## Rules for every step"):self.text.index("## The four screens")], re.M)), 13)
+        self.assertEqual(len(re.findall(r"^\d+\. \*\*", self.text[self.text.index("## Rules for every step"):self.text.index("## The four screens")], re.M)), 15)
         self.assertEqual(len(re.findall(r"^### Screen: ", self.text, re.M)), 4)
         for words in ("ok / change / later", "repeat needed", "setup_state.py record", "setup_state.py edited"):
             self.assertIn(words, self.text)
@@ -296,19 +487,48 @@ class CommandFile(unittest.TestCase):
         self.assertIn("save its name now (rule 11)", start)
         self.assertNotIn("save it only when the user names one", self.text)
 
+    def test_the_questions_of_the_accounts_step_are_plain_and_each_one_asks_one_thing(self):
+        step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
+        for words in ("Until this part is done, I fill no form", "you sign in to that extension with the account of your agent program",
+                      "(a site where you need an account and a login)", "Do you want me to type your logins from that program? (yes / no: I sign in myself)",
+                      "A vault is a folder of logins in that program. (its name)", "`/setup helper` runs part 8 alone",
+                      "the user answered before: ask nothing. With `/setup helper`, ask again in each case."):
+            self.assertIn(words, step)
+        self.assertIn("Without the login helper this switch does nothing", self.text)
+        self.assertNotIn("the name of that program and the name of the vault", step)
+        self.assertIn("`/setup helper`", self.text[:self.text.index("## Rules for every step")])
+        self.assertIn("For the arguments `browser` and `helper`, load `accounts`", self.read(".claude/commands/setup.md"))
+        mail = self.read(".claude/commands/setup-accounts.md")
+        question = mail[mail.index("## Step 2."):mail.index("## Step 3.")]
+        for words in ("I open an email only when it is of one of these two kinds", "With this yes I change nothing in your mailbox", "May I read your job mail? (yes / no / later)"):
+            self.assertIn(words, question)
+        self.assertNotIn("Google", question)
+        self.assertIn("Never offer it by yourself", mail)
+        self.assertIn("(it is connected now / go on with no mail)", mail)
+
     def test_the_accounts_step_asks_for_the_job_mail_before_the_step_can_be_done(self):
         step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
-        mail, browser = step.index("2. **The job mail.**"), step.index("3. **The job browser.**")
+        mail, browser = step.index("2. **The job mail.**"), step.index("3. **The job browser: one question.**")
         self.assertLess(mail, browser)  # the step is done with the last part: the mail comes before it
         for words in ("profile.alerts.reader", ".claude/commands/setup-accounts.md", "do not ask again"):
             self.assertIn(words, step[mail:browser])
         self.assertNotIn("not in this order", self.text)
+        # No tab and no window before the user said that they are at the computer; "no" leaves the step open.
+        asks = step.index("Do you have time for the browser part now, at this computer?")
+        self.assertLess(asks, browser)
+        self.assertLess(asks, step.index("scripts/form_browser.sh"))
+        away = step[asks:browser]
+        for words in ("open no tab and no window", 'record no "forms by hand"', "python3 scripts/setup_state.py later accounts",
+                      "`/setup browser`"):
+            self.assertIn(words, away)
+        trial = self.text[self.text.index("## /setup trial"):]
+        self.assertIn("the browser part of the accounts step is open", trial)
         start = self.text[self.text.index("## /setup start"):self.text.index("## /setup computer")]
         self.assertIn("part 2 of the accounts step asks before it reads", start)
 
     def test_a_notice_period_is_saved_under_its_own_name_too(self):
         step = self.text[self.text.index("## /setup forms"):self.text.index("## /setup trial")]
-        self.assertIn("profile.form_answers.notice_period '<the notice period>'", step)
+        self.assertIn("apply_form.py remember notice_period '<the notice period>' 'What is your notice period?'", step)
         with open(os.path.join(ROOT, "scripts", "test-form.html"), encoding="utf-8") as f:
             self.assertIn('name="notice_period"', f.read())  # the field of a form that asked the user a second time
 
@@ -318,12 +538,14 @@ class CommandFile(unittest.TestCase):
                       "do not promise the local test form", "list of `/setup check`, with the same count"):
             self.assertIn(words, step)
 
-    def test_the_forms_step_names_its_seven_answers_and_the_lists_are_there(self):
+    def test_the_forms_step_names_its_eight_answers_and_the_lists_are_there(self):
         step = self.text[self.text.index("## /setup forms"):self.text.index("## /setup trial")]
-        self.assertEqual(len(FORM_ANSWERS), 7)
+        self.assertEqual(len(FORM_ANSWERS), 8)
         for name in FORM_ANSWERS:
             self.assertIn(f"`profile.form_answers.{name}`", step)
-        self.assertIn("profile.form_answers.<name> '<the answer>'", step)  # single quotes: the shell changes no sign
+        # single quotes: the shell changes no sign. Each answer is saved with its question.
+        self.assertIn("python3 scripts/apply_form.py remember <name> '<the answer>' '<the line on the screen>'", step)
+        self.assertNotIn("settings.py set profile.form_answers", self.text)
         for words in ("setup_state.py later forms", "the command `remember` of `scripts/apply_form.py`",
                       "Sending and submitting", "stays as it is"):
             self.assertIn(words, step)
@@ -342,6 +564,65 @@ class CommandFile(unittest.TestCase):
         self.assertIn("you do not show it again", step)
         never = next(line for line in self.text.splitlines() if line.startswith("- **Never, with no switch in setup:**"))
         self.assertIn("solve a captcha, use a proxy or a stealth mode", never)
+
+    def test_the_text_names_the_remote_sources_the_line_of_the_weaker_check_and_the_question_for_the_agent_program(self):
+        sources = self.text[self.text.index("### Step 0. Start"):self.text.index("### Step 1. Search")]
+        self.assertIn('When `start` names Remote OK, Jobicy or Himalayas in "on by default", these are the sources of the pack '
+                      "for remote work. Do no research for remote job boards.", sources)
+        region = self.text[self.text.index("## /setup region"):self.text.index("## /setup targets")]
+        self.assertIn("When the builder still prints the line after you gave the phrases, tell the user that line.", region)
+        self.assertIn("`guard_phrases`", region)
+        self.assertNotIn("knows English, German and Portuguese only", self.text)
+        computer = self.text[self.text.index("## /setup computer"):self.text.index("## /setup cv")]
+        self.assertNotIn("Ask which agent program", self.text)  # rule 1: setup asks for no value that it can find
+        self.assertIn("Never ask which agent program the user has: you run in it, and you know its name. For Claude Code, "
+                      "say nothing and go on. For a program that is not Claude Code, run "
+                      "`python3 scripts/model_call.py program NAME 'ARGUMENTS' 'AGENT_ARGUMENTS'` and tell the user its one line.",
+                      computer)
+
+    def test_no_screen_of_a_mail_part_says_not_tested_and_a_part_with_no_real_run_is_not_offered(self):
+        texts = {name: self.read(name) for name in (".claude/commands/setup-accounts.md", ".claude/commands/setup-timer.md",
+                                                    ".claude/skills/label-job-emails/SKILL.md")}
+        for name, text in texts.items():
+            self.assertNotIn("not tested", text, name)
+            self.assertIn("python3 scripts/setup_state.py tested", text, name)
+        # The list of the parts: the job mail part had its run, the labels and the timer had none.
+        self.assertEqual((setup_state.tested("job-mail"), setup_state.tested("labels"), setup_state.tested("tracker-timer")),
+                         ("2026-12-28", None, None))
+        case = Case("run_command")
+        self.assertEqual(case.run_command("tested", "job-mail"), 0)
+        self.assertIn("it ran on a real mailbox on 2026-12-28", case.out)
+        for part in ("labels", "tracker-timer"):
+            self.assertEqual(case.run_command("tested", part), 1)
+            self.assertIn("Setup does not offer this part", case.out)
+            self.assertNotIn("not tested", case.out)
+        self.assertEqual(case.run_command("tested", "other"), 2)
+        # The accounts step asks the list before it offers the timer, and the labels part before its question.
+        step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
+        timer = step[step.index("7. **The scheduled tracker update.**"):step.index("8. **The login helper.**")]
+        self.assertLess(timer.index("python3 scripts/setup_state.py tested tracker-timer"), timer.index("setup-timer.md"))
+        self.assertIn("Say nothing about the timer", timer)
+        labels = texts[".claude/commands/setup-accounts.md"]
+        self.assertLess(labels.index("python3 scripts/setup_state.py tested labels"), labels.index('"Create these labels?"'))
+        # The docs hold the date of the run of each part, or say that it had none.
+        states = self.read("docs/states.md")
+        for words in ("One run on a real mailbox, on 2026-12-28", "Setup does not offer it: `/setup timer` starts it",
+                      "Setup does not offer the labels"):
+            self.assertIn(words, states)
+        # Each text about the timer follows this: the user starts the untested part by name, and no text says that setup offers it.
+        for name in (".claude/setup-text.md", "CHANGELOG.md", "docs/daily-use.md", "docs/reference.md",
+                     "docs/limits-cost-privacy.md", "docs/install.md"):
+            text = self.read(name)
+            if name == "CHANGELOG.md":  # an entry of an older version says what that version did
+                text = text.split("\n## ")[1]
+            lines = [line for line in text.splitlines() if "timer" in line and "by name" in line]
+            self.assertTrue(lines, name)
+            for line in text.splitlines():
+                self.assertFalse("timer" in line.lower() and 'with "on" as the proposal' in line, f"{name}: {line[:80]}")
+
+    def read(self, name):
+        with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as f:
+            return f.read()
 
     def test_the_accounts_step_offers_the_timer_in_the_main_order_with_on_as_the_proposal(self):
         step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]

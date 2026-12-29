@@ -21,29 +21,46 @@ Commands:
     fetch PACK URL KIND [--plain]
                               the text of one page, through the page reader. KIND is the kind
                               of its site: service (the national employment service),
-                              university, or employer. A job site has no kind: it is not read.
-                              --plain: one plain request, with its status. A page that was
-                              read is kept in the record of the run.
+                              university, public (a ministry, a public authority or a
+                              chamber), or employer. A job site has no kind: it is not read.
+                              It is the main text: no menu, no footer, no address of a link.
+                              --plain: one plain request with the whole text and its status.
+                              A page that was read is kept in the record of the run.
     rule PACK TOPIC JSON      save the rule of one topic: {"rule": "the text", "links":
                               ["https://..."], "values": {"name": "number"}}. The block
                               values is only for a number that a script or an agent needs.
-    words PACK JSON           save the word lists of the pack in the language of the region:
+                              When two sources do not agree, add "other": the text of the second
+                              version. Version 1 is used until the user chooses. When the rule
+                              asks for a thing that the documents of this version do not do, add
+                              "not_applied": one sentence that names that thing. The screen
+                              shows it.
+    choose PACK TOPIC 1|2     the user chose one version of a rule on which two sources do not agree.
+                              TOPIC is the name of the rule as its question shows it, in quotes, or
+                              its name in the file
+    words PACK JSON          save the word lists of the pack in the language of the region:
                               {"language_words": {"Portuguese": "e o a de"}, "login_submit_words":
                               ["entrar"], "login_create_words": ["criar"], "login_failure_words":
-                              ["incorret"], "mail_words": ["candidatura"]}. It says when the check
-                              for instructions in an ad is weaker for a language of the pack.
-    rules PACK [all]          the screen of the region step: the rules that are not confirmed,
-                              each group below its fixed sentence, then the count of the other
-                              rules. With "all": each rule.
+                              ["incorret"], "mail_words": ["candidatura"]}. One more field is
+                              free: "guard_phrases": {"Portuguese": ["a regular expression"]},
+                              the phrases of an instruction to an agent in a language that the
+                              check for instructions in an ad does not know. It says when that
+                              check is weaker for a language of the pack.
+    rules PACK [all]          the screen of the region step, with the name of each rule in plain
+                              words: the rules on which two sources do not agree, each one time as
+                              its question, then the rules that are not confirmed, each group below
+                              its fixed sentence and each rule with its links, then the rules that
+                              this version does not apply in full, then the count of
+                              the other rules and the sentence "These are the rules that I use".
+                              With "all": each rule.
     documents PACK JSON       save the documents that the region uses, each with the one who
                               makes it: {"cv": "system", "cover-letter": "system",
                               "certificates": "user"}. It prints the documents that the
                               system cannot make.
-    tokens PACK NUMBER        add the tokens that the work on one topic used
+    tokens PACK               add the tokens that the system measured since the last measure
     end PACK                  give each topic that has no rule its careful default, save
                               the values that the scripts need, and end the run
-    accept PACK               after the "ok" of the user for the rules and the documents of
-                              a pack whose run has ended: the region step is done
+    accept PACK               after the user saw the rules and the documents of a pack whose
+                              run has ended: the region step is done. The user judges no rule
 
 Exit 3 means "save and stop": the limit is reached. All that was saved stays saved.
 
@@ -56,7 +73,9 @@ The rules:
   is saved (regions/default-rules.json) with the links that were read. Two pages of one host
   are one source.
 - A value of a rule has one of the names of its topic in regions/default-rules.json: a script
-  reads a value by its name. A topic with no value there takes none.
+  reads a value by its name. A topic with no value there takes none. A value is one whole
+  number in digits, because its readers count with it: "4", never "4-6". Two values are
+  words: photo (usual, not usual) and address (full, city). Each other form is refused.
 - Each `rule` saves at once, with one new file that replaces the old one. A forced stop loses
   no saved rule. `start` goes on with the same topics, the same tokens and the same record.
 - The limit is profile.limits.agents_week_tokens (60M at the start). The run counts the
@@ -72,8 +91,11 @@ The rules:
   its terms.
 - The word lists are WORDS. The words of a language are no fact of a page: the agent writes
   them, with no link. A language has its name in English, as in regions/language-words.json.
-  The check for instructions in an ad (scripts/job_guard.py) knows its own languages only:
-  for each other language of the pack the check is weaker, and the tool says so.
+  The check for instructions in an ad (scripts/job_guard.py) knows the languages that have
+  phrases: the shipped ones (regions/guard-phrases.json) and those of the pack (the field
+  guard_phrases, which `words` saves). The agent writes the phrases of a new language as it
+  writes the words. For a language of the pack with no phrases the check is weaker, and the
+  tool says so.
 - A document that is not the CV or the letter is a document of the user: the system cannot
   make it.
 
@@ -92,15 +114,17 @@ import latex_build  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import setup_computer  # noqa: E402
+import setup_pack  # noqa: E402
 import sources  # noqa: E402
 
 STOP = 3  # the exit code of "save and stop", as in scripts/setup_sources.py
 TOPICS = ("cv_length", "photo_personal_data", "dates", "date_form", "paper", "section_order", "letter_length",
           "letter_counts", "greeting_closing", "formality", "self_promotion", "words_to_avoid", "certificates",
           "salary", "follow_up", "job_titles", "outreach_emails", "skills")
-KINDS = ("service", "university", "employer")  # the kinds of a site that gives advice. A job site is none of them
+KINDS = ("service", "university", "public", "employer")  # the kinds of a site that gives advice. A job site is none of them
 NO_JOB_SITE = ("a job site is no source of advice (a job board, a recruiter, a site with the ads of many employers): "
                "its terms can forbid automated reading. Leave it out")
+MARKDOWN_LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((?:[^()\s]|\([^()]*\))*(?:\s+\"[^\"]*\")?\)")
 MAKERS = ("system", "user")
 MADE = ("cv", "cover-letter")  # the documents that the system makes
 NAME = re.compile(r"[a-z][a-z0-9-]*")
@@ -110,9 +134,15 @@ LIMIT = "profile.limits.agents_week_tokens"
 # the ads (scripts/job_language.py), the words of a login page (scripts/fill_login.js), and the words of a
 # mail about an application (the skill tracker-update).
 WORDS = ("language_words", "login_submit_words", "login_create_words", "login_failure_words", "mail_words")
+GUARD = job_guard.FIELD  # the phrases of an instruction in an ad, for a language that the check does not know yet
 # The fixed sentences of the screen of the region step.
 ONE_SOURCE = "I found only one source for these rules. I use a careful value until you change it."
-NO_SOURCE = "No page that was read gives these rules. I use a careful value until you change it."
+NO_SOURCE = ("Not found, default used: no page that was read gives these rules. Each one has a default that fits "
+             "the country, until you change it.")
+TWO_VERSIONS = ("Two sources do not agree on these rules. Each one is a question for you: version 1 or version 2? "
+            "I use version 1 until you choose.")
+USED = ("These are the rules that I use. You do not need to check them. You can change each rule at any time: "
+        "say the rule and its new text, or type `/setup region`.")
 
 
 class SetupError(Exception):
@@ -225,6 +255,20 @@ def start(pack=None, country=None, today=None):
             "token_limit": settings.get(LIMIT), "stop": stop_reason(pack)}
 
 
+def main_text(page):
+    """The main text of a page in Markdown. It leaves out each picture, each web address, and each line of a menu or
+    of a footer: such a line has no word outside its links. A page with no other line is given as it is."""
+    lines = []
+    for line in page.splitlines():
+        rest = MARKDOWN_LINK.sub("", line)
+        if rest == line or line.startswith("#") or re.search(r"\w", re.sub(r"^\s*\d+[.)]", "", rest)):
+            for _ in range(2):  # a picture inside a link
+                line = MARKDOWN_LINK.sub(lambda found: "" if found[0].startswith("!") else found[1], line)
+            lines.append(line)
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+    return text if text.strip() else page
+
+
 def fetch(pack, url, plain=False, check=None):
     """(status, text) of one page through the page reader. A page with the status 200 is kept as read."""
     if stop_reason(pack):
@@ -241,7 +285,7 @@ def fetch(pack, url, plain=False, check=None):
     os.environ[robots.LOG] = _file(pack, ".jsonl")
     check = check or job_fetch.make_check(_optional(f"sources.{pack}.sources", []))
     try:
-        status, text = check(url) if plain else (200, check.read(url))
+        status, text = check(url) if plain else (200, main_text(check.read(url)))
     except job_fetch.Blocked:  # a block is a "no", also for the next command of the run
         _note(pack, stopped=" ".join([*stopped, job_fetch._host(url) or "-"]))
         raise
@@ -258,28 +302,55 @@ def rule(pack, topic, entry):
         raise Stop(stop_reason(pack))
     if topic not in TOPICS:
         raise SetupError("not saved: this is no topic of the builder. The topics: " + ", ".join(TOPICS))
-    if not isinstance(entry, dict) or not {"rule", "links"} <= entry.keys() <= {"rule", "links", "values"}:
-        raise SetupError("not saved: a rule has the fields rule and links, and values when a number is needed")
+    if not isinstance(entry, dict) or not {"rule", "links"} <= entry.keys() <= {"rule", "links", "values", "other", "not_applied"}:
+        raise SetupError("not saved: a rule has the fields rule and links, values when a number is needed, "
+                         "other when two sources do not agree: the second version of the rule, and not_applied when "
+                         "the documents of this version do not do a thing that the rule asks for")
+    if not isinstance(entry.get("other", "x"), str) or not entry.get("other", "x").strip():
+        raise SetupError("not saved: other is the text of the second version of the rule")
+    if not isinstance(entry.get("not_applied", "x"), str) or not entry.get("not_applied", "x").strip():
+        raise SetupError("not saved: not_applied is one sentence: what the rule asks for and the documents of this "
+                         "version do not do")
     links = entry["links"]
     if not isinstance(links, list) or not all(isinstance(link, str) and settings.LINK.fullmatch(link) for link in links):
         raise SetupError("not saved: links is a list of addresses of the web")
     names = sorted(defaults()["rules"][topic].get("values", {}))
     if not isinstance(entry.get("values", {}), dict) or not set(entry.get("values", {})) <= set(names):
         raise SetupError("not saved: the values of this topic have these names only: " + (", ".join(names) or "none"))
+    for name, value in entry.get("values", {}).items():  # a reader of the value counts with it, or knows its words only
+        try:
+            settings.rule_value(name, value)
+        except ValueError:
+            raise SetupError(f"not saved: the value {name} is " + (
+                "one of: " + ", ".join(settings.RULE_WORDS[name]) if name in settings.RULE_WORDS else
+                "one whole number, written in digits as a text, for example \"4\". When the pages give a range or no "
+                "number for it, leave the value out and say it in the text of the rule")) from None
     not_read = len(set(links) - read_links(pack))
     if not_read:
         raise SetupError(f"not saved: {not_read} link(s) were not read in this run. Read each page with the command fetch")
     hosts = {settings.LINK.fullmatch(link).group(1).lower() for link in links}
-    state = settings.RULE_STATES[0] if len(hosts) >= 2 else settings.RULE_STATES[1]
-    saved = entry if state == settings.RULE_STATES[0] else defaults()["rules"][topic]
+    # Two sources that do not agree: both versions are saved, version 1 is used, and the user chooses (the command choose).
+    state = settings.RULE_STATES[0] if len(hosts) >= 2 and "other" not in entry else settings.RULE_STATES[1]
+    saved = entry if len(hosts) >= 2 else defaults()["rules"][topic]
     settings.set(f"region.{pack}.rules.{topic}", {**saved, "links": links, "state": state})
     _note(pack, done=" ".join([*(t for t in _done(pack) if t != topic), topic]))
     return state
 
 
+def choose(pack, topic, version):
+    """The user chose one of the two versions of a rule on which two sources do not agree."""
+    topic = setup_pack.topic_of(topic, _optional(f"region.{pack}.rules", {}))  # the name on the screen is a name too
+    saved = _optional(f"region.{pack}.rules.{topic}", {})
+    if "other" not in saved or version not in ("1", "2"):
+        raise SetupError("not saved: the rule of this topic has no two versions, or the version is not 1 or 2")
+    other = saved.pop("other")
+    text = other if version == "2" else saved["rule"]
+    settings.set(f"region.{pack}.rules.{topic}", {**saved, "rule": text, "state": settings.RULE_STATES[0]})
+
+
 def weaker(pack):
     """The languages of the pack that the check for instructions in an ad does not know."""
-    known = {name.casefold() for name in job_guard.LANGUAGES}
+    known = {name.casefold() for name in job_guard.languages([pack])}
     return sorted(name for name in _optional(f"region.{pack}.language_words", {}) if name.casefold() not in known)
 
 
@@ -287,9 +358,19 @@ def words(pack, entry):
     """Save the word lists of the pack. It gives the languages for which the check of an ad is weaker."""
     if not _optional(f"region.{pack}.countries", []):  # also after the end of a run: `end` names a missing list
         raise SetupError("not saved: the personal folder has no pack with this name")
-    if not isinstance(entry, dict) or set(entry) != set(WORDS) or not all(entry.values()):
-        raise SetupError("not saved: give each of these word lists, and no other field: " + ", ".join(WORDS))
-    languages = entry["language_words"]
+    if not isinstance(entry, dict) or set(entry) - {GUARD} != set(WORDS) or not all(entry.values()):
+        raise SetupError("not saved: give each of these word lists, and no other field: " + ", ".join(WORDS)
+                         + f". One more field is free: {GUARD}")
+    languages, phrases = entry["language_words"], entry.get(GUARD, {})
+    try:
+        if not isinstance(phrases, dict) or not all(LANGUAGE.fullmatch(name) for name in phrases):
+            raise ValueError
+        for lines in phrases.values():
+            for line in settings._checked("list", lines if isinstance(lines, list) else None):
+                re.compile(line)
+    except (ValueError, re.error):
+        raise SetupError(f"not saved: {GUARD} holds a language, by its name in English, with a list of its phrases. "
+                         "Each phrase is one regular expression of Python") from None
     try:
         if not isinstance(languages, dict) or not all(LANGUAGE.fullmatch(name) for name in languages):
             raise ValueError
@@ -304,6 +385,8 @@ def words(pack, entry):
     settings.clear(f"region.{pack}.language_words")  # a language of an earlier call does not stay
     for name, value in languages.items():
         settings.set(f"region.{pack}.language_words.{name}", value)
+    for name, lines in phrases.items():  # the phrases of a language stay until a call gives new ones for it
+        settings.set(f"region.{pack}.{GUARD}.{name}", lines)
     return weaker(pack)
 
 
@@ -312,18 +395,27 @@ def screen(pack, everything=False):
     saved = _optional(f"region.{pack}.rules", {})
     if not saved:
         raise SetupError("the pack has no rule: run the region builder first")
-    shown = lambda topic: f"- {topic}: {saved[topic]['rule']}" + "".join(  # noqa: E731
-        f" ({name} = {number})" for name, number in saved[topic].get("values", {}).items())
+    plain = setup_pack.plain  # the user sees no name of a topic or of a value as the file saves it
+    links = lambda topic: " Sources: " + ", ".join(saved[topic]["links"]) if saved[topic]["links"] else ""  # noqa: E731
+    shown = lambda topic: f"- {plain(topic)}: {saved[topic]['rule']}{setup_pack.numbers(saved[topic])}" + (  # noqa: E731
+        f" Version 2: {saved[topic]['other']}" if "other" in saved[topic] else "") + (
+        f" Not applied by this version: {saved[topic]['not_applied']}" if everything and "not_applied" in saved[topic] else "") + links(topic)
     if everything:
         return [shown(topic) for topic in saved]
-    weak = [topic for topic in saved if saved[topic]["state"] != settings.RULE_STATES[0]]
+    marked = [f"- {plain(topic)}: {saved[topic]['not_applied']}" for topic in saved if "not_applied" in saved[topic]]
+    two = [topic for topic in saved if "other" in saved[topic]]
+    weak = [topic for topic in saved if saved[topic]["state"] != settings.RULE_STATES[0] and topic not in two]
     one = [topic for topic in weak if saved[topic]["links"]]
-    lines = []
+    # A rule with two versions is shown one time, as its question.
+    lines = [TWO_VERSIONS] * bool(two) + [
+        f"Question {number}: {plain(topic)}. Version 1: {saved[topic]['rule']} Version 2: {saved[topic]['other']} "
+        f"Which one do you want? (1 / 2){links(topic)}" for number, topic in enumerate(two, 1)]
     for sentence, group in ((ONE_SOURCE, one), (NO_SOURCE, [topic for topic in weak if topic not in one])):
         lines += [sentence, *map(shown, group)] if group else []
-    others = len(saved) - len(weak)
-    return lines + ([f"{others} more rule{'s have' if others != 1 else ' has'} two sources or more. "
-                     "Type 'show all' to read them."] if others else [])
+    others = len(saved) - len(weak) - len(two)
+    return lines + ([setup_pack.NOT_APPLIED, *marked] if marked else []) + (
+        [f"{others} more rule{'s have' if others != 1 else ' has'} two sources or more. "
+         "Type 'show all' to read them."] if others else []) + [USED]
 
 
 def documents(pack, entry):
@@ -345,9 +437,10 @@ def _by_user(pack):
     return sorted(name for name, maker in _optional(f"region.{pack}.documents", {}).items() if maker != "system")
 
 
-def tokens(pack, number):
-    """Add the tokens of one part of the work. It gives the sum of the run."""
-    total = int(_run(pack)["tokens"]) + settings._number(number, 0, 10 ** 12)
+def tokens(pack, number=None):
+    """Add the tokens of one part of the work: the count that the system measured. It gives the sum of the run."""
+    import setup_state
+    total = int(_run(pack)["tokens"]) + (settings._number(number, 0, 10 ** 12) if number is not None else setup_state.measure("region") or 0)
     _note(pack, tokens=total)
     return total
 
@@ -361,7 +454,10 @@ def end(pack, today=None):
         if topic not in rules:
             settings.set(f"region.{pack}.rules.{topic}",
                          {**careful["rules"][topic], "links": [], "state": settings.RULE_STATES[1]})
-    for name, value in careful["values"].items():
+    # A value that depends on the country takes the form of that country, never one fixed form for each country.
+    local = {name: next((value for value, codes in table.items() if run["country"] in codes), careful["values"][name])
+             for name, table in careful["by_country"].items()}
+    for name, value in {**careful["values"], **local}.items():
         have = _optional(f"region.{pack}.{name}", {} if isinstance(value, dict) else None)
         if not isinstance(value, dict):
             if have is None:
@@ -407,8 +503,9 @@ def main(args):
             print("saved: the word lists of the pack.")
             for language in weak:
                 print(f"For ads in {language} this check is weaker: the check for instructions in an ad knows "
-                      f"{', '.join(job_guard.LANGUAGES)} only. It still removes hidden text, and it flags no "
-                      f"instruction that is written in {language}. Say this to the user.")
+                      f"{', '.join(job_guard.languages([rest[0]]))} only. It still removes hidden text, and it flags no "
+                      f"instruction that is written in {language}. Write the phrases of {language} and run this "
+                      f"command again with the field {GUARD}. Say this line to the user only when you cannot write them.")
         elif command == ["rules"] and len(rest) in (1, 2) and rest[1:] in ([], ["all"]):
             print("\n".join(screen(rest[0], len(rest) == 2)))
         elif command == ["start"] and len(rest) <= 2:
@@ -421,13 +518,22 @@ def main(args):
             print(f"status {status}\n{text}")
         elif command == ["rule"] and len(rest) == 3:
             state = rule(rest[0], rest[1], json.loads(rest[2]))
-            note = "" if state == settings.RULE_STATES[0] else ": the careful default of the topic is the rule"
+            two = "other" in _optional(f"region.{rest[0]}.rules.{rest[1]}", {})
+            given = isinstance(json.loads(rest[2]), dict) and "other" in json.loads(rest[2])
+            note = ("" if state == settings.RULE_STATES[0] else ": two versions are saved, and the user chooses one" if two
+                    else ": the careful default of the topic is the rule" + (
+                        ". The second version was dropped: the links are of one host, and two versions need pages of "
+                        "two hosts" if given else ""))
             print(f"saved: {rest[1]}, {state}{note}. You can leave now.")
+        elif command == ["choose"] and len(rest) == 3:
+            choose(*rest)
+            print(f"saved: {rest[1]}, version {rest[2]}")
         elif command == ["documents"] and len(rest) == 2:
             by_user = documents(rest[0], json.loads(rest[1]))
             print("saved. The system cannot make: " + (", ".join(by_user) or "none") + ". The user gives these documents.")
-        elif command == ["tokens"] and len(rest) == 2:
-            print(f"tokens of this run: {tokens(*rest)} of {settings.get(LIMIT)}")
+        elif command == ["tokens"] and len(rest) in (1, 2):
+            import setup_state
+            print(f"tokens of this run: {setup_state.of_limit(tokens(*rest), settings.get(LIMIT))}")
             if stop_reason(rest[0]):
                 raise Stop(stop_reason(rest[0]))
         elif command == ["end"] and len(rest) == 1:
@@ -447,14 +553,12 @@ def main(args):
     except (ValueError, IndexError):
         print("setup_region: an argument has the wrong form", file=sys.stderr)
         return 2
-    except PermissionError as error:  # refused or blocked: the text is one of scripts/job_fetch.py
-        print(f"setup_region: not read: {error}", file=sys.stderr)
-        return 1
-    except OSError as error:  # the text of the error can hold a path: only its kind is printed
-        print(f"setup_region: not read or not written ({type(error).__name__})", file=sys.stderr)
+    except OSError as error:  # also refused or blocked. The text of the error can hold a path: the cause holds none
+        print(f"setup_region: not read or not written: {job_fetch.cause(error)}", file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

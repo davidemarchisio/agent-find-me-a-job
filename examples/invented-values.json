@@ -5,7 +5,8 @@
     "names": "Only well-known placeholder names of the language of the person: German, Portuguese for the people in Brazil, English for the people in the UK. Never the name of a real person.",
     "domains": "Only names under the reserved top-level domain .example (RFC 2606).",
     "phones": "Only numbers that the Bundesnetzagentur keeps free for media productions: +49 30 23125 000 to 999 and +49 176 040690 00 to 99. A person outside Germany has no phone number.",
-    "places": "An invented town and invented streets. Never a real address."
+    "places": "An invented town and invented streets. Never a real address.",
+    "profiles": "The address of a profile on a real site holds the placeholder name of the person and the word example at its end. Each other web address of a person is under the domain .example."
   },
   "people": [
     {
@@ -17,7 +18,8 @@
       "street": "Musterstraße 12",
       "postcode": "12345",
       "city": "Musterstadt",
-      "country": "DE"
+      "country": "DE",
+      "linkedin": "linkedin.com/in/max-mustermann-example"
     },
     {
       "id": "person-br",
@@ -129,9 +131,10 @@
       "form_answers": {
         "notice_period": "drei Monate zum Monatsende",
         "earliest_start": "nach Absprache",
-        "work_permit": "ja, keine Erlaubnis nötig",
+        "work_permit": "Ich brauche kein Visum und keine Arbeitserlaubnis",
         "driving_licence": "Klasse B",
-        "relocation": "nein"
+        "relocation": "Ich ziehe für eine Stelle nicht um",
+        "right_to_work": "Ich darf in Deutschland ohne Erlaubnis arbeiten, als Bürger eines EU-Staates"
       }
     },
     {
@@ -204,8 +207,8 @@
       "form_answers": {
         "notice_period": "30 dias",
         "earliest_start": "a combinar",
-        "work_permit": "sim, não preciso de visto",
-        "relocation": "não"
+        "work_permit": "Não preciso de visto nem de autorização de trabalho",
+        "relocation": "Não mudo de cidade por um emprego"
       }
     },
     {
@@ -237,7 +240,7 @@
         "English": "first language"
       },
       "form_answers": {
-        "work_permit": "no visa needed",
+        "work_permit": "I need no visa and no work permit",
         "earliest_start": "at once",
         "driving_licence": "none"
       }

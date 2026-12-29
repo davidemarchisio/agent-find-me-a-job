@@ -10,6 +10,8 @@ import contextlib
 import io
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,7 +28,7 @@ import setup_start  # noqa: E402
 import setup_state  # noqa: E402
 
 PACK = "de"
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 LIMIT = "profile.limits.agents_week_tokens"
 
 
@@ -152,20 +154,22 @@ class Rules(Case):
     def test_the_first_screen_holds_the_weak_rules_only(self):
         self.ok("rules")
         for topic, rule in self.rules.items():
-            self.assertEqual(f"- {topic}: " in self.out, rule["state"] != "confirmed", topic)
+            # a confirmed rule shows only when the documents of this version do not follow it in full
+            self.assertEqual(f"- {setup_pack.plain(topic)}: " in self.out, rule["state"] != "confirmed" or "not_applied" in rule, topic)
+            self.assertNotIn(f"{topic}:", self.out)  # no name of a topic as the file saves it
         self.assertIn("`rules all` shows each rule", self.out)
-        self.assertLess(self.out.index(setup_pack.NO_SOURCE), self.out.index("- outreach_emails: "))  # no link
+        self.assertLess(self.out.index(setup_pack.NO_SOURCE), self.out.index("- An email to a person at an employer: "))  # no link
         # a weak rule with links of two hosts is not below the sentence "no page that was read"
-        self.assertLess(self.out.index(setup_pack.NOT_AGREED), self.out.index("- skills: "))
-        self.assertLess(self.out.index("- outreach_emails: "), self.out.index(setup_pack.NOT_AGREED))
+        self.assertLess(self.out.index(setup_pack.NOT_AGREED), self.out.index("- The skills part of a CV: "))
+        self.assertLess(self.out.index("- An email to a person at an employer: "), self.out.index(setup_pack.NOT_AGREED))
         # the shipped pack has no weak rule with one host now: the copy of the user gets one
         self.assertNotIn(setup_pack.ONE_SOURCE, self.out)
         rule = self.rules["follow_up"]
         settings.set(f"region.{PACK}.rules.follow_up", json.dumps({**rule, "links": rule["links"][:1], "state": "not confirmed"}))
         self.ok("rules")
         one = self.out.index(setup_pack.ONE_SOURCE)
-        self.assertLess(one, self.out.index("- follow_up: "))  # one host
-        self.assertLess(self.out.index("- follow_up: "), self.out.index(setup_pack.NO_SOURCE))
+        self.assertLess(one, self.out.index("- A question about a sent application: "))  # one host
+        self.assertLess(self.out.index("- A question about a sent application: "), self.out.index(setup_pack.NO_SOURCE))
 
     def test_a_copy_with_a_wrong_rule_gives_a_message_and_no_error_of_the_program(self):
         text = self.own().replace('"state": "not confirmed"', '"state": "perhaps"', 1)
@@ -179,20 +183,25 @@ class Rules(Case):
     def test_show_all_holds_each_rule(self):
         self.ok("rules", "all")
         for topic in self.rules:
-            self.assertIn(f"- {topic}: ", self.out)
+            self.assertIn(f"- {setup_pack.plain(topic)}: ", self.out)
+            self.assertIn(topic, setup_pack.NAMES)  # each topic of a shipped pack has a plain name
+        # A number of a rule is said in plain words, and no name of a value is on the screen.
+        self.assertIn("(4 paragraphs, 200 words or more, 280 words or fewer)", self.out)
+        self.assertIn("(a photo is usual, the header shows the town only)", self.out)
+        self.assertNotRegex(self.out, r"\(values:| = \d|words_m|skills_in_a_line|second_email_days")
 
     def test_the_rules_of_a_cv_and_of_a_letter(self):
         self.ok("rules", "cv")
-        self.assertIn("- cv_length: ", self.out)
+        self.assertIn("- The length of a CV: ", self.out)
         self.assertIn("the value page_limits", self.out)
-        self.assertNotIn("- formality: ", self.out)
+        self.assertNotIn("- The tone: ", self.out)
         self.ok("rules", "letter")
-        self.assertIn("- formality: ", self.out)
+        self.assertIn("- The tone: ", self.out)
         self.assertIn("the value avoid_phrases", self.out)
 
     def test_a_changed_rule_is_in_the_copy_of_the_user_and_not_in_the_shipped_pack(self):
-        self.ok("rule", "formality", "Schreibe mit du.")
-        self.ok("value", "letter_counts", "words_max", "250")
+        self.ok("rule", "The tone", "Schreibe mit du.")  # the name of the rule as the screen shows it
+        self.ok("value", "letter_counts", "words_max", "250")  # or its name in the file
         own = json.loads(self.own())["rules"]
         self.assertEqual(own["formality"]["rule"], "Schreibe mit du.")
         self.assertEqual(own["formality"]["links"], self.rules["formality"]["links"])
@@ -208,6 +217,46 @@ class Rules(Case):
         self.assertEqual(self.run_command("value", "letter_counts", "words_max", "many"), 1)
         self.assertEqual(self.run_command("value", "photo_personal_data", "photo", "1"), 1)  # a word is no number
         self.assertEqual(self.own(), shipped())
+
+    def test_a_rule_that_the_templates_do_not_follow_is_marked_and_the_screen_says_it_in_one_line(self):
+        marked = [topic for topic, rule in self.rules.items() if "not_applied" in rule]
+        self.assertIn("dates", marked)  # a table with two columns, and a line with the signature: the CV has none
+        self.ok("rules")
+        sentence = self.out.index(setup_pack.NOT_APPLIED)
+        for topic in marked:
+            line = f"- {setup_pack.plain(topic)}: {self.rules[topic]['not_applied']}"
+            self.assertEqual(self.out.count(line), 1, topic)
+            self.assertLess(sentence, self.out.index(line))
+        self.ok("rules", "cv")
+        self.assertIn(" Not applied by this version: " + self.rules["dates"]["not_applied"], self.out)
+        # A value that the user does not have is saved in the same way, in the copy of the user.
+        self.ok("not-applied", "formality", "The user has no value for it.")
+        self.assertEqual(json.loads(self.own())["rules"]["formality"]["not_applied"], "The user has no value for it.")
+        # A rule that the pack marks already keeps its sentence: the sentence of the user is added, one time.
+        for _ in range(2):
+            self.ok("not-applied", "dates", "The user has no months.")
+        self.assertEqual(json.loads(self.own())["rules"]["dates"]["not_applied"],
+                         self.rules["dates"]["not_applied"] + " The user has no months.")
+        self.ok("rules")
+        self.assertEqual(self.out.count("- The dates of a CV: "), 1)
+        self.assertEqual(self.run_command("not-applied", "no_such_rule", "x"), 1)
+        self.assertEqual(self.run_command("not-applied", "formality", " "), 1)
+        self.assertEqual(settings.check().count("invalid"), 0)
+        self.assertEqual(shipped(), self.before)
+
+    def test_the_texts_say_what_a_mark_means_and_ask_one_question_for_a_value_of_the_user(self):
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            text = f.read()
+        region = text[text.index("## /setup region"):text.index("## /setup targets")]
+        for words in ("Do you have the months? (I give them / I have none)", "python3 scripts/setup_pack.py not-applied dates",
+                      setup_pack.NOT_APPLIED):
+            self.assertIn(words, region)
+        with open(os.path.join(ROOT, ".claude", "commands", "setup-region.md"), encoding="utf-8") as f:
+            builder = f.read()
+        self.assertIn('"not_applied"', builder)
+        self.assertIn("What the documents of this version do", builder)
+        with open(os.path.join(ROOT, ".claude", "skills", "application-verifier", "SKILL.md"), encoding="utf-8") as f:
+            self.assertIn("`not_applied`", f.read())
 
     def test_a_photo_is_asked_only_where_it_is_usual(self):
         self.ok("photo")
@@ -286,6 +335,89 @@ class Done(Case):
                         "rule TOPIC", "value TOPIC NAME NUMBER", "photo", "photo yes", "sample", "documents",
                         "tokens", "accept", "check"):
             self.assertIn(f"python3 scripts/setup_pack.py {command}", text)
+
+
+class NewPack(Case):
+    """A country with no shipped pack: the pack that the region builder made."""
+    PAGES = ["http://service-one/apply", "http://school-one/career"]
+
+    def setUp(self):
+        super().setUp()
+        import setup_region
+        settings.set("profile.person.country", "PT")
+        self.pack = setup_region.pack()["pack"]
+        setup_region.start(self.pack, "PT")
+        check = lambda url, *more: (200, "The advice of the page.")  # noqa: E731
+        check.read = lambda url, *more: "The advice of the page."
+        for address in self.PAGES:
+            setup_region.fetch(self.pack, address, check=check)
+        setup_region.rule(self.pack, "photo_personal_data", {"rule": "A photo is usual.", "links": self.PAGES,
+                                                             "values": {"photo": "usual"}})
+        setup_region.rule(self.pack, "cv_length", {"rule": "One page.", "links": self.PAGES, "other": "Two pages."})
+        setup_region.rule(self.pack, "dates", {"rule": "Month and year. The CV ends with the signature.", "links": self.PAGES,
+                                               "not_applied": "The CV has no line for a signature."})
+        setup_region.documents(self.pack, {"cv": "system", "cover-letter": "system", "certificates": "user"})
+
+    def section(self):
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            text = f.read()
+        return text[text.index("### A country with no shipped pack"):text.index("## /setup targets")]
+
+    def test_each_command_of_the_section_for_a_new_pack_runs_on_a_new_pack(self):
+        self.assertEqual(self.pack, "pt")
+        commands = list(dict.fromkeys(re.findall(r"`(python3 scripts/[^`]+)`", self.section())))
+        self.assertGreater(len(commands), 9, commands)
+        self.assertIn("python3 scripts/setup_pack.py photo", commands)
+        words = {"PACK": self.pack, "TOPIC": "cv_length", "XX": "EE", "'<the new text>'": "'One page at most.'"}
+        for command in commands:
+            for word, value in words.items():
+                command = re.sub(rf"(?<![\w<]){re.escape(word)}(?![\w>])", lambda _: value, command)
+            self.assertNotRegex(command, r"[A-Z]{4}|<", "the test has no value for a word of this command")
+            done = subprocess.run([sys.executable, "-B", *shlex.split(command)[1:]], cwd=ROOT, capture_output=True,
+                                  text=True, stdin=subprocess.DEVNULL, env={**os.environ, settings.VARIABLE: self.my})
+            self.assertEqual(done.returncode, 0, f"{command}\n{done.stdout}{done.stderr}")
+            self.assertNotIn("Traceback", done.stderr, command)
+
+    def test_the_builder_saves_the_mark_of_a_rule_that_the_templates_do_not_follow_and_the_screen_shows_it(self):
+        import setup_region
+        saved = settings.get(f"region.{self.pack}.rules.dates")
+        self.assertEqual((saved["state"], saved["not_applied"]), ("confirmed", "The CV has no line for a signature."))
+        lines = setup_region.screen(self.pack)  # a confirmed rule is not in the short list: its mark is
+        self.assertEqual(lines[lines.index(setup_pack.NOT_APPLIED) + 1], "- The dates of a CV: The CV has no line for a signature.")
+        self.assertTrue(any(line.endswith(" Not applied by this version: The CV has no line for a signature.")
+                            or " Not applied by this version: The CV has no line for a signature. Sources:" in line
+                            for line in setup_region.screen(self.pack, True)))
+        with self.assertRaises(setup_region.SetupError):
+            setup_region.rule(self.pack, "paper", {"rule": "A4.", "links": self.PAGES, "not_applied": " "})
+        self.assertEqual([line for line in settings.check() if "invalid" in line], [])
+
+    def test_the_photo_question_is_asked_and_saved_for_a_pack_that_the_builder_made(self):
+        import setup_region
+        self.ok("approve")
+        self.assertEqual(self.run_command("photo"), 1)  # the run of the builder has not ended
+        self.assertIn("the run of the builder has not ended", self.out)
+        setup_region.end(self.pack)
+        self.ok("photo")
+        self.assertIn("ask the user", self.out)
+        self.ok("photo", "yes")
+        self.assertEqual(settings.get("profile.cv_photo"), "yes")
+        self.ok("rule", "formality", "Write with the first name.")
+        self.assertEqual(settings.get(f"region.{self.pack}.rules.formality")["rule"], "Write with the first name.")
+        self.ok("documents")
+        self.assertIn("the system cannot make them: certificates", self.out)
+        # The sample letter of a new pack: the rules of a letter, and the check with the counts of the pack.
+        self.assertIn("python3 scripts/setup_pack.py rules letter", self.section())
+        self.assertIn("part 7 of the parts for a shipped pack", self.section())
+        self.ok("rules", "letter")
+        self.assertIn("Write with the first name.", self.out)
+        self.ok("sample", stdin="\n\n".join([" ".join(["word"] * 60)] * 4))
+        self.assertIn("4 paragraphs, 240 words", self.out)
+        self.assertEqual(self.run_command("sample", stdin="Two words."), 1)
+        self.assertIn("the letter has 1 paragraphs", self.out)
+        setup_region.accept(self.pack)
+        self.ok("check")
+        self.assertEqual(self.run_command("copy"), 1)  # a copy is of a shipped pack only
+        self.assertIn("no shipped pack covers the country", self.out)
 
 
 if __name__ == "__main__":

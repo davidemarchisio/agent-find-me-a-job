@@ -156,7 +156,10 @@ def _by_hand_point(pack):
 def open_points(steps):
     """Each open point, with the command that closes it. The last screen of the trial shows this list and no other
     point, so the two screens give the same count."""
-    points = [f"the step {step} is {state}" + (f", missing: {', '.join(missing)}" if missing else "") + f": run /setup {step}"
+    # A point names no part as a file saves it: `python3 scripts/setup_state.py status` lists the missing parts.
+    # The browser part of the accounts step has its own command, the one that the step names.
+    points = ["the browser part of the accounts step is open: run /setup browser"
+              if step == "accounts" and missing == ["computer.forms"] else f"the step {step} is {state}: run /setup {step}"
               for step, state, _, missing in steps if state != "done"]
     for pack in _packs():
         points += pack_points(pack)
@@ -190,4 +193,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

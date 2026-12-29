@@ -17,10 +17,10 @@ A command is a text for the agent, in `.claude/commands/`. You type it in a sess
 
 | Command | File | What it does |
 |---|---|---|
-| `/setup` | `.claude/commands/setup.md` | Setup. With no word it continues where it stopped. With the name of a step it runs that step: `start`, `computer`, `cv`, `region`, `targets`, `sources`, `accounts`, `forms`, `trial`. `check` tests everything and changes nothing. The parts `browser`, `permissions` and `timer` run alone. The optional parts are `portfolio` and `cowork` |
+| `/setup` | `.claude/commands/setup.md` | Setup. With no word it continues where it stopped. With the name of a step it runs that step: `start`, `computer`, `cv`, `region`, `targets`, `sources`, `accounts`, `forms`, `trial`. `check` tests everything and changes nothing. The parts `browser`, `helper`, `permissions` and `timer` run alone. The optional parts are `portfolio` and `cowork` |
 | `/setup-region` | `.claude/commands/setup-region.md` | The region builder: it reads how people apply in one country and saves each rule with its links. Arguments: the pack and the country. The region step of setup runs it for a country with no shipped pack |
 | `/setup-accounts` | `.claude/commands/setup-accounts.md` | The mail parts of the accounts step. `mail`: the question "May I read your job mail?", the senders of alert emails, the read test. `labels`: the three mail labels |
-| `/setup-timer` | `.claude/commands/setup-timer.md` | The timer part of setup: the scheduled tracker update, on or `off`. The accounts step offers it with "on" as the proposal, and `/setup timer` runs it alone |
+| `/setup-timer` | `.claude/commands/setup-timer.md` | The timer part of setup: the scheduled tracker update, on or `off`. The accounts step does not offer it before its one run on a real mailbox: you start it by name, with `/setup timer` |
 | `/apply` | `.claude/commands/apply.md` | One application, from the ad to the sent application. Argument: the number of a job card or the file of an ad, then the optional word `test`. It fills the form of the employer in the form browser, submits it after its checks, or sends the email. With `test` it fills the local test form only, and nothing is submitted |
 | `/apply-email` | `.claude/commands/apply-email.md` | The email of one application whose ad asks for the documents by email: it prepares the email and sends it with the mail connection. Argument: the folder of the application, or `sent` and the folder |
 | `/apply-submit` | `.claude/commands/apply-submit.md` | Submits the forms that the application command filled and left open, after one warning and the words `yes, submit`. Only the user starts it |
@@ -50,6 +50,8 @@ The start step: the kind of login, the guard of the personal folder, the system,
 - `login`: exit 1 with the stop message, when Claude Code runs with an API key.
 - `repo`: make the personal folder and its own repo, with a local identity.
 - `system`: find the system and save it: linux, wsl, macos or windows.
+- `agent`: one line with the hook events and the plugins of your own agent program that run in this folder (Claude Code: the settings file of the home folder and the local settings file of this folder), and the way to switch them off for this folder only. It changes no file.
+- `take FILE`: copy your CV file into the folder `my/documents/`, readable for you only, and print the path of the copy. On WSL the path can have the form of Windows. A file of that name with another content is not overwritten.
 - `script cv SOURCE`, `script language TEXT`: find the script. Exit 3: the script is not Latin.
 - `off SCRIPT`: switch off the search and the documents in that script.
 
@@ -61,7 +63,7 @@ The computer step: the programs, the hooks, the allow rules, the backup folder, 
 - `install [--no-admin] [FEATURE...]`: run the installs for the user only.
 - `hooks`: turn on the three hooks and prove it with a refused test message.
 - `rules`, `rules write`, `rules off`: show the allow rules of `scripts/allow-rules.json`, write them into the local settings file, remove them.
-- `backup FOLDER|none`: save the backup folder.
+- `backup FOLDER|none`: save the backup folder. On WSL the folder can be a path in the form of Windows.
 - `pdf [LANGUAGE [TEXT]]`: compile a test PDF in the language of the CV.
 - `browser`: start the search browser on a local test page.
 
@@ -79,11 +81,16 @@ It finds the system of this computer and a browser for the search agents.
 The CV step: from one read of the CV file to the profile, the facts and a compiled CV.
 
 - `text FILE`: print the text of the CV file. Exit 1: the file gives no text.
-- `read`: take the read of the CV as JSON from standard input, and save it as the draft. A read of another form is refused, also for a field that the form does not name.
-- `flagged`, `answer ID ...`, `skip`, `add ID TEXT`: the flagged facts and their answers.
-- `contact`, `identity`: the contact data and the languages go to the profile; make `my/identity.tex` again.
-- `write [--over]`, `compile`, `accept`: write the facts, the sections and the CV file; compile; record the accept of the user.
-- `documents`, `document NAME KIND LABEL`: the files of the documents folder and their labels.
+- `read`: take the read of the CV as JSON from standard input, and save it as the draft. A read of another form is refused, also for a field that the form does not name. A language that no line of the read holds gets one line in the section `languages` or `skills`, so that the CV prints it.
+- `flagged`, `answer ID ...`, `skip`, `add ID TEXT`: the flagged facts and their answers. A fact is flagged when it is unclear or concluded, never for a missing number. `skip` keeps each flagged fact as the CV has it.
+- `open`: open the compiled CV, and print its place in the form that the system opens (on WSL the path of Windows).
+- `contact`, `identity`: the contact data and the languages go to the profile; make `my/identity.tex` again. The contact data holds the optional lines of the header too: `linkedin`, `github`, `website` and the list `extra`. After a change of a value of `profile.person`, `identity` is the one command that brings it into the documents.
+- `line FIELD [VALUE]`: save one value of the contact data and make `my/identity.tex` again. With no value: remove the field. The name cannot go.
+- `fact PLACE TEXT [--line L] [--over]`: after the CV step, one fact that you say. With `--line L` you change a fact: the text takes the place of line L of that list, and of the row of `my/facts.md` that holds the words of the old line. PLACE is the name of a file of `my/sections/` with no ending (a section with one list), or that name, a dot and the number of a job (`experience.2`). The command writes the line into the section and the fact into `my/facts.md` with the origin "said by the user" and the day, compiles the CV, and marks each step that repeats: its last line names them.
+- `restyle [--over]`: for the sections of an older setup. Each job gets the heading of the style (`\cvrole`), each line with no bold part gets a bold first word, and the list of a job gets the space after it. No word changes. A line of the read can hold `**` around a bold part and a `tag`: the head of the tool names the tags.
+- `write [--over]`, `compile`, `accept`: write the facts, the sections and the CV file; compile; record the accept of the user. The last line of `compile` counts the lines of the CV file that the compiled CV does not hold.
+- `missing`: print each such line: the compiled CV holds at most half of its words. A line that was left out on purpose is in the list too.
+- `documents`, `document NAME KIND LABEL`: the files of the documents folder and their labels. The CV file that setup read is not listed: it needs no label.
 - `check`: exit 0 when the profile of the step passes. Exit 1: each problem.
 - `parts`: after a restart, each part that is saved.
 
@@ -98,12 +105,13 @@ The interview of the CV step, for a user with no CV file.
 
 ### `scripts/setup_pack.py`
 
-The region step for a user whose country has a shipped pack.
+The region step for a user whose country has a shipped pack. Each command but `copy` works for a pack that the region builder made too, after the run of the builder ended.
 
 - `notice`, `approve`: the one notice before the first costly step, and the record of the yes to it.
 - `copy [--over]`: copy the shipped pack to the personal folder. Exit 1: no shipped pack covers the country.
 - `rules`, `rules cv`, `rules letter`, `rules all`: the rules for the screen.
-- `rule TOPIC TEXT`, `value TOPIC NAME NUMBER`: save a change in the copy of the user.
+- `rule TOPIC TEXT`, `value TOPIC NAME NUMBER`: save a change in the copy of the user. The screens name each rule in plain words, and TOPIC is that name in quotes or the name in the file.
+- `not-applied TOPIC TEXT`: mark one rule as not applied in full by this version, with one sentence. The screen of the rules shows each marked rule.
 - `photo [yes | no]`, `sample`, `documents`, `tokens NUMBER`, `accept`.
 - `check`: exit 0 when the step is done.
 
@@ -115,9 +123,10 @@ The region builder: it writes the conventions of a country into the region file 
 
 - `pack [COUNTRY]`: name the pack of a country: "shipped" or "new".
 - `start [PACK [COUNTRY]]`: begin a run, or go on with the run that was stopped.
-- `fetch PACK URL KIND [--plain]`: the text of one page, through the page reader. KIND is `service`, `university` or `employer`.
+- `fetch PACK URL KIND [--plain]`: the text of one page, through the page reader. KIND is `service`, `university`, `public` or `employer`. It prints the main text, with no menu and no footer.
 - `rule PACK TOPIC JSON`, `words PACK JSON`, `documents PACK JSON`: save one rule, the word lists, the documents.
-- `rules PACK [all]`: the screen of the region step.
+- `rules PACK [all]`: the screen of the region step, with the name of each rule in plain words. A rule on which two sources do not agree is one line that starts with "Question". It ends with the sentence "These are the rules that I use".
+- `choose PACK TOPIC 1|2`: the version that the user chose for a rule on which two sources do not agree.
 - `tokens PACK NUMBER`, `end PACK`, `accept PACK`.
 
 Exit 3: the limit is reached.
@@ -126,7 +135,9 @@ Exit 3: the limit is reached.
 
 The targets step: the titles, the title levels and the first scoring rules.
 
-- `propose`, `show`, `accept [--over]`: the proposal of the titles, on standard input as JSON.
+- `propose`, `show`, `accept [--over]`: the proposal of the titles, on standard input as JSON. The accept saves the titles that you removed (`profile.targets.unwanted_titles`) and adds them to the skip words of the title filter. It saves the senior level too: the highest level of a title that you want.
+- `exclude LEVEL,LEVEL`, `exclude none`: the levels that the user takes no job of. The search and the scorer read them.
+- `places`: the places of the user, in one line.
 - `pay AMOUNT CURRENCY PERIOD`, `pay skip`: the lowest pay.
 - `rules [--over]`, `rules show`: check and save the scoring rules, on standard input.
 - `check`: exit 0 when the step is done.
@@ -148,11 +159,12 @@ The tool of the sources step: it saves each checked source, counts against the t
 - `fetch PACK URL [--plain]`: the text of one page, through the page reader.
 - `may PACK READER URL`: for an agent in a browser. Exit 0: it may open the address. Exit 1: it may not.
 - `add PACK JSON`: save one checked source.
-- `read PACK ADDRESS`, `test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]`: the test "a source works".
+- `test PACK`: read and test each source that is on and that has a reader. One line for each, with the cause of each "fails".
+- `read PACK ADDRESS`, `test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]`: the test "a source works" for one source. With no numbers the filter judges the ads, with the places of the user and the levels that the user excluded. A test with numbers is a test by hand: `test PACK` keeps it in the same run.
 - `task PACK ADDRESS`, `read PACK ADDRESS --lines`: the same test for a browser reader of the five sites that is on. `task` prints the task of the agent, and `read --lines` takes the lines of the agent from standard input.
 - `tokens PACK NUMBER`.
 - `log PACK [--all]`: each address of the log. Exit 1: a line names a host of the five sites that no reader of the pack is on for.
-- `screen PACK`: the sources in four groups.
+- `screen PACK [quotes]`: the sources in plain words: one count, the sources that are on (first the ones against their terms), then the sources that are off. `quotes`: also the address and the quoted sentence of the terms of each source.
 - `switch PACK ADDRESS show|on|off`, `remove PACK ADDRESS`, `outside PACK ADDRESS on|off`.
 - `optional PACK`, `optional PACK SOURCE READER on|off`: the readers of the five sites.
 
@@ -174,6 +186,7 @@ Setup in a region with too few sources, and the jobs added by hand.
 
 The score check of setup.
 
+- `ads [PACK]`: begin a check with the 10 best scored ads. `ad NUMBER`: one of them in full, with its score. The list waits until each ad was printed.
 - `list [PACK]`: the ranked list of the check.
 - `round none`, `round N,N,...`: the answer of the user.
 - `again`: score the ads of the check again with the scoring rules of now.
@@ -185,24 +198,39 @@ The job browser part of the accounts step: the form browser, its port and its de
 
 - `defaults`, `look`, `list`, `use NUMBER`, `marker`, `by-hand`.
 - `device ID MARKER`: exit 1: the marker tab is not in the form browser, and nothing is saved.
+- `own ID [SECONDS]`: the form browser is the browser that the user uses. It prints the address of a page of this computer and waits until the browser with this device ID opens it. Exit 1: no browser opened the page, and nothing is saved.
+- `helper`: one line: the login helper is on, off, or not asked. `helper PROGRAM VAULT` turns it on, `helper none` turns it off.
+- `helper-test`: it proves on a page of this computer that the login helper types a login. Exit 1: the line names the one step that repairs it.
 
 Exit 1: a value is missing, the browser does not answer, or the marker tab is not there.
+
+### `scripts/career_sources.py`
+
+The other sources of the career: a profile on a network, a code account, a blog, articles, talks, a website, an older CV. The list is `my/career-sources.json`.
+
+- `add KIND WHERE`, `read N`, `facts N` (JSON on stdin), `new`, `confirm [N...]`, `choose N cv|source`, `drop N`, `list`.
+- Exit 1 of `read`: the source is not read. The line names the cause and the one step of the user.
 
 ### `scripts/setup_trial.py`
 
 The trial of setup: it keeps the approval, counts the tokens, and prints the last screen.
 
 - `plan [PACK]`, `approve`, `usage before FIVE WEEK`, `usage after FIVE WEEK`, `mark search [TOKENS]`, `mark application [TOKENS]`, `limits accept`.
-- `end [PACK]`: the last screen. Exit 1: the application is not marked, or the tracker has no row with the stage "prepared, not sent".
+- The tokens are measured by the system: `mark` takes no number of the agent, and the plan share of `usage` is optional.
+- `documents`: the CV and the letter of the application of the trial, each as a path in the form that your system opens, and the one question about the letter. `letter ok`: after your ok to that question.
+- `end [PACK]`: the last screen, with the measured tokens of each step. Exit 1: the application is not marked, the tracker has no row with the stage "prepared, not sent", or you did not read the documents of the trial yet.
 
 ### `scripts/setup_state.py`
 
 The state of setup: what each step kept, what is open, and what repeats.
 
-- `status`: each step with its state and its parts, then the next step.
+- `status`: each step with its state and its parts, then the next step. When a step has the mark "repeat needed", one line names each such step for the user.
 - `later STEP`, `changed STEP [--save]`, `done STEP`.
 - `edited PATH...`: exit 1 and the difference, when the user edited a file since the last record.
 - `record TEXT [PATH...]`: record a part in the repo of the personal folder.
+- `fault STEP WHAT [WORDS]`: note a fault of the system in the file `my/setup-faults.md`: the step (or `other`), what is wrong, and the words of the user. A setup session changes no file of the system: it notes the fault and goes on.
+- `faults`: the place of that file and the number of its notes.
+- `text PART [NUMBER]`: one part of the setup text, the file `.claude/setup-text.md`: `rules`, or the name of a step. A long step has more parts, each with a number. `text sizes`: the number of characters of each part.
 
 ### `scripts/setup_check.py`
 
@@ -212,7 +240,7 @@ The check of setup: it tests everything, changes no file, and prints no value of
 
 The optional part "portfolio".
 
-- `start`, `project NAME`, `compile`.
+- `start`, `project NAME`, `compile`. The style `latex/portfoliostyle.sty` gives the look: the name and one line for the portfolio on the left of the header, the contact data on the right, and one project after the other on a page. `\portfoliogroup{HEADING}` in the main file starts a group of projects. `compile` says "not finished" while a project file or the header of the main file holds a word of the template.
 
 ### `scripts/setup_cowork.py`
 
@@ -229,7 +257,7 @@ The only reader, the only writer and the only place that knows a path.
 - `get KEY`: print a value. Exit 1: the value is missing, or the field is not known.
 - `set KEY VALUE`: save a value.
 - `clear KEY`: remove a value. A field that is not in the file changes no file.
-- `check`: test the settings files. Exit 1: each problem, by the name of its field.
+- `check [NAME]`: test the settings files. Exit 1: each problem, by the name of its field. With NAME, such as `profile` or `region.<pack>`, only the problems of that file.
 - `env`: the paths as lines for a shell.
 
 A key is a file name and a field: `profile.person.email`, `computer.ports.form_browser`. A key of a region pack holds the pack name: `region.<pack>.countries`.
@@ -248,10 +276,11 @@ The limits of the profile.
 
 The daily and the weekly search, and the agents search.
 
-- `daily [--senior]`, `weekly [--senior]`, `agents [--senior]`.
+- `daily [--senior] [--no-cards]`, `weekly [--senior]`, `agents [--senior]`.
 - `due`: which search "a search" means today, in one line whose first word is `weekly` or `daily`. It is the weekly search when the last weekly search is 7 or more days old, or when none ran yet. It runs no search.
+- `cards`: make the job cards of the open roles that have none. It reads no source and calls no model. `--no-cards` is for the first search of setup: the cards come after the user accepted the scoring.
 
-A search prints the log of the search as one JSON text, then the run list. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
+A search prints a report in plain lines, then the run list. The report names the sources that were read, the ads, the open jobs, the new job cards and the jobs that you must judge. The whole log is the file `pass.json` in the folder of the search. The printed run list leaves out a search with no measured hours, tokens and cost; the file `runs.md` keeps each row. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
 
 ### `scripts/job_rescore.py`
 
@@ -282,6 +311,8 @@ One job across cities, spellings, titles and sources.
 The job cards of the board: one card for each ranked job of a search.
 
 - `<card id> [database]`: print the saved row of a card as JSON. Exit 1: no row.
+- `show <card id>`, `show --job <number>`: print one job in full: its score or the reason of its drop, the five parts, the reasons, the flags and the text of the ad.
+- `jobs [<words>]`: each saved job on one line, with its number for `show --job`.
 - `needs-check [database]`: print the roles that the user must judge by hand.
 - `send-after`: move each todo card that a company spacing limit held back in the horizon "later", and whose day "send after" has passed, to "now" or to "next", as its fit says. It prints one line for each card.
 
@@ -316,6 +347,7 @@ The leakage sample. No argument: the sample of this week, one JSON line for each
 The alert reader: the jobs of the job alert emails. Built, not tested.
 
 - `text`, `permit yes|no`, `senders ADDRESS...`, `login`, `find [--days N] WORDS`, `connect script|connector`, `take`, `read [--days N]`, `waiting`.
+- `jobs SENDER [FILE]`: the read test with the mail connection of the agent. It takes the text of one alert email on standard input or from FILE, prints the jobs of the email as JSON lines, and keeps the email for the next search.
 
 Without the yes of the user, each command but `text`, `permit` and `waiting` refuses. With the mail label of the user (`profile.alerts.label`), each mail under that label is read, whatever its sender is. With no label, only the mails of the saved senders are read.
 
@@ -375,6 +407,8 @@ The check "a source works", and the state of a region.
 
 - `state PACK COUNTRY`: save the state of the pack and print it.
 
+The state follows a search: a source that is on and that gave a daily or a weekly search at least one ad counts as working from then on, also when it did not pass its setup test. The search prints the names of these sources.
+
 ### `scripts/run_metrics.py`
 
 The run list, `runs.md` in the folder of the runs.
@@ -387,13 +421,13 @@ A wrong call prints the head and ends with exit 1.
 
 ### `scripts/job_guard.py`
 
-The check for instructions in an ad, in three languages.
+The check for instructions in an ad, in each language that has its phrases: English, the languages of `regions/guard-phrases.json`, and the languages of the field `guard_phrases` of each pack of the user.
 
 - `[--in FILE] [--html|--text] [--out FILE] [--json]`: the cleaned text and the findings.
 
 ### `scripts/posting_guard.py`
 
-Third-party code (MIT, see `THIRD-PARTY.md`): the check that `scripts/job_guard.py` extends. The same options. Exit 0 when the input could be read. Exit 2 when the file of `--in` cannot be read.
+Third-party code (MIT, see `THIRD-PARTY.md`): the check that `scripts/job_guard.py` extends. The same options. Run it with `python3 -B`: this copied file does not switch the compiled files of Python off by itself. Exit 0 when the input could be read. Exit 2 when the file of `--in` cannot be read.
 
 ### `scripts/text_script.py`
 
@@ -414,7 +448,7 @@ A wrong call prints the usage and ends with exit 1.
 | File | What it is |
 |---|---|
 | `scripts/job_pass.py` | One pass of the search: take the leads in, score each waiting role, rank the open roles |
-| `scripts/job_fetch.py` | The page reader: it reads one page of a job site, and it refuses what is not permitted. Its command: `read URL` prints the text of one page, `status URL` prints the status of one plain request, exit 3 says that the address is forbidden or blocked |
+| `scripts/job_fetch.py` | The page reader: it reads one page of a job site, and it refuses what is not permitted. It reads the text of a PDF too. A read that fails names its cause in one line. Its command: `read URL` prints the text of one page, `status URL` prints the status of one plain request, exit 3 says that the address is forbidden or blocked |
 | `scripts/job_flags.py` | The filters of the search that need no model |
 | `scripts/job_state.py` | The SQLite state of the search: the tables, the key of a job, the dated copies |
 | `scripts/job_spacing.py` | The company limit of the search |
@@ -428,10 +462,12 @@ A wrong call prints the usage and ends with exit 1.
 
 The answers of a form, the answer file of "forms by hand", and the local test form.
 
-- `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for one field or more. The saved answers are printed, and each other field is named.
-- `remember KEY VALUE`: save an answer that the user gave, for each later form.
+- `answer`: the list of each saved answer with its question, as JSON. An answer that was saved with no question has the state "confirm": no form uses it before the user said what it means.
+- `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for one field or more, or an answer has no question. The saved answers are printed, and each other field is named.
+- `remember KEY VALUE QUESTION`: save an answer that the user gave, with its question, for each later form. A yes or a no alone is refused: the answer is a sentence that holds the subject.
 - `by-hand FOLDER [KEY...]`: write the answer file of the application.
 - `page`: show the local test form, `scripts/test-form.html`, at a free port. Exit 1 says that a form was submitted.
+- `fields`: the fields of the local test form: the names of its answers, its fields for a file, and its boxes.
 
 ### `scripts/apply_email.py`
 
@@ -446,14 +482,34 @@ Exit 3: the tool refuses, and its line says why. With `profile.email.send` set t
 
 The one compile script.
 
-- `compile FILE [--pages N]`: compile twice, then check the page limit, the fonts and the text of the PDF. Exit 1: the PDF did not pass, and no PDF stays.
+- `compile FILE [--pages N]`: compile twice, then check the page limit, the fonts and the text of the PDF. Exit 1: the PDF did not pass, and no PDF stays. A pack with no value `page_limits.cv` sets no page limit for a CV. The file `my/cv.tex` never has a limit of a pack. `python3 scripts/setup_cv.py compile` is the command for that file: when it fails, the last PDF that passed stays.
+- `own NAME`: copy the shared file NAME of `latex/` to `my/latex/`, for a change of the look for one user. A copy that is there is kept. Each compile uses a file of `my/latex/` in place of the shared file with the same name, and the second line of `compile` names each own file that it used.
+- `template NAME`: print the path of the template that an application starts from: the own file of `my/latex/` when it is there, if not the shared file.
 - `escape`: the text of standard input with each special character of LaTeX escaped.
+- `named FOLDER --company "..." --role "..."`: copy `cv.pdf` and `cover-letter.pdf` of the folder of an application to the names that an employer gets, `CV_<person>_<employer>_<role>.pdf` and `Cover_Letter_<person>_<employer>_<role>.pdf`, and print the path of each copy. The plain files stay. Exit 1: no PDF is in the folder.
+
+### `scripts/parity_check.py`
+
+The parity check: the documents of one application against the fixed look and the fixed rules of `scripts/parity-expectations.json`.
+
+- `check FOLDER`: compile the CV and the letter of the folder of one application and compare them with the expectations: the header, the summary, the order of the sections, the form of a job, no page limit for the CV, the layout of the letter, the names of the PDF files, and three rules of the content (each job stays, each certificate stays, a word that a line of the master shares with the ad stays). Each difference is one line that starts with `differs:`. Exit 0: no difference. Exit 1: one or more.
+- `counts FOLDER...`: the structure and the counts of the PDF files of each folder: pages, headings, list lines, list lines below each heading, words. With two folders it also prints each count that differs. It compiles nothing and prints no text of a document.
 
 ### `scripts/verify_application.py`
 
 The checks of one application that a script can make.
 
 - `FOLDER`: each line of the output is `passed:`, `FAILED:` or `CHECK:`. Exit 0: no line with FAILED. Exit 1: one or more.
+
+The check `fit` is for a letter of four paragraphs. It gives a `CHECK:` line when the second paragraph holds fewer than 2 numbers that are no year, and when a paragraph has another count of sentences than the template gives.
+
+More checks fail an application: `forbidden words` and `linking words` (two word lists of the script), `skills` (the two limits of the rule `skills` of the region), `headline` (a short form of the value `headline_avoid` of the region in the line below the name), `move` (a phrase of the value `move_phrases` of the region: an offer to move always fails), `style` (the letter loads another style than the CV), `tailored sections` (no summary or no experience of the application), `employments` (the jobs have another order than in the master), `percent` (a percent sign after a number with no backslash) and `wording` (more than half of the list lines of the tailored experience are a line of the master word for word). Three `CHECK:` lines go to the verifier: no own copy of the skills or of the differentiators, a job heading that differs from the master, and a last page of the CV with 3 lines or fewer.
+
+The check `origins` reads the work file `my/applications/<folder>/lines.md`: a table with a list line of the tailored experience and the fact that it comes from. It fails a line with no row, a fact that is no line of `my/sections/` and no row of `my/facts.md` word for word, and a number of a line that its fact does not hold. A line that is a line of the master word for word needs no row. Each run of the script adds one line to the file `checks.jsonl` of the application: the count of its lines is the count of the check rounds, and the last screen of the trial shows it.
+
+The check `items` fails a list line of the tailored experience with no bold part. The check `main results` fails a tailored experience with fewer lines below the tag `% ALWAYS INCLUDE` than the experience of the personal folder.
+
+The check `tagline` is about the line below the name. A CV and a letter with no line `\cvtagline{...}` show the default line of the profile, and the check passes. The same line in both files is a `CHECK:` for the verifier: each part of it must be a fact of the user. Two different lines fail.
 
 ### `scripts/documents.py`
 
@@ -482,7 +538,7 @@ The same in Herdr. Built, not tested by a user. It runs only after `computer.bat
 
 ### `scripts/form_browser.sh`
 
-Starts the form browser when nothing answers on its port. No argument. Exit 0: the browser answers. Exit 1: a value is missing, or the browser did not answer.
+Starts the form browser when nothing answers on its port. No argument. Exit 0: the browser answers. Exit 1: a value is missing, or the browser did not answer. When the form browser is the browser that the user uses (`computer.forms` is `own browser`), it starts nothing and ends with exit 0.
 
 ### `scripts/fill_login.js`
 
@@ -495,7 +551,7 @@ It prints `ok` (exit 0) or `failed: <code>` (exit 1). Exit 2: the usage is wrong
 
 ### `scripts/interview_guide.py`
 
-- `render FILE.md`: make the PDF of an interview guide. Exit 1: it was not made, and no PDF stays.
+- `render FILE.md`: make the PDF of an interview guide. Exit 1: it was not made, and no PDF stays. The guide has one font, Inter: when it is not installed, one line names the font and how to install it, and no PDF is made.
 - `page URL`: the text of one web page, through the page reader. Exit 1: the page was not read.
 
 ### `scripts/outreach.py`
@@ -504,10 +560,34 @@ The emails to recruiters and the contact log.
 
 - `check KIND FILE`: exit 1: the email is not ready.
 - `log --date DATE --firm FIRM --person PERSON --kind KIND [--role ROLE] [--channel CHANNEL] [--state STATE] [--note NOTE]`, `list`.
+- `wait`: the days between the first email and a second email after no answer: the value `second_email_days` of the rule `outreach_emails` of the pack.
 
 ### `scripts/session_title.py`
 
 The hook that names a session of Claude Code after its job card. `.claude/settings.json` calls it at each prompt. It always ends with exit 0.
+
+### `scripts/form_port.py`
+
+The port way to fill a form, for a session with no browser extension: each command drives the form browser through its debugging port, with the program agent-browser. It works on the port of the form browser only, and it passes no option of an argument to that program.
+
+- `tabs`, `open URL`, `tab ID`, `read`: the tabs, a new tab with an address, another tab, and the page with a mark for each field.
+- `fill FIELD TEXT`, `select FIELD VALUE`, `check FIELD`, `value FIELD`, `click FIELD`: one act on one field.
+- `upload FIELD FILE...`: exit 1 when a file is not a file of the personal folder, given by its full path.
+- `test`: setup. It fills one field of the local test form, reads it back and submits nothing. Exit 0: `computer.forms` is saved as `port`.
+
+Exit 1: the browser or the program gave no answer, or a command failed. Exit 2: the call is wrong, or an argument reads as an option.
+
+### `scripts/scratch_copy.py`
+
+A scratch copy of the personal folder, for a test on your data. Each copy is in a folder of the temporary folder of the computer that only you can read.
+
+- `make`: copy the personal folder. It prints the full path of the copy, and the line that points the tools at it.
+- `list`: each copy that exists, with its date and its full path.
+- `remove PATH`: delete one copy. Exit 1, and nothing is deleted: PATH is no full path, no folder of the scratch root, a link, a folder with no mark file of `make`, or the personal folder, a part of it or a folder that holds it.
+
+### `scripts/write_guard.py`
+
+The hook that refuses a write of a session to a file of the system. `.claude/settings.json` calls it before each call of a write tool of Claude Code. Exit 2 with one line: the write is refused. A write to the personal folder, to a file that git ignores and to a folder outside this folder passes. The block is on in a folder that holds a personal folder; the value `AFMAJ_DEVELOPER=1` of the environment switches it off for a developer.
 
 ## The tracker and the board
 
@@ -578,18 +658,19 @@ Exit 0: found. Exit 1: the norm was not found. Exit 2: bad input, a refusal or a
 The one place that starts a model call.
 
 - `[--source NAME] [--model NAME] [--tools LIST] [--allowed LIST]`: the prompt comes on standard input, and the answer goes to standard output.
+- `program [NAME [ARGUMENTS [AGENT_ARGUMENTS]]]`: save the program of the model calls and its two lists of arguments (JSON) in the computer file, make one small call, and print the result in one line. With no name: test the saved program. Exit 1: the call gave no answer. The default program is `claude`.
 
 ## The update
 
 ### `scripts/update.py`
 
-Six steps: stop at a local change, note the commit, one pull, the tests of the personal folder, the check of the settings, and the one command that returns. No argument. Exit 0: this folder has the newest version and each check passed.
+Six steps: stop at a local change, note the commit, one pull, the tests of the personal folder, the check of the settings, and the one command that returns. After the pull it names each changed shared file that the user replaced in `my/latex/`, and each changed command or skill with own steps in `my/steps/`: it reads the names of these files only, and it changes none. No argument. Exit 0: this folder has the newest version and each check passed.
 
 ## Tools for a developer
 
 | Tool | What it does | Exit codes |
 |---|---|---|
-| `scripts/run_tests.py` | Runs each test file of `scripts/`, then of each folder of `optional/`. `-v`: one line for each test | 0: each test passed. 1: a test failed |
+| `scripts/run_tests.py` | Runs each test file of `scripts/` and of each folder of `optional/`, some at the same time. `--jobs N`: N files at the same time (the start value is the half of the processors). `-v`: one line for each test | 0: each test passed. 1: a test failed. 2: a wrong call |
 | `scripts/container_tests.py` | Runs all tests in the Linux container of `scripts/Containerfile`, with no network | The result of the tests. 2: no container program answers |
 | `scripts/clean_computer.py` | The clean-computer test: `[--container] [REPO]`. A fresh clone under an empty home folder | 0: each step passed. 1: a step failed. 2: the arguments are wrong, or no container program answers |
 | `scripts/check_files.py` | The file check of the hooks. With no argument: the git index. With one argument: the tree of that commit | It ends with a message when a file is refused |
@@ -605,12 +686,12 @@ These files are in `optional/restricted-sources/`. The search runs a reader as a
 | File | What it is | Commands |
 |---|---|---|
 | `optional/restricted-sources/conditions.py` | The eight conditions of the readers, as code. No command | |
-| `optional/restricted-sources/linkedin.py` | The reader for LinkedIn: the library of the script reader first, then the guest search of the site for the titles that the library did not reach | `search PACK DAYS`, `page URL`. Exit 3: blocked or refused. Exit 1: each other problem |
-| `optional/restricted-sources/arbeitsagentur.py` | The reader for the Bundesagentur für Arbeit | `search PACK DAYS`, `page URL`. The same exit codes |
-| `optional/restricted-sources/indeed.py` | The script reader for Indeed | `search PACK DAYS`, `page URL`. Exit 3: refused. Exit 1: each other problem |
-| `optional/restricted-sources/glassdoor.py` | The script reader for Glassdoor | `search PACK DAYS`, `page URL`. Exit 3: refused. Exit 1: each other problem |
+| `optional/restricted-sources/linkedin.py` | The reader for LinkedIn: the library of the script reader first, then the guest search of the site for the titles that the library did not reach | `search PACK DAYS`, `test PACK DAYS` (the small search of setup: the first title, 10 jobs), `page URL`. Exit 3: blocked or refused. Exit 1: each other problem |
+| `optional/restricted-sources/arbeitsagentur.py` | The reader for the Bundesagentur für Arbeit | `search PACK DAYS`, `test PACK DAYS` (the small search of setup: the first title, 10 jobs), `page URL`. The same exit codes |
+| `optional/restricted-sources/indeed.py` | The script reader for Indeed | `search PACK DAYS`, `test PACK DAYS` (the small search of setup: the first title, 10 jobs), `page URL`. Exit 3: refused. Exit 1: each other problem |
+| `optional/restricted-sources/glassdoor.py` | The script reader for Glassdoor | `search PACK DAYS`, `test PACK DAYS` (the small search of setup: the first title, 10 jobs), `page URL`. Exit 3: refused. Exit 1: each other problem |
 | `optional/restricted-sources/script_reader.py` | The reader behind the two files above, and the first part of the reader for LinkedIn: one search through a library that is installed, not copied. No command of its own | |
-| `optional/restricted-sources/install_script_reader.py` | The install step for that library | No argument: say if the install is needed. `run`: install. Exit 3: no switch, so nothing was installed. Exit 1: the install failed |
+| `optional/restricted-sources/install_script_reader.py` | The install step for that library, into the environment `.venv` of this project | No argument: say if the install is needed, with the command that installs. `run`: install, and say if a search sees the library. Exit 3: no switch, so nothing was installed. Exit 1: the install failed |
 | `optional/restricted-sources/browser_agent.py` | The browser reader for Indeed, Glassdoor and XING: the task and the rules for one agent in a browser | `task SOURCE PACK DAYS` (exit 3: no search now), `may SOURCE PACK URL` (exit 0 or 1), `blocked SOURCE`, `leads SOURCE PACK` |
 
 ## Data files of the tools

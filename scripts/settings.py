@@ -2,8 +2,10 @@
 """The settings: the only reader, the only writer and the only place that knows a path.
 
 Python:   path(name, pack=None), get(key), set(key, value), clear(key), region(country), check()
-          path names: repo, my, secrets, restricted-sources, a settings file, region or sources with a pack, a name of PLACES
-Commands: settings.py get KEY | set KEY VALUE | clear KEY | check | env   (for shell, Node and prompts)
+          path names: repo, my, secrets, scratch, restricted-sources, python, a settings file, region or sources with a pack, a name of PLACES
+Commands: settings.py get KEY | set KEY VALUE | clear KEY | check [NAME] | env   (for shell, Node and prompts)
+          check NAME: the problems of one file only, for example profile or region.<pack>: a step of setup checks
+          what it wrote, and no value of a later step
 
 The personal folder is the value of the variable AFMAJ_MY. The default is <repo>/my.
 A key is a file name and a field: profile.person.email, computer.ports.form_browser,
@@ -30,11 +32,16 @@ PACK_FILES = {"region": "region.json", "sources": "sources.json"}  # in <persona
 PLACES = {
     "rules": "rules.md", "facts": "facts.md", "identity": "identity.tex", "sections": "sections",
     "documents": "documents", "applications": "applications", "regions": "region", "logs": "logs",
+    "latex": "latex",  # the own styles and templates of the user: used in place of the shared files of latex/
+    "steps": "steps",  # the own steps of the user for a command or a skill: one file NAME.md for each
+    "words": "words.md",  # the words that the user wants and the words that the user avoids, for each document
     "portfolio": "portfolio",  # the optional part of setup: the main file, and one file for each project
     "cowork": "cowork",  # the optional part of setup: the skill text for Cowork and its packed file
     "tracker": "tracker.csv", "board": "board.json", "contacts": "contact-log.csv",
     "outreach": "outreach",  # the emails to recruiters, one file for each email
     "document-list": "documents/list.json",  # what each file of the documents folder is (scripts/documents.py)
+    "career-sources": "career-sources.json",  # the other sources of the career and their new facts (scripts/career_sources.py)
+    "setup-faults": "setup-faults.md",  # the faults of the system that a setup session wrote down (scripts/setup_state.py)
     "interview": "interview.json",  # the answers of a user with no CV file (scripts/setup_interview.py)
     "tracker-files": "tracker",  # the work files of the tracker: its queue, its backups, the files of the update run
     "leads": "search/inbox.jsonl", "processes": "search/open-processes.md",
@@ -83,17 +90,28 @@ FIELDS = {
     "profile.person.postcode": ("text", False),
     "profile.person.city": ("text", False),
     "profile.person.country": ("country", True),
-    "profile.person.tagline": ("text", False),  # one line below the name on the CV, only when the person has one
+    # the name of the country as the header of the CV prints it after the city; none: the name of the pack of the country
+    "profile.person.country_name": ("text", False),
+    # the default line below the name on the CV, only when the person has one; one application can show its own line
+    "profile.person.tagline": ("text", False),
+    # The optional lines of the header of the CV: three web addresses, with or without https:// before them,
+    # and a list of other lines in the words of the person. An empty field prints nothing.
+    "profile.person.linkedin": ("address", False),
+    "profile.person.github": ("address", False),
+    "profile.person.website": ("address", False),
+    "profile.person.extra": ("list", False),
     "profile.chat_language": ("text", False),  # the language of the chat, when the user named one; none: the language that the user writes in
     "profile.document_language": ("text", False),  # the language of the CV that setup makes; an application takes the language of its ad
     "profile.document_script": ("text", False),  # the script of the CV file, as scripts/text_script.py names it
     "profile.scripts_off": ("list", False),  # no search and no document in these scripts (scripts/text_script.py)
-    "profile.places": ("list", False),  # where the user wants to work: cities, areas, and "remote"
+    "profile.places": ("list", False),  # where the user wants to work: cities, countries, "remote", or remote with its region; the scorer reads it
     "profile.early_sections": ("list", False),  # the sections that come before the section experience on each CV of this person
     "profile.targets.titles": ("list", True),
     "profile.targets.title_words": ("list", False),  # the title filter of the readers: a title holds one of these
     "profile.targets.skip_words": ("list", False),  # and none of these
+    "profile.targets.unwanted_titles": ("list", False),  # the titles that the user removed in setup: they are skip words too
     "profile.targets.levels": ("levels", False),  # the one list of title levels: each entry a level and its words
+    "profile.targets.excluded_levels": ("items", False),  # the numbers of the levels that the user takes no job of; an empty list: none is excluded
     "profile.targets.senior_level": ("count", False),  # from this level a role is a senior role (.claude/commands/apply.md); none: the highest level of the list
     "profile.targets.tracks": ("map", False),  # each career track of the person and its description, for the title list
     "profile.targets.wanted": ("list", False),  # the work that the user wants more of; a source of the scoring rules
@@ -133,6 +151,7 @@ FIELDS = {
     "profile.limits.applications_week": ("count", False),  # no value: no limit. Only the user sets it
     "profile.board.actor": ("text", True),
     "profile.form_answers": ("map", False),
+    "profile.form_questions": ("map", False),  # the question of each form answer, in plain words (scripts/apply_form.py)
     "profile.interview.stories": ("list", False),  # the stories of the career that the user tells first in an interview
     "computer.system": ("text", True),
     "computer.folders": ("map", False),  # a folder outside the personal folder, by its use: transcripts
@@ -157,6 +176,9 @@ FIELDS = {
     "computer.loops.agent_min_start_tokens": ("count", True),
     "computer.models.default": ("text", True),
     "computer.models.scoring": ("text", True),
+    "computer.models.program": ("text", False),  # the program of each model call (scripts/model_call.py); none: claude
+    "computer.models.arguments": ("list", False),  # for another program: its arguments for a call with no tool
+    "computer.models.agent_arguments": ("list", False),  # for another program: its arguments for a search agent with a shell
     "computer.tracker.storage": ("text", True),
     # Only for the storage sheet. The setup does not ask for them.
     "computer.tracker.sheet_id": ("text", False),
@@ -171,6 +193,8 @@ FIELDS = {
     "setup-state.pdf_tested": ("text", False),  # the day on which the test PDF of the computer step compiled
     "setup-state.browser_tested": ("text", False),  # the day on which the search browser of the computer step started
     "setup-state.agents_approved": ("text", False),  # the day of the yes for the costly steps: region and sources
+    "setup-state.tokens": ("map", False),  # the measured tokens of each step of setup (scripts/setup_state.py)
+    "setup-state.tokens_at": ("count", False),  # the measured sum at the last measure
     "setup-state.region_tokens": ("count", False),  # the tokens that the region step reported (scripts/setup_pack.py)
     "setup-state.region_accepted": ("text", False),  # the day on which the user accepted the rules of the region
     # The trial of setup (scripts/setup_trial.py): the days of its approvals, its token counts, the plan share.
@@ -184,9 +208,12 @@ FIELDS = {
     "region.section_order": ("list", False),  # the sections of a CV, in their order: each a file name of sections/
     "region.page_limits": ("map", False),  # the most pages of a document, by the name of its file: cv, cover-letter
     "region.country_names": ("list", False),  # the countries of the pack as job boards write them
+    # the country as the header of a document prints it, in the language of the documents; none: the first of country_names
+    "region.header_country": ("text", False),
     "region.posted_words": ("map", False),  # the words of a relative date: today, yesterday, days_ago
     "region.closed_words": ("list", False),  # the words of a page that say that an ad is closed (scripts/source_works.py)
     "region.language_words": ("map", False),  # each language of the ads and its common words (scripts/job_language.py)
+    "region.guard_phrases": ("lists", False),  # each language and its phrases of an instruction in an ad (scripts/job_guard.py)
     # The words of the filters and of the duplicate check (scripts/job_state.py reads them, with the shipped words).
     "region.company_forms": ("list", False),  # the legal forms of a company name
     "region.gender_tags": ("list", False),  # the short tags of a title, written with a stroke between them
@@ -204,7 +231,9 @@ FIELDS = {
     # The phrases that the check of an application searches for in a letter and a CV (scripts/verify_application.py).
     "region.avoid_phrases": ("list", False),  # a phrase of a sample letter, or one that shows doubt
     "region.gap_phrases": ("list", False),  # a phrase that says that the person lacks a requirement of the ad
-    "region.offer_phrases": ("list", False),  # a statement that is good only when the ad asks for it: a move, a pay
+    "region.offer_phrases": ("list", False),  # a statement that is good only when the ad asks for it: a pay, a start date
+    "region.move_phrases": ("list", False),  # an offer to move to another place: no document holds one
+    "region.headline_avoid": ("list", False),  # a short form of a job title that has two meanings in the region
     # The words of a login page (scripts/fill_login.js reads them, with the shipped words).
     "region.login_submit_words": ("list", False),  # the full text of a button that sends a login
     "region.login_create_words": ("list", False),  # a part of the text of a button that makes an account
@@ -213,20 +242,28 @@ FIELDS = {
     "region.documents": ("map", False),  # each document that the region uses, and who makes it: the system or the user
     # The conventions of the region, each by the name of its topic. One rule: "rule" (the text), "links" (the saved
     # links), "state" (confirmed: links of two hosts or more; if not: not confirmed, and the rule is a careful
-    # default), and "values" when a script or an agent needs a number of the rule.
+    # default), and "values" when a script or an agent needs a number of the rule. "not_applied": one sentence
+    # that says which part of the rule the documents of this version do not follow.
     "region.rules": ("rules", False),
     "region.run": ("map", False),  # the run of the region builder: its topics and its tokens (scripts/setup_region.py)
     "sources.sources": ("items", False),
     "sources.run": ("map", False),  # the run of setup sources: what it checked and used (scripts/setup_sources.py)
     "sources.state": ("map", False),  # the state of the region: state, date, country, working (scripts/source_works.py)
 }
-ENTRY = {"map": "text", "steps": "step", "rules": "rule"}
+ENTRY = {"map": "text", "lists": "list", "steps": "step", "rules": "rule"}
 RULE_STATES = ("confirmed", "not confirmed")
+# The values of a rule that are words. Each other value of a rule is one whole number in digits: its readers count with it.
+RULE_WORDS = {"photo": ("usual", "not usual"), "address": ("full", "city")}
 LINK = re.compile(r"https?://(?:www\.)?([^/\s?#:@]+)\S*")  # the group: the host, with no www. before it
+# A web address of the person: a host with a dot, then the signs that an address can hold. No space, and
+# no sign that LaTeX cannot print in a link.
+ADDRESS = re.compile(r"(?:https?://)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}(?:[/?#][A-Za-z0-9._~/?#@&=%+,;:!-]*)?")
 STEP_STATES = ("later", "repeat needed")
 PERIODS = ("hour", "month", "year")  # a pay floor is for one of these
 PAPERS = ("a4", "letter")
-FORMS = ("browser", "by hand")
+# the third: the agent fills the forms in the browser that the user uses. The fourth: with no browser
+# extension, through the debugging port of the form browser (scripts/form_port.py)
+FORMS = ("browser", "by hand", "own browser", "port")
 SWITCHES = ("on", "off")
 PERMISSIONS = ("ask", "auto")
 PROGRAMS = ("tmux", "herdr")
@@ -249,8 +286,13 @@ def path(name, pack=None):
     if name == "secrets":  # the files that only the user can read: a key, a login file. Never in the repo, never in my/
         home = os.path.expanduser("~")
         return os.path.join(home, ".config", "agent-find-me-a-job")
+    if name == "scratch":  # the scratch root: each scratch copy of the personal folder is a folder of it (scripts/scratch_copy.py)
+        return os.path.join(tempfile.gettempdir(), "agent-find-me-a-job-scratch")
     if name == "restricted-sources":  # the optional part: a folder of this repo that can be missing
         return os.path.join(ROOT, "optional", "restricted-sources")
+    if name == "python":  # the Python with the installed libraries: that of the project environment when it is there
+        own = os.path.join(ROOT, ".venv", "bin", "python")
+        return own if os.path.isfile(own) else sys.executable
     if name in PLACES:
         return os.path.join(my, *PLACES[name].split("/"))
     if name in FILES:
@@ -316,12 +358,23 @@ def _number(value, low, high):
     return int(value)
 
 
+def rule_value(name, value):
+    """One value of a rule in its saved form. ValueError when its readers cannot use it."""
+    if not isinstance(value, str) or not (value in RULE_WORDS[name] if name in RULE_WORDS else re.fullmatch(r"\d{1,6}", value)):
+        raise ValueError
+    return value
+
+
 def _rule(value):
     """One rule of a region in its saved form. ValueError when a part is missing or when its mark is wrong."""
     if isinstance(value, str):
         value = json.loads(value)
-    if not isinstance(value, dict) or not {"rule", "links", "state"} <= value.keys() <= {"rule", "links", "state", "values"}:
+    if not isinstance(value, dict) or not {"rule", "links", "state"} <= value.keys() <= {"rule", "links", "state", "values", "other", "not_applied"}:
         raise ValueError
+    if "not_applied" in value and not _checked("text", value["not_applied"]).strip():
+        raise ValueError  # what the documents of this version do not do of the rule, or a value that the user has not
+    if "other" in value and (value["state"] == "confirmed" or not _checked("text", value["other"])):
+        raise ValueError  # the second version of a rule on which two sources do not agree: the user has not chosen yet
     links, numbers = value["links"], value.get("values", {})
     if not isinstance(links, list) or not all(isinstance(link, str) and LINK.fullmatch(link) for link in links):
         raise ValueError
@@ -332,7 +385,7 @@ def _rule(value):
         raise ValueError
     saved = {**value, "rule": _checked("text", value["rule"])}
     if numbers:
-        saved["values"] = {name: _checked("text", number) for name, number in numbers.items()}
+        saved["values"] = {name: rule_value(name, number) for name, number in numbers.items()}
     return saved
 
 
@@ -359,6 +412,8 @@ def _checked(kind, value):
         raise ValueError
     value = value.strip()
     if kind == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s.]+", value):
+        raise ValueError
+    if kind == "address" and not ADDRESS.fullmatch(value):
         raise ValueError
     if kind == "country":
         if not re.fullmatch(r"[A-Za-z]{2}", value):
@@ -482,6 +537,13 @@ def check():
     return found
 
 
+def helped(head, args=None):
+    """The answer of a tool to --help: print its head, which holds the form of its input, and end with exit 0."""
+    if {"--help", "-h"} & {*(sys.argv[1:] if args is None else args)}:
+        print(head.strip())
+        sys.exit(0)
+
+
 def main(args):
     try:
         if args[:1] == ["get"] and len(args) == 2:
@@ -493,8 +555,10 @@ def main(args):
         elif args[:1] == ["clear"] and len(args) == 2:
             clear(args[1])
             print(f"cleared: {args[1]}")
-        elif args == ["check"]:
-            found = check()
+        elif args[:1] == ["check"] and len(args) <= 2:
+            if args[1:] and args[1].split(".")[0] not in (*FILES, *PACK_FILES):
+                raise SettingsError(f"no file of the settings has this name. The names: {', '.join((*FILES, *PACK_FILES))}")
+            found = [line for line in check() if args[1:] == [] or re.search(rf"\b{re.escape(args[1])}(?![\w-])", line)]
             print("\n".join(found) if found else "the settings are complete")
             return 1 if found else 0
         elif args == ["env"]:
@@ -513,4 +577,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    helped(__doc__)
     sys.exit(main(sys.argv[1:]))

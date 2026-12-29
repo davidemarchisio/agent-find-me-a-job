@@ -9,11 +9,16 @@
 \providecommand{\regionlanguage}{english}
 \providecommand{\regionsections}{summary,experience,education,skills}
 \providecommand{\regiondate}{\today}
+\providecommand{\regionaddress}{city}
+
+% The language of one document, for the hyphenation and for \today. A document in another language than
+% that of the region names it before it loads the style: \newcommand{\documentlanguage}{english}.
+\providecommand{\documentlanguage}{\regionlanguage}
 
 % ---------- Page & typography ----------
 \edef\cvload{%
   \noexpand\RequirePackage[\regionpaper,margin=1.8cm,top=3cm,bottom=2.4cm]{geometry}%
-  \noexpand\RequirePackage[\regionlanguage]{babel}}
+  \noexpand\RequirePackage[\documentlanguage]{babel}}
 \cvload
 \RequirePackage[T1]{fontenc}
 \RequirePackage[utf8]{inputenc}
@@ -71,39 +76,75 @@
 \providecommand{\personstreet}{}
 \providecommand{\personpostcode}{}
 \providecommand{\personcity}{}
+\providecommand{\personcountry}{}
 \providecommand{\personphone}{}
 \providecommand{\personemail}{}
+% A web address has two values: the short text that the header shows, and the address of its link.
+\providecommand{\personlinkedin}{}
+\providecommand{\personlinkedinurl}{}
+\providecommand{\persongithub}{}
+\providecommand{\persongithuburl}{}
+\providecommand{\personwebsite}{}
+\providecommand{\personwebsiteurl}{}
+\providecommand{\personextra}{}
 
-\newcommand{\cvnamesize}{\fontsize{28}{30}}
-\newcommand{\cvname}{%
-  {\color{PrimaryBlue}\bfseries\cvnamesize\selectfont \personname}\par
-  \vspace{0.3em}
-  {\color{TextGray}\fontsize{12.5}{14}\selectfont \persontagline}\par}
+% The line below the name is the line of the profile. One application shows its own line with
+% \cvtagline{TEXT} before \cvheader.
+\newcommand{\cvtagline}[1]{\renewcommand{\persontagline}{#1}}
 
 % A value that identity.tex does not give leaves no empty line and no sign.
 \newcommand{\cv@some}[2]{\if\relax\detokenize\expandafter{#1}\relax\else#2\fi}
+
+% The name in capital letters, and the line below it when there is one.
+\newcommand{\cvnamesize}{\fontsize{28}{30}}
+\newcommand{\cvname}{%
+  {\color{PrimaryBlue}\bfseries\cvnamesize\selectfont \MakeUppercase{\personname}}%
+  \cv@some{\persontagline}{\\[0.7em]{\color{TextGray}\fontsize{12.5}{14}\selectfont \persontagline}}}
+
+% The contact data, one line for each value: the email, the LinkedIn address, the phone, the place with the
+% country, then the other addresses and lines. The street and the postcode show only when the region asks
+% for the full address (\regionaddress). In this style an address of the web is a link in the colour of
+% a link. The second style prints it as plain text in the colour of the block.
+\newcommand{\cv@line}[2]{\cv@some{#1}{\cv@break#2\gdef\cv@break{\\}}}
+\newcommand{\cv@full}[1]{\def\cv@asked{full}\ifx\regionaddress\cv@asked#1\fi}
+\newcommand{\cv@link}[2]{\href{#1}{#2}}
 \newcommand{\cvcontact}{%
-  {\color{TextGray}\small
-   \leavevmode\cv@some{\personstreet}{\personstreet, }\cv@some{\personpostcode}{\personpostcode{} }\personcity
-   \cv@some{\personphone}{\\\personphone}%
-   \cv@some{\personemail}{\\\href{mailto:\personemail}{\personemail}}}}
+  {\color{TextGray}\small\gdef\cv@break{\leavevmode}%
+   \cv@line{\personemail}{\personemail}%
+   \cv@line{\personlinkedin}{\cv@link{\personlinkedinurl}{\personlinkedin}}%
+   \cv@line{\personphone}{\personphone}%
+   \cv@full{\cv@line{\personstreet}{\personstreet}}%
+   \cv@line{\personcity}{\cv@full{\cv@some{\personpostcode}{\personpostcode{} }}\personcity
+     \cv@some{\personcountry}{, \personcountry}}%
+   \cv@line{\persongithub}{\cv@link{\persongithuburl}{\persongithub}}%
+   \cv@line{\personwebsite}{\cv@link{\personwebsiteurl}{\personwebsite}}%
+   \cv@line{\personextra}{\personextra}}}
 
 % The header of the first style: the contact data on the right, then the name below it.
 \newcommand{\cvheader}{%
+  \begin{minipage}[t]{0.48\textwidth}
+    \vspace*{-0.2em}
+  \end{minipage}
   \hfill
   \begin{minipage}[t]{0.48\textwidth}
     \raggedleft
     \cvcontact
-  \end{minipage}\par
+  \end{minipage}
+  \vspace{1.0em} \\
   \cvname
-  \vspace{0.9em}}
+  \vspace{0.9em}\par}
 
 % ---------- The sections, in the order of the region ----------
 % A section with no file in the personal folder and no empty file in latex/sections is left out.
 \newcommand{\cvsections}{%
   \@for\cv@section:=\regionsections\do{\InputIfFileExists{sections/\cv@section}{}{}}}
 
+% The heading of a job: the title, then the employer and, after a bar, the place and the dates.
+% A part with no text leaves no empty line and no bar.
+\newcommand{\cv@given}[2]{\if\relax\detokenize{#1}\relax\else#2\fi}
+% The dates are one box: they never break across two lines. A line that is too long breaks before the bar.
+\newcommand{\cv@datebreak}{\hskip 0pt plus 1fil\penalty5000\hskip 0pt plus -1fil\relax}
 \newcommand{\cvrole}[3]{
-  \textbf{\color{AccentTeal}#1}\\[0.5em]
-  \textbf{#2}{\color{TextGray}\,|\,#3}
+  \textbf{\color{AccentTeal}#1}\cv@given{#2#3}{\\[0.5em]
+  \textbf{#2}\cv@given{#3}{{\color{TextGray}\cv@datebreak\,|\,\mbox{#3}}}}
 }

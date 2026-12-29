@@ -164,6 +164,26 @@ Certificates and references are your files in `my/documents/`.
 | `python3 scripts/documents.py pick FILE... [--max-kb NUMBER]` | Print the path of each file to attach. Exit 1: attach none of them |
 | `python3 scripts/documents.py small` | Make a small version of each PDF, for a form with a size limit |
 
+### Add a source of your career
+
+A CV is one source of your career. You can have more: a profile on a network, a code account, a blog, articles, talks, a website, an older CV, a reference letter. Setup asks for them one time. To add one at a later time, tell the agent the link or the file, or run `python3 scripts/career_sources.py add KIND WHERE`. The agent reads it (`read N`), lists the facts that your CV does not have (`facts N`, `new`), and you confirm the list in one answer (`confirm`). Only then a fact counts: it is in `my/facts.md` with its origin. A fact that contradicts your CV is a question for you. A page that needs a login is not read: export it to a file or paste its text.
+
+### Change your contact data
+
+The header of the CV and of the letter shows your contact data. The data is in your profile, `my/profile.json`. The header shows your name in capital letters and the line below it. Then it shows these lines in grey, in this order: the email, the LinkedIn address, the phone, the city with the country, the GitHub address, the website, and each other line. The street and the postcode show above the city only when the rule `photo_personal_data` of your region has the value `address` = `full`. No shipped pack has this value: the header shows the city and the country. Each field but the name and the email is optional: an empty field prints nothing.
+
+| Command | What it does |
+|---|---|
+| `python3 scripts/setup_cv.py line <field> '<value>'` | Save one value and make `my/identity.tex` again, in one command. With no value: remove the field. Example: `python3 scripts/setup_cv.py line linkedin 'linkedin.com/in/<your name>'` |
+| `python3 scripts/settings.py set profile.person.<field> '<value>'` | Change or add one value. The fields: `name`, `email`, `phone`, `street`, `postcode`, `city`, `country_name`, `linkedin`, `github`, `website`, `tagline`. `country_name` is the country as the header prints it: with none, the header shows the name that the pack of your country gives |
+| `python3 scripts/settings.py set profile.person.extra '["<line 1>", "<line 2>"]'` | The other lines of the header, as one list: for example a portfolio or a second phone number |
+| `python3 scripts/settings.py clear profile.person.<field>` | Remove one field |
+| `python3 scripts/setup_cv.py identity` | Make `my/identity.tex` from the profile again. Run it after each change: the documents read the file, not the profile |
+
+Give an address with or without `https://`. The header shows it without, for example `linkedin.com/in/<your name>`. In the second style (`cvstyle_v2`, the default) it is plain grey text. In the first style (`cvstyle`) it is a blue link, and a click on it opens the full address.
+
+The line below the name (`profile.person.tagline`) is a default. Each application gets its own line, written for its ad from your facts: the line `\cvtagline{...}` in the CV and in the letter of the application. A CV with no such line shows the default.
+
 ## The tracker
 
 The tracker is the one record of your applications: one row for each. The default storage is `my/tracker.csv`. Never edit it by hand.
@@ -189,7 +209,7 @@ A Google Sheet can be the second storage of the tracker (built, not tested). The
 
 ## The timer
 
-The scheduled tracker update is one run each week, with no session open. It reads the replies in your job mail with four tools that only read, and it writes the stages into the tracker. Linux and WSL only. State: built, not tested. The accounts step of setup offers it, with "on" as the proposal, and `/setup timer` offers it at a later time.
+The scheduled tracker update is one run each week, with no session open. It reads the replies in your job mail with four tools that only read, and it writes the stages into the tracker. Linux and WSL only. State: built, not tested. Setup does not offer it before its one run on a real mailbox: you start it by name, with `/setup timer`.
 
 - The proposed time is friday at 18. You answer the proposal: ok, another day and hour, or later.
 - The run uses tokens of your plan. Its lines go to the file `tracker-update.log` in the folder `my/logs/`.
@@ -205,8 +225,8 @@ The mail connection of the session does not show the Spam folder. `python3 scrip
 
 Say that you have an interview. The skill `interview-simulator` reads the application, researches the employer, and writes one interview guide into the folder of the application, as Markdown and as a PDF.
 
-- You paste the profile text of each interviewer yourself. The agent never reads the page of a person on a network for careers.
-- `python3 scripts/interview_guide.py render FILE.md` makes the PDF. Exit 1: it was not made.
+- You paste the profile text of each interviewer yourself. The agent never reads the page of a person on a network for careers. When you give the link of a profile, the guide prints it beside the name of that person.
+- `python3 scripts/interview_guide.py render FILE.md` makes the PDF. Exit 1: it was not made. The guide has one font, Inter: when it is not installed, the command names it and how to install it, and it makes no PDF in another font.
 - `python3 scripts/interview_guide.py page URL` reads one web page through the page reader. Exit 1: the page was not read, and no other tool is tried for that host.
 
 ## Recruiters
@@ -217,8 +237,11 @@ The skill `positioning` positions you for a kind of role with no ad, and it writ
 python3 scripts/outreach.py check KIND FILE
 python3 scripts/outreach.py log --date DATE --firm FIRM --person PERSON --kind KIND
 python3 scripts/outreach.py list
+python3 scripts/outreach.py wait
 ```
 
+
+The last command prints the days that your region pack gives between the first email and a second email after no answer. The assessment of the skill lists six signals of readiness for a role at your level or higher, and its positioning statement has 3 to 5 sentences.
 `check` counts the words of one email against the limit of your region pack. KIND is `first`, `introduction` or `no_answer`. `log` adds one row to the contact log, `my/contact-log.csv`, after you sent the email.
 
 ## Labour law, for Germany only
@@ -236,6 +259,20 @@ Do not use the skill for the law of another country.
 
 `my/rules.md` holds your own rules. Each agent reads it last, and a rule there is stronger than a rule of the system. Three kinds of rule have no effect: a request to a host that is not read, a way around a block, and an invented fact. You write the file by hand. `python3 scripts/setup_rules.py show` prints the rules.
 
+## Your own changes
+
+Each change that is only for you has a place in the personal folder `my/`. The system reads that place first and its own file second. A change there stays after an update, and it never reaches the shared repo: git ignores `my/`. Change no file outside `my/` for yourself: the next update stops at such a change. Ask your assistant for the change: it writes the place and tells you where it is.
+
+| Kind of change | Place | How it works |
+|---|---|---|
+| The look of the documents: a style or a template | `my/latex/` | `python3 scripts/latex_build.py own cvstyle_v2.sty` copies the shared file there. Change the copy: a colour, a header line, an order of sections. Each compile uses it in place of the shared file, and its second line says which own files it used. `python3 scripts/latex_build.py template cv.tex` prints the template that an application starts from: your own one when it is there |
+| Your rules | `my/rules.md` | Each agent reads it last. A rule there is stronger than a rule of the system |
+| The words to use and to avoid | `my/words.md` | Two lists below the headings `## Use` and `## Avoid`, one word or phrase in each line that starts with `- `. The CV and the letter are written with the first list. The check of an application fails a document that holds a word of the second list |
+| The answers of forms | `my/profile.json`, the field `form_answers` | `python3 scripts/settings.py set profile.form_answers.<name> '<the answer>'` |
+| An own step of a command or a skill | `my/steps/<name>.md` | `<name>` is the name of the command or the skill, for example `apply` or `application-tailor`. The agent reads the file after the text of that command or skill, and does each step at the place that the file names |
+
+The example person shows one change of each kind: `examples/person-de/latex/cv.tex`, `examples/person-de/rules.md`, `examples/person-de/words.md`, the field `form_answers` of `examples/person-de/profile.json`, and `examples/person-de/steps/apply.md`.
+
 ## A new version
 
-Type `/update`. The tool stops when a tracked file has a local change, runs one pull, and then checks the personal folder and the settings. It writes nothing in `my/`. When a check fails, it shows the one command that returns to the commit before the update, and you decide.
+Type `/update`. The tool stops when a tracked file has a local change, runs one pull, and then checks the personal folder and the settings. It writes nothing in `my/`. When the new version changed a shared file that you replaced in `my/latex/`, or the text of a command or a skill that has own steps of yours in `my/steps/`, the tool names that file: your own file is still used, and you compare the two. When a check fails, it shows the one command that returns to the commit before the update, and you decide.

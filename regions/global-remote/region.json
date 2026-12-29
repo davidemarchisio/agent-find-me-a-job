@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "about": "The conventions of the pack for remote work at an employer that hires in many countries. No one country gives these conventions, so the list of countries holds the code ZZ, which is the code of no country: the user names this pack for such a job. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about such employers. The pack has no source list: setup builds the job sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
-  "pack_date": "2026-12-25",
+  "about": "The conventions of the pack for remote work at an employer that hires in many countries. No one country gives these conventions, so the list of countries holds the code ZZ, which is the code of no country: the user names this pack for such a job. The region builder (scripts/setup_region.py) made the file on 2026-12-25. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about such employers. The source list of the pack is the file sources.json of this folder: setup tests it on the computer of the user and looks for more sources. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-28",
   "paper": "a4",
   "date_format": "%Y-%m-%d",
   "section_order": [
@@ -78,11 +78,12 @@
       "state": "not confirmed"
     },
     "outreach_emails": {
-      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words. A second email after no answer waits 7 days or more after the first one.",
       "values": {
         "first_words": "150",
         "introduction_words": "120",
-        "no_answer_words": "80"
+        "no_answer_words": "80",
+        "second_email_days": "7"
       },
       "links": [],
       "state": "not confirmed"

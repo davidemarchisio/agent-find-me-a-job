@@ -27,6 +27,9 @@ The rules:
   `prepare` refuses a role that has a row of a sent application in the tracker.
 - An attachment is a file of the folder of the application, and no other file: no path, and no link
   to a file of another folder.
+- The CV and the letter go out under a name with the person, the employer and the role: `prepare`
+  copies cv.pdf and cover-letter.pdf to these names (scripts/latex_build.py, named) and attaches the
+  copies. The plain files stay in the folder.
 - The record email.json is checked again before each send.
 - This tool sends nothing itself and makes no request. `send` gives the email to the mail connection
   of the agent program. The script login of the alert reader is read-only: it cannot send.
@@ -49,6 +52,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import latex_build  # noqa: E402
 import settings  # noqa: E402
 import tracker  # noqa: E402
 from job_applied import NOT_SENT  # noqa: E402
@@ -152,6 +156,9 @@ def prepare(name, to, subject, language, company, role, attachments, text):
     record = {"to": to, "subject": " ".join(subject.split()), "body": text.strip(), "attachments": list(attachments),
               "company": company.strip(), "role": role.strip(), "state": PREPARED, "given": None}
     _check(folder, record)
+    # The employer gets each document under a name with the person, the employer and the role.
+    copies = latex_build.named(folder, record["company"], record["role"])
+    record["attachments"] = [copies.get(file, file) for file in record["attachments"]]
     if not re.fullmatch(r"[a-z]{2,3}", language):
         raise Refused("the language is not a code of two or three small letters")
     sign_off = _setting(f"profile.email.sign_off.{language}")
@@ -186,6 +193,11 @@ def send(name, call):
     """Give the email to call, one time for the email as it is now."""
     folder, record = _open(name)
     _send_is_on()
+    # A named copy is made again from its plain file, so that the document goes out as it is now.
+    for plain, copy in latex_build.names(record["company"], record["role"]).items():
+        if copy in record["attachments"] and not os.path.isfile(os.path.join(folder, plain)):
+            raise Refused("an attachment is not in the folder now: run prepare again")
+    latex_build.named(folder, record["company"], record["role"])
     mark = digest(folder, record)
     if record.get("given") == mark:
         raise Refused("this email was given to the mail connection before. When it went out, run sent. "

@@ -50,6 +50,7 @@ This version states no cost figure for a user. The section "What it costs" of `R
 - The cost grows with the number of sources and of ads.
 - When you reach the limit of your Claude plan, the session ends with no warning. Your work is saved after each part.
 - When usage credits are on in your account, work goes on at API prices. Check this before you start many applications.
+- A hook or a plugin of your own agent program runs in this folder too. Each one can add text and work to each step, and that costs context and tokens. The system switches none of them off. The start step of setup says how many there are, and `python3 scripts/setup_start.py agent names` prints their names, with the way to switch them off for this folder only.
 
 Where you see what was used:
 
@@ -65,7 +66,7 @@ The costly parts, and what holds them:
 | The agents search (agents in a browser) | The limit of the agents, and the ceiling of one agent |
 | The leakage sample | On with 3 sources a week: 3 more agents in each agents search. The limit of the agents holds it. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns it off |
 | One application | Nothing by default. The limit of applications of the week, when you set one |
-| The timer | The accounts step of setup offers it, with "on" as the proposal. Off until you say ok |
+| The timer | Setup does not offer it before its one run on a real mailbox: you start it by name, with `/setup timer`. Off until you say ok |
 
 ## The personal folder
 
@@ -76,10 +77,11 @@ The costly parts, and what holds them:
 | `my/profile.json` | The profile: your contact data, your targets, your limits and your preferences |
 | `my/computer.json` | The values of this computer: the system, the programs, the browsers, the ports |
 | `my/setup-state.json` | The marks of setup: a step set to "later", a step that must repeat |
+| `my/setup-faults.md` | The faults of the system that a setup session wrote down, with your words |
 | `my/rules.md` | Your own rules. Each agent reads them last |
 | `my/facts.md` | The confirmed facts of your career, each with its origin |
 | `my/sections/` | The career, as the sections of the CV. It is the master |
-| `my/identity.tex` | Your contact data for LaTeX. It is made from the profile: never edit it |
+| `my/identity.tex` | Your contact data for LaTeX. It is made from the profile: never edit it. After a change of the profile, `python3 scripts/setup_cv.py identity` makes it again |
 | `my/cv.tex` | The CV that setup makes. Its PDF is beside it |
 | `my/documents/` | Your CV file, your certificates and your references, with the document list |
 | `my/applications/` | One folder for each application: the ad, the CV, the letter |
@@ -92,7 +94,7 @@ The costly parts, and what holds them:
 | `my/legal/` | The cases of the labour-law skill |
 | `my/portfolio/` and `my/cowork/` | The two optional parts of setup |
 
-`scripts/settings.py` is the only place that knows a path. The variable `AFMAJ_MY` names another personal folder: the default is `my/` in the repo.
+`scripts/settings.py` is the only place that knows a path. The variable `AFMAJ_MY` names another personal folder: the default is `my/` in the repo. A scratch copy that `python3 scripts/scratch_copy.py make` makes holds your data too: it is in a folder of the temporary folder of the computer that only you can read, `python3 scripts/scratch_copy.py list` shows each copy, and `remove PATH` deletes one.
 
 The secrets are not in `my/` and not in the repo. A key or a login file of yours is in the folder `.config/agent-find-me-a-job` of your home folder, and you write it there yourself. A password, a key or a token never goes into the chat.
 
@@ -107,11 +109,11 @@ A value of yours leaves your computer in two cases only: in an application of yo
 | What | Where it goes | When |
 |---|---|---|
 | The text of your CV, of your profile and of each ad | The model provider | In each model call |
-| Your scoring rules and three facts of your profile (home, languages, pay floor) | The model provider | In each call of the scorer. The scorer never gets the CV |
-| A request for a page or a feed | The job source | When a reader reads a source that is on. The request carries one client name, no login and no cookie |
+| Your scoring rules and five facts of your profile (home, places, languages, pay floor, title levels) | The model provider | In each call of the scorer. The scorer never gets the CV |
+| A request for a page or a feed | The job source | When a reader reads a source that is on. The request carries one client name, no login and no cookie. One exception: the script readers of three of the five large job sites send their requests through a library of another author, and that library presents itself as the phone app of the site, with the network signature of a browser, or with the client name of a browser. This system cannot change these forms |
 | The address of each list page of a source that is read as a list page | The outside reader, a service of another company with no account | In each search, for each such source for which you picked no reader. `python3 scripts/setup_sources.py outside PACK ADDRESS off` reads that source with the local reader, and then nothing is sent |
-| An application | The employer | Only after your yes for that one submission |
-| An email | The address of the ad | Only when you switched sending on, and after your yes to that one email |
+| An application | The employer | When the application command submits the form, after its checks. This is on by default. With `profile.apply.submit` on `off`, you submit the form yourself |
+| An email of an application | The address of the ad | When the ad asks for an email and the session has a mail connection. This is on by default. With `profile.email.send` on `off`, nothing is sent by email |
 | The PDF files of your applications | A folder that you named | Only when you turned on the copy hook of the part "cowork" |
 | A read request to your mailbox and your calendar | Your mail service | Only after your yes to "May I read your job mail?" |
 
@@ -119,6 +121,7 @@ What stays on your computer but outside `my/`:
 
 - **The session logs of Claude Code** hold the text of your CV and of the ads. They are in the home folder. A backup or a copy of the home folder holds them too.
 - The profile of the form browser, with the sessions of the portals that you signed in to.
+- **The memory of your agent program**, when you use one. The memory tools, the hooks, the plugins and the settings of your agent program are your own setup: the system switches none of them off. A memory tool can keep a value of yours in its own place. When your memory tool shares its notes with other people, keep your values out of a shared note.
 
 ## What a model call can see
 
@@ -136,3 +139,5 @@ Two callers name tools. A search agent in a browser gets the shell tool for the 
 ## When you report a fault
 
 Never send the folder or a run log. Send the output of `/setup check` and your own words. That output holds field names only and no value of yours.
+
+A setup session repairs no fault of the system, and it changes no file outside `my/`. When you name a fault in setup, or a step finds one, the session notes it and goes on. The notes are in the file `my/setup-faults.md`: one note for each fault, with the day, the step, what is wrong, and your words. `python3 scripts/setup_state.py faults` gives their count. Read the file, remove what you do not want to share, and send it with the output of `/setup check`.

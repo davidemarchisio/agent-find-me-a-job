@@ -27,13 +27,13 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 
 - The settings files are `my/profile.json`, `my/computer.json` and `my/setup-state.json`. A region pack has `region.json` and `sources.json` in `my/region/<pack>/`.
 - A tool asks `settings.path(name)` for a place and `settings.get(key)` for a value. No tool builds a path of the personal folder by itself.
-- The variable `AFMAJ_MY` names the personal folder. The default is `my/` in the repo. Each test sets it to a folder of its own.
+- The variable `AFMAJ_MY` names the personal folder. The default is `my/` in the repo. Each test sets it to a folder of its own. For a test by hand on the data of a personal folder, `python3 scripts/scratch_copy.py make` copies that folder and prints the line that sets the variable; `python3 scripts/scratch_copy.py remove PATH` deletes the copy, and refuses each path that is no copy of its own.
 - The default block of the file holds the values that belong to no user: the model names, the loop sizes, the start values of the limits.
 - A value of one computer (a path, a port, a device ID, a browser) is in `my/computer.json`. `scripts/test_fixed_values.py` fails on such a value in a shared file.
 
 ### Setup
 
-`.claude/commands/setup.md` holds the nine steps. The step `forms` saves its answers with `scripts/settings.py`. Each other step has a tool: `scripts/setup_start.py`, `scripts/setup_computer.py`, `scripts/setup_cv.py` with `scripts/setup_interview.py`, `scripts/setup_pack.py` or `scripts/setup_region.py`, `scripts/setup_targets.py` with `scripts/setup_rules.py`, `scripts/setup_sources.py` with `scripts/setup_limited.py` and `scripts/setup_scores.py`, `scripts/setup_browser.py`, and `scripts/setup_trial.py`.
+`.claude/setup-text.md` holds the nine steps. The command file `.claude/commands/setup.md` is short: a session loads the text in parts with `python3 scripts/setup_state.py text PART`, so that a setup run fits into one session (`text sizes` prints the size of each part). The step `forms` saves its answers with `scripts/settings.py`. Each other step has a tool: `scripts/setup_start.py`, `scripts/setup_computer.py`, `scripts/setup_cv.py` with `scripts/setup_interview.py`, `scripts/setup_pack.py` or `scripts/setup_region.py`, `scripts/setup_targets.py` with `scripts/setup_rules.py`, `scripts/setup_sources.py` with `scripts/setup_limited.py` and `scripts/setup_scores.py`, `scripts/setup_browser.py`, and `scripts/setup_trial.py`.
 
 - `scripts/setup_state.py` gives the state of each step. The state comes from the files of the personal folder. The state file holds what they cannot show: a step set to "later", a step that must repeat, the days of the approvals and the accepts, and the values of the trial.
 - Each part is recorded as a commit in the repo of the personal folder. So a later part can tell if the user edited a file.
@@ -93,10 +93,10 @@ The scorer gets the scoring rules and three facts of the profile, never the CV. 
 
 A pack is a folder of `regions/` with one or two files:
 
-- `region.json`: the conventions. Fields that a script reads: `countries` (the country codes that the pack is for), `country_names`, `paper`, `date_format`, `week_start`, `latex_language`, `section_order`, `page_limits`, `documents`, the word lists (`posted_words`, `closed_words`, the words for no pay, the login words, the city names) and the phrase lists (`avoid_phrases`, `gap_phrases`, `offer_phrases`). The block `rules` holds one rule for each topic: its text, its links and its state, "confirmed" or "not confirmed".
-- `sources.json`: the job sources, and the state of the region of the last test. `regions/de/` and `regions/uk/` have one.
+- `region.json`: the conventions. Fields that a script reads: `countries` (the country codes that the pack is for), `country_names`, `header_country` (the country as the header of a document prints it, in the language of the documents), `paper`, `date_format`, `week_start`, `latex_language`, `section_order`, `page_limits`, `documents`, the word lists (`posted_words`, `closed_words`, the words for no pay, the login words, the city names) and the phrase lists (`avoid_phrases`, `gap_phrases`, `offer_phrases`, `move_phrases` for an offer to move, and `headline_avoid` for the short forms of a job title that have two meanings in the region). The block `rules` holds one rule for each topic: its text, its links and its state, "confirmed" or "not confirmed".
+- `sources.json`: the job sources, and the state of the region of the last test. `regions/de/`, `regions/uk/`, `regions/it/` and `regions/global-remote/` have one.
 
-Four more files of `regions/` hold shipped data for each pack: `regions/default-rules.json` (the careful default and the value names of each topic), and the word lists `regions/ad-words.json`, `regions/language-words.json` and `regions/login-words.json`.
+Five more files of `regions/` hold shipped data for each pack: `regions/default-rules.json` (the careful default and the value names of each topic), the word lists `regions/ad-words.json`, `regions/language-words.json` and `regions/login-words.json`, and `regions/guard-phrases.json` (the phrases of the check for instructions in an ad; a pack adds those of its language in the field `guard_phrases`).
 
 Setup copies a shipped pack to `my/region/<pack>/` one time. Each change of the user is saved in the copy. No command writes into `regions/`.
 
@@ -109,7 +109,7 @@ The region builder makes a pack for a country with no shipped pack. It makes the
 3. Follow `.claude/commands/setup-region.md`. The agent finds the pages and writes the text of each rule. The tool reads each page (`fetch`), keeps the record, sets the state of each rule (`rule`), and saves after each rule.
 4. A rule needs links of two hosts to be "confirmed". If not, the tool saves the careful default of the topic.
 5. `python3 scripts/setup_region.py end PACK` gives each topic with no rule its careful default, and saves the values that the scripts need.
-6. For the sources, follow the sources step of `.claude/commands/setup.md` with `python3 scripts/setup_sources.py start PACK`.
+6. For the sources, follow the sources step of `.claude/setup-text.md` with `python3 scripts/setup_sources.py start PACK`.
 7. Copy `region.json`, and `sources.json` when it holds sources that work, to `regions/<pack>/`. Add each new file to the approved list. A pack file holds no value of a person.
 8. Run the tests. `scripts/test_setup_pack.py` and `scripts/test_setup_region.py` test the two tools of the region step.
 
@@ -145,7 +145,7 @@ A source of the reader type `api` or `pages` with none of the three fields gets 
 
 Such a reader is a file of `optional/restricted-sources/`. The base install imports no code of that folder: the search runs the file as a command.
 
-1. The file has the name of the source, as `RESTRICTED` of `scripts/sources.py` holds it. It has two commands: `search PACK DAYS` prints one status line as JSON, then one JSON line for each lead. `page URL` prints the status and the text of one job page, and ends with exit 3 after a block or a refusal.
+1. The file has the name of the source, as `RESTRICTED` of `scripts/sources.py` holds it. It has three commands: `search PACK DAYS` prints one status line as JSON, then one JSON line for each lead. `test PACK DAYS` prints the same for the test of setup: the first title only, and `conditions.TEST_JOBS` jobs at most. Setup stops it after 120 seconds. `page URL` prints the status and the text of one job page, and ends with exit 3 after a block or a refusal.
 2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal counts for its one request and has no way around it, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
 3. Add one file to `optional/restricted-sources/entries/`: the source entry that setup writes into the sources file of the user. `"default": true` makes the reader on by default.
 4. Add the fixed text of the source to `optional/restricted-sources/texts.json`. Setup shows it with the reader.
@@ -160,7 +160,7 @@ The scan refuses the reader strings of these sites in each file outside that fol
 python3 -B scripts/run_tests.py
 ```
 
-It runs each file `test_*.py` of `scripts/`, then of each folder of `optional/` that is there. Exit 0: each test passed. One file alone: `python3 -B scripts/test_limits.py`.
+It runs each file `test_*.py` of `scripts/`, then of each folder of `optional/` that is there. Each file runs in its own process, and as many files as the half of your processors run at the same time: `--jobs N` changes this number. The files in the list `ALONE` of the script start terminal sessions or a whole test run: they run one after the other at the end. Exit 0: each test passed. One file alone: `python3 -B scripts/test_limits.py`.
 
 - Most tools have a test file with their name: `scripts/tracker.py` has `scripts/test_tracker.py`. The head of many tools names its test.
 - The tests run on invented data: the example persons of `examples/`, and answers in the form of the real services. No test makes a request to a job source.
@@ -179,6 +179,15 @@ Tests that keep the texts true:
 | `scripts/test_writes.py` | A command writes only to the named places of `scripts/write-places.json` |
 | `scripts/test_licence.py` | The third-party notices and the two permissions of the README |
 | `scripts/test_example.py` | The example persons |
+
+## The block on a write of a session
+
+A session for a user writes the personal folder only. `.claude/settings.json` calls `scripts/write_guard.py` before each call of a write tool of Claude Code. The hook refuses a write to a file of the system with one line: the cause, and the command that writes the fault down for the user. A write to the personal folder, to a file that git ignores and to a folder outside this folder passes.
+
+- The block is on in a folder that holds a personal folder. A clone with no personal folder is the clone of a developer, and it has no block. The tests and the git hooks need no value.
+- A developer with a personal folder in the clone sets one value in the environment of the session: `AFMAJ_DEVELOPER=1`. Each other value leaves the block on.
+- The hook is a part of the settings file of this folder. It changes nothing in the setup of the agent program outside this folder.
+- Where the block does not work: the hook checks no write that a command of the shell makes, and OpenCode does not read the hooks of the settings file. There, only the rule of the setup text holds.
 
 ## The hooks and the privacy check
 
@@ -209,6 +218,12 @@ When the scan refuses a common word of your text, change your wording.
 A version is one release commit, and its name is its date. `CHANGELOG.md` has one entry for each version, with the date, the changes and the line "What you must do". The newest version is first. `scripts/setup_check.py` prints the newest date as the version, and `/update` takes a new version with one pull.
 
 The release tool is not a file of this repo. In the build of this version, a script outside the repo made the release commit from a commit that passed the checks. So this repo holds no command for a release: see `states.md`.
+
+One step comes before each release: the parity check. `python3 -B scripts/test_parity_check.py` runs it on the example application, and the whole suite runs it too. It compares the compiled documents with `scripts/parity-expectations.json`: the header, the order of the sections, the form of a job, the letter, the names of the PDF files and three rules of the content. A change of a template, a style, a pack or the tailor skill that changes the look fails here, with one line for each difference. Change the expectations file only when the owner of the look asks for another look.
+
+A second step comes before each release: the practice run of setup. The tests run each tool alone, and no test goes through setup from the first step to the trial as a session does. In a practice run, one agent runs the whole setup for an invented person, with a CV file of the examples, on a scratch copy of the personal folder, and a second agent answers each screen from a fixed answer script. Run 1 is for a country with no shipped pack, and run 2 is for a shipped pack. `practice-run.md` is the procedure, and `practice-run-answers.md` is the answer script. The report lists each fault with its step, what happened and what the product must do. A fault of the run is not repaired in the run: it becomes a task. After the run, write its date and the count of its open faults into `states.md`, "The practice run of setup". A release with an open fault of the last run says so in its entry of `CHANGELOG.md`.
+
+To compare two applications for the same ad, for example one of an older setup and one of this system, run `python3 scripts/parity_check.py counts <first folder> <second folder>`. It reads the PDF files that are in the two folders: a file whose name starts with "cv" and one whose name starts with "cover". It prints the pages, the headings, the list lines and the words of each, and each count that differs. It prints numbers only, so the output holds no text of a CV. For the rules of the look, run `python3 scripts/parity_check.py check <folder>` on the folder of an application of this system.
 
 ## Third-party code
 

@@ -5,7 +5,13 @@ Commands:
   setup_start.py login                 exit 1 with the stop message, when Claude Code runs with an API key
   setup_start.py repo                  make the personal folder and its own repo, with a local identity
   setup_start.py system                find the system and save it: linux, wsl, macos or windows
-  setup_start.py script cv SOURCE      the script of the CV; it is saved. Exit 3: the script is not Latin
+  setup_start.py agent                 two lines: how many hooks and plugins of the user's own agent program run here,
+                                       and that the user needs to do nothing
+  setup_start.py agent names           one line: their names, and how the user switches them off for this folder
+  setup_start.py take FILE             copy the CV file of the user into the folder of the documents; it prints the copy
+  setup_start.py script cv SOURCE      the script of the CV; it is saved. Exit 3: the script is not Latin. A second line
+                                       names the language of the text, from the common words of the languages of
+                                       regions/. It is not saved, and it can be "not known"
   setup_start.py script language TEXT  the script of a language, from its name in its own writing. Exit 3: not Latin
   setup_start.py off SCRIPT            switch off the search and the documents in that script, after the "ok" of the user
 
@@ -18,6 +24,10 @@ works also when the home folder has no git settings.
 
 The kind of login comes from the program `claude` (auth status) and from the two variables of the
 environment that hold a key. Only the name of the method is read. No output holds a value of the user.
+
+`agent` reads two settings files of Claude Code: the file of the user in the home folder, and the local
+file of this folder. It reads the names of the hook events and of the plugins that are on. It changes
+no file: the setup of the agent program belongs to the user.
 
 Test: python3 scripts/test_setup_start.py
 """
@@ -41,6 +51,17 @@ STOP = """Setup stops here: Claude Code runs with an API key, not with a Claude 
 This system is built for a Claude plan. With a key, each search and each application is paid at API prices, and the limits of this system do not count that cost.
 What to do: log in with your Claude plan (type /login), then type /setup again."""
 NO_REPO = "the personal folder has no repo of its own: run `python3 scripts/setup_start.py repo` first"
+
+
+NO_AGENT_PARTS = "your agent program: no hook and no plugin of your own found for this folder"
+AGENT_COUNTS = ("Your agent program also runs {found} of your own in this folder (a hook is a command that your agent program "
+                "starts by itself). Setup changes none of them.\nYou need to do nothing. To see their names and how to switch "
+                "them off for this folder, type \"show my hooks\".")
+AGENT_PARTS = ("your agent program runs {found} of your own in this folder too. Setup changes none of them. "
+               "Each one can add text and work to each step of setup, and that costs context. "
+               "To switch a plugin off for this folder only, write \"enabledPlugins\": {{\"NAME\": false}} into the file "
+               ".claude/settings.local.json. Hooks have one switch for all of them: \"disableAllHooks\": true in the same file; "
+               "it stops the write guard of this system too")
 
 
 class StartError(Exception):
@@ -93,6 +114,62 @@ def system():
     return name
 
 
+def agent(home=None, root=None, names=False):
+    """Two lines: the number of the hook events and of the plugins of the user that run in this folder. With names,
+    one line with each name and the way to switch them off. Nothing is changed."""
+    read = []
+    for folder, name in ((home or os.path.expanduser("~"), "settings.json"), (root or settings.ROOT, "settings.local.json")):
+        try:
+            with open(os.path.join(folder, ".claude", name), encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError):
+            return f"your agent program: the settings file {name} cannot be read, so its hooks and plugins are not checked. Setup goes on"
+        read.append(data if isinstance(data, dict) else {})
+    user, local = read
+    def part(data, name):  # a value of another form counts as no value
+        return data[name] if isinstance(data.get(name), dict) else {}
+    off = local.get("disableAllHooks") or user.get("disableAllHooks")
+    events = sorted({event for data in read if not off for event, entries in part(data, "hooks").items()
+                     if isinstance(entries, list) and any(isinstance(entry, dict) and entry.get("hooks") for entry in entries)})
+    plugins = {**part(user, "enabledPlugins"), **part(local, "enabledPlugins")}
+    on = sorted(name for name, state in plugins.items() if state is True)
+    if not events and not on:
+        return NO_AGENT_PARTS
+    count = lambda group, word: f"{len(group)} {word}{'' if len(group) == 1 else 's'}"  # noqa: E731
+    if names:
+        return AGENT_PARTS.format(found=" and ".join(f"{count(group, word)} ({', '.join(group)})" for group, word in (
+            (events, "hook event"), (on, "plugin")) if group))
+    return AGENT_COUNTS.format(found=" and ".join(
+        ([f"hooks for {count(events, 'event')}"] if events else []) + ([count(on, "plugin")] if on else [])))
+
+
+def take(source):
+    """Copy the CV file of the user into the folder of the documents. It gives the path of the copy."""
+    _guarded()
+    if not os.path.isfile(source) and shutil.which("wslpath"):  # a path in the form of Windows
+        done = subprocess.run(["wslpath", "-u", source], capture_output=True, text=True)
+        source = done.stdout.strip() or source
+    if not os.path.isfile(source):
+        raise StartError("no file at this path: give the full path of the CV file")
+    target = os.path.join(settings.path("documents"), os.path.basename(source))
+    try:
+        with open(source, "rb") as f:
+            content = f.read()
+        if os.path.exists(target):
+            with open(target, "rb") as f:
+                if f.read() != content:
+                    raise StartError("a file with this name is in the folder of the documents already, with another content: give the file another name")
+            return target
+        os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+        with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(content)
+    except OSError as problem:
+        raise StartError(f"the file cannot be copied ({type(problem).__name__})") from None
+    return target
+
+
 def _text(source):
     """The text of the source: of a file when the source names one, if not the source itself."""
     if not os.path.isfile(source):
@@ -101,7 +178,8 @@ def _text(source):
     try:
         if kind == ".docx":
             with zipfile.ZipFile(source) as f:
-                return re.sub(r"<[^>]+>", " ", f.read("word/document.xml").decode("utf-8"))
+                # the end of a paragraph is the end of a line: a later check compares the lines
+                return re.sub(r"<[^>]+>", " ", f.read("word/document.xml").decode("utf-8").replace("</w:p>", "\n"))
         if kind == ".pdf":
             if not shutil.which("pdftotext"):
                 raise StartError("no program reads this PDF yet: read the file yourself and give 20 lines of its text in place of the file")
@@ -122,6 +200,22 @@ def script(what, source):
     if what == "cv":
         settings.set("profile.document_script", name)
     return name
+
+
+def language(text):
+    """The language of a text, or None when its common words name none of the languages of regions/ clearly."""
+    folder, lists = os.path.join(settings.path("repo"), "regions"), {}
+    for place in ("language-words.json", *(os.path.join(name, "region.json") for name in sorted(os.listdir(folder)))):
+        try:
+            with open(os.path.join(folder, place), encoding="utf-8") as f:
+                lists.update(json.load(f).get("language_words", {}))
+        except OSError:  # a file of the folder is no pack
+            continue
+    words = re.findall(r"[^\W\d_]+", text.casefold())
+    share = {name: sum(word in common.casefold().split() for word in words) / max(len(words), 1) for name, common in lists.items()}
+    best = max(share, key=share.get)
+    # Spanish shares most common words with Portuguese and has none of these letters.
+    return best if share[best] >= 0.15 and (best != "Portuguese" or re.search("[ãõç]", text.casefold())) else None
 
 
 def off(name):
@@ -154,9 +248,15 @@ def main(args):
             name = system()
             settings.set("computer.system", name)
             print(f"system: {name}")
+        elif len(args) == 2 and args[0] == "take":
+            print(f"copied: {take(args[1])}")
+        elif args in (["agent"], ["agent", "names"]):
+            print(agent(names=len(args) == 2))
         elif len(args) == 3 and args[0] == "script" and args[1] in ("cv", "language"):
             name = script(args[1], args[2])
             print(f"script: {name}")
+            if args[1] == "cv" and name == text_script.LATIN:
+                print(f"language: {language(_text(args[2])) or 'not known. Read the first lines of the text to name it'}")
             if name != text_script.LATIN:
                 print("not Latin: show the fixed message of the start step")
                 return 3
@@ -175,4 +275,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

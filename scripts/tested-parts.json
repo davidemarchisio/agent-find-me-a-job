@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "about": "The parts of setup that work on the mailbox of a user, each with the day of its one run on a real mailbox. A part with no day had no such run: setup does not offer it, and it runs only when the user starts it by its name. scripts/setup_state.py reads this file with the command tested. Write a day here only after a run on a real mailbox, and name the run in docs/states.md.",
+  "parts": {
+    "job-mail": {
+      "tested": "2026-12-28",
+      "what": "the question for the job mail, the senders of the alert emails and the read test of the alert reader"
+    },
+    "labels": {
+      "tested": null,
+      "what": "the mail labels of the job mail and the skill label-job-emails"
+    },
+    "tracker-timer": {
+      "tested": null,
+      "what": "the scheduled tracker update"
+    }
+  }
+}

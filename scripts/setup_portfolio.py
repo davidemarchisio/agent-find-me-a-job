@@ -11,8 +11,12 @@ Commands:
 The rules:
 - The templates hold no content: each word in capital letters is a place for a fact of the user.
 - The main file reads one project for each line \\portfolioproject{NAME}, between its two marks.
+- The look is the style latex/portfoliostyle.sty: the header has the name and one line for this
+  portfolio on the left, and the contact data of the profile on the right. A project follows the
+  project before it on the same page. A line \\portfoliogroup{HEADING} in the main file starts a group.
 - A PDF passes when it compiles and keeps the page limit. The command also says how many
-  project files still hold a word in capital letters of the template: such a portfolio is not finished.
+  project files still hold a word in capital letters of the template, and if the header of the main
+  file still holds the words of the template: such a portfolio is not finished.
 - The page limit is the entry "portfolio" of the page limits of the region. With no entry,
   the limit is one page for each project. A portfolio that is longer does not pass: cut text.
 
@@ -32,7 +36,9 @@ NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LINE = re.compile(r"^[ \t]*\\portfolioproject\{([^}]*)\}", re.M)
 END = "%% projects end"
 END_LINE = re.compile(r"^%% projects end[ \t]*$", re.M)
-FIELDS = re.compile(r"\{(?:TITLE|ROLE|PERIOD|CONTEXT|PROBLEM|WORK|RESULT|METHODS|PROOF)\}")  # the words of the project template
+# The words of the project template, and the line of the header of the main template. A comment line is not read.
+FIELDS = re.compile(r"(?m)^[^%\n]*\b(?:TITLE|TYPE|ROLE|DURATION|LOCATION|SCOPE|CUSTOMERS|DESCRIPTION|FEATURES|TECHNOLOGY|SKILLS|RESULTS)\b")
+HEADER = re.compile(r"(?m)^[^%\n]*LINE OF THE PORTFOLIO")
 
 
 class PortfolioError(Exception):
@@ -111,6 +117,9 @@ def main(args):
             print(f"passed: {MAIN[:-4]}.pdf in the portfolio folder, pages: {count}")
             if unfilled():
                 print(f"not finished: {unfilled()} project file(s) still hold a word in capital letters of the template")
+            if HEADER.search(_read()):
+                print("not finished: the header of the main file still holds the words of the template: write the line "
+                      "of this portfolio in \\portfolioheader{...}")
         else:
             print(__doc__.strip(), file=sys.stderr)
             return 2
@@ -124,4 +133,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

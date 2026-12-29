@@ -7,9 +7,11 @@ their place. The real run is the command python3 scripts/clean_computer.py.
 Run: python3 scripts/test_clean_computer.py
 """
 import contextlib
+import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
 import clean_computer  # noqa: E402
 
+OWN = (("copy",), ("library",))  # the steps that are no script of scripts/
 # A stand-in script: it writes its name, its arguments, its variables and the names in the home folder.
 STAND_IN = """import json, os, sys
 with open(os.path.join(os.environ["HOME"], "..", "log"), "a") as f:
@@ -41,7 +44,7 @@ class RunTest(unittest.TestCase):
         self.write("examples/person-de/profile.json", "{}")
         self.write("examples/person-de/computer.json", "{}")
         self.write("examples/person-de/sections/a.tex", "a")
-        for name in {step[0] for step in clean_computer.STEPS if step != ("copy",)}:
+        for name in {step[0] for step in clean_computer.STEPS if step not in OWN}:
             self.write(f"scripts/{name}", STAND_IN.replace("FAIL", "0"))
 
     def write(self, path, text):
@@ -68,9 +71,26 @@ class RunTest(unittest.TestCase):
         code, out, log = self.run_it()
         self.assertEqual(code, 0, out)
         self.assertIn("PASS", out)
-        steps = [step for step in clean_computer.STEPS if step != ("copy",)]
+        steps = [step for step in clean_computer.STEPS if step not in OWN]
         self.assertEqual([(name, *args) for name, args, *_ in log], [tuple(step) for step in steps])
-        self.assertEqual(steps[-2:], [("setup_check.py",), ("run_tests.py",)])
+        self.assertEqual(clean_computer.STEPS[-4:], (("setup_check.py",), ("setup_sources.py", "start"), ("library",), ("run_tests.py",)))
+
+    @unittest.skipUnless(importlib.util.find_spec("ensurepip"), "needs the package that makes a Python environment")
+    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, clean_computer.LIBRARY)), "needs the optional part")
+    def test_the_library_goes_into_the_environment_of_the_clone_also_with_a_python_that_refuses_packages(self):
+        repo, home = os.path.join(self.folder, "repo"), os.path.join(self.folder, "home")
+        os.mkdir(home)
+        for name in ("scripts", "optional", "regions"):
+            shutil.copytree(os.path.join(ROOT, name), os.path.join(repo, name))
+        shutil.copytree(os.path.join(ROOT, "examples", "person-de"), os.path.join(repo, "my"))
+        env = {"PATH": os.environ["PATH"], "HOME": home}
+        done = subprocess.run([sys.executable, "-B", "scripts/setup_sources.py", "start"], cwd=repo, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        # A Python that refuses each package outside a project environment: the setting of the installer for this.
+        self.assertEqual(clean_computer.library(repo, self.folder, {**env, "PIP_REQUIRE_VIRTUALENV": "1"}), 0)
+        shown = subprocess.run([sys.executable, "-B", os.path.join(clean_computer.LIBRARY, "install_script_reader.py")],
+                               cwd=repo, env=env, capture_output=True, text=True)
+        self.assertEqual(shown.stdout.strip(), "installed")
 
     def test_a_command_gets_the_path_and_the_new_home_folder_only(self):
         with mock.patch.dict(os.environ, {"AFMAJ_MY": "elsewhere", "GIT_CONFIG_GLOBAL": "elsewhere"}):

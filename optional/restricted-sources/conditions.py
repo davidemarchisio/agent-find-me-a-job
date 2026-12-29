@@ -67,6 +67,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts"))
 import job_fetch  # noqa: E402
 import page_decode  # noqa: E402
@@ -77,6 +78,7 @@ import sources  # noqa: E402
 WAIT = 1.0  # the least seconds between two requests of one door
 LEAST = {"arbeitsagentur": 0.3}  # a source with its own least wait: the search interface of the agency
 ENTRY_HOST_ONLY = ("arbeitsagentur",)  # a source whose door opens the host of its entry only: no script reads its website
+TEST_JOBS = 10  # the jobs that the test of setup asks a reader for, with one title: the command "test" of a reader
 RATE, RATE_WAIT, SLOW = 429, 10.0, 3.0  # "too many requests": the wait before the one new try, and the wait after it
 SCRIPT_READERS = ("api", "pages")  # the reader types that open an address by a door
 RECORD = "restricted-sources.json"  # in the folder of the logs

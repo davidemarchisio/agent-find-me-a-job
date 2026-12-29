@@ -12,7 +12,7 @@ Time: short. The user answers one proposal.
 
 The accounts step of setup runs this part in its main order, and `/setup timer` runs it alone at a later time. The proposal is: on. The tool is `scripts/tracker_timer.py`. Run each command as one plain command from the root of the repo.
 
-This part is built and not tested: no run of it had a real mail account, and no timer of it ran on a computer. Say this to the user at the start.
+Setup offers this part only after its one run on a real mailbox: `python3 scripts/setup_state.py tested tracker-timer` ends with exit 0 then. With exit 1, the accounts step does not run this part, and it runs only when the user types `/setup timer`. Then say one time, at the start: "This is the first run of the timer on a real mailbox. Tell me what it does wrong."
 
 ## Rules
 
@@ -43,7 +43,7 @@ The proposed time is friday at 18: the end of a working week, when the replies o
 
 ## Step 3. What the user must know, and the proposal
 
-Tell the user, before the proposal:
+Tell the user two sentences only, before the proposal: "One time each week, I read the replies to your applications in your job mail and write them into the tracker. The run only reads your mail, and it uses tokens of your plan." Then show the proposal, and add: "Type 'more' to read the details first." Show the list below only when the user types "more" or asks a question about the timer:
 
 - Each week at that time, a run reads the job mail and the calendar with four tools that only read. It has no shell and no file tool. It cannot label, move, answer or delete a mail.
 - The run uses tokens of the plan of the user. Its count is in the token record, with the source `tracker-timer`.
@@ -52,7 +52,7 @@ Tell the user, before the proposal:
 - The run writes its lines to the file `tracker-update.log` in the logs folder of the personal folder.
 - `/setup timer off` removes the timer.
 
-Then show the proposal: "The timer for the tracker update: on, each friday at 18. (ok / change / later)"
+The proposal: "The timer for the tracker update: on, each friday at 18. (ok / change / later)"
 
 - "ok": go to step 4 with the proposed time.
 - "change": take the day and the hour of the user, and go to step 4. When the user wants no timer, stop: nothing was written.
@@ -72,4 +72,4 @@ The tool writes the two units of the user with the real paths of this computer, 
 ## Report
 
 - The state of the timer: on with its day and hour, or off.
-- That the part is built and not tested.
+- When this was the first run on a real mailbox: what worked and what did not.

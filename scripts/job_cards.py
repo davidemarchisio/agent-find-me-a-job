@@ -9,6 +9,12 @@ with no such field it is year-month-day. The language in a card title is a langu
   python3 scripts/job_cards.py <card id> [database]    print the saved row of a card as JSON; exit 1: no row.
                                                        In fit_reasons a strength is shown only with its origin
                                                        in the scoring rules; not_shown counts the others
+  python3 scripts/job_cards.py show <card id>          print one job in full: its score or the reason of its drop,
+  python3 scripts/job_cards.py show --job <number>     the five parts, the reasons, the flags with the sentence of
+                                                       the ad, the links and the text of the ad. Exit 1: no such job
+  python3 scripts/job_cards.py jobs [<words>]          each saved job on one line, with its number for `show --job`;
+                                                       with words: only the jobs that hold each word in the title,
+                                                       the employer, the place or the reason of the drop
   python3 scripts/job_cards.py needs-check [database]  print the roles that the user must judge by hand
   python3 scripts/job_cards.py send-after              move each card that a company spacing limit held back in
                                                        the horizon "later", and whose day "send after" has
@@ -268,6 +274,35 @@ def row_for_card(db, card_id, rules=None):
     return row
 
 
+def show(db, card=None, number=None, rules=None):
+    """One saved job in full, by the number of its card or by its own number of job_list; None for no such job."""
+    import setup_scores  # here: the lines of a job are the ones of the score check
+    if not Path(db).exists():
+        return None
+    con = job_state.connect(db)
+    try:
+        where, value = ("card_id=?", str(card)) if card is not None else ("rowid=?", number)
+        row = con.execute(f"select rowid as number, * from jobs where {where} order by fit desc, rowid", (value,)).fetchone()
+    finally:
+        con.close()
+    return "\n".join(setup_scores.in_full(row["number"], row, setup_scores._rules() if rules is None else rules)) if row else None
+
+
+def job_list(db, words=""):
+    """One line for each saved job that holds each of the words: its number, its score or the reason of its drop,
+    the title, the employer and the place."""
+    import setup_scores
+    if not Path(db).exists():
+        return []
+    con = job_state.connect(db)
+    try:
+        rows = con.execute("select rowid as number, * from jobs order by rowid").fetchall()
+    finally:
+        con.close()
+    lines = [setup_scores._line(row["number"], row)[0] for row in rows]
+    return [line for line in lines if all(word in line.casefold() for word in words.casefold().split())]
+
+
 def send_after(board=board_cli, today=None, horizon=None):
     """The cards that a company spacing limit held back and whose day has come: each todo card in the
     horizon "later" whose notes name a day "send after" that is before today moves to the horizon that its
@@ -295,7 +330,8 @@ def send_after(board=board_cli, today=None, horizon=None):
 
 def needs_check(db):
     """The roles that the user must judge by hand: a hard requirement in an ad that the guard flagged (it can
-    be a false alarm), and the roles whose answer was of no use two times (score_failed: no pass scores them again)."""
+    be a false alarm), a title that names an excluded level while no sentence of the
+    ad shows the level, and the roles whose answer was of no use two times (score_failed: no pass scores them again)."""
     con = job_state.connect(db)
     try:
         return [{"status": r["status"], "company": r["company"], "title": r["title"], "url": next(iter(json.loads(r["urls"])), None),
@@ -309,6 +345,20 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__.strip(), file=sys.stderr)
         sys.exit(2)
+    settings.helped(__doc__)
+    if sys.argv[1] == "jobs":
+        print("\n".join(job_list(settings.path("database"), " ".join(sys.argv[2:]))) or "no such job")
+        sys.exit(0)
+    if sys.argv[1] == "show":
+        rest = sys.argv[2:]
+        by_number = rest[:1] == ["--job"]
+        value = rest[1] if by_number and len(rest) == 2 else rest[0] if len(rest) == 1 else ""
+        if not re.fullmatch(r"[0-9]{1,18}", value):
+            print(__doc__.strip(), file=sys.stderr)
+            sys.exit(2)
+        text = show(settings.path("database"), **({"number": int(value)} if by_number else {"card": value}))
+        print(text or "no such job", file=sys.stdout if text else sys.stderr)
+        sys.exit(0 if text else 1)
     db = sys.argv[2] if len(sys.argv) > 2 else settings.path("database")
     if sys.argv[1] == "send-after":
         print("\n".join(send_after()) or "no card to move")

@@ -104,9 +104,9 @@ class RunTestsTest(unittest.TestCase):
         with open(full, "w", encoding="utf-8") as f:
             f.write(PASS % passes)
 
-    def run_all(self):
-        code = "import sys, run_tests; sys.exit(run_tests.main(sys.argv[1]))"
-        return subprocess.run([sys.executable, "-B", "-c", code, self.root], capture_output=True, text=True,
+    def run_all(self, *more):
+        code = "import sys, run_tests; sys.exit(run_tests.main(sys.argv[1], *map(eval, sys.argv[2:])))"
+        return subprocess.run([sys.executable, "-B", "-c", code, self.root, *map(repr, more)], capture_output=True, text=True,
                               cwd=os.path.join(ROOT, "scripts"))
 
     def test_runs_scripts_and_each_optional_part(self):
@@ -116,7 +116,34 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(run_tests.folders(self.root), ["scripts", os.path.join("optional", "part")])
         done = self.run_all()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stderr.count("Ran 1 test"), 2)
+        lines = done.stderr.splitlines()
+        self.assertRegex(lines[0], r"^scripts/test_a\.py: 1 tests, [\d.]+ s, OK$")
+        self.assertRegex(lines[1], r"^optional/part/test_b\.py: 1 tests, [\d.]+ s, OK$")
+        self.assertRegex(lines[-2], r"^Ran 2 tests of 2 files in \d+ s$")
+        self.assertEqual(lines[-1], "OK")
+
+    def test_the_files_run_side_by_side_and_a_file_of_alone_runs_after_them(self):
+        # test_a and test_z wait for the mark of each other. test_batch needs the mark that test_z makes last.
+        exists, sleep = "__import__('os').path.exists", "__import__('time').sleep"
+        for jobs, tries, code in ((2, 300, 0), (1, 5, 1)):
+            meet = f"[open('%s', 'w').close(), any({exists}('%s') or {sleep}(0.1) for _ in range({tries})), {sleep}(0.5), open('%s', 'w').close()][1]"
+            self.write("scripts/test_a.py", passes=meet % ("a", "z", "a-end"))
+            self.write("scripts/test_batch.py", passes=f"{exists}('z-end')")
+            self.write("scripts/test_z.py", passes=meet % ("z", "a", "z-end"))
+            done = self.run_all(False, jobs)
+            self.assertEqual(done.returncode, code, done.stderr)
+            self.assertRegex(done.stderr.splitlines()[-4], r"^scripts/test_batch\.py: 1 tests, [\d.]+ s, OK$")
+            for mark in ("a", "z", "a-end", "z-end"):
+                os.remove(os.path.join(self.root, mark))
+
+    def test_a_failed_file_shows_its_report_and_its_name(self):
+        self.write("scripts/test_a.py", passes=False)
+        self.write("scripts/test_b.py")
+        done = self.run_all()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("AssertionError: False is not true", done.stderr)
+        self.assertEqual(done.stderr.splitlines()[-1], "FAILED: scripts/test_a.py")
+        self.assertIn("test_it", self.run_all(True).stderr)  # -v: each test has its line
 
     def test_failed_test_of_any_folder_fails_the_command(self):
         self.write("scripts/test_a.py")

@@ -1,5 +1,4 @@
 {
-  "autoMemoryEnabled": false,
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,6 +6,17 @@
           {
             "type": "command",
             "command": "python3 -B \"$CLAUDE_PROJECT_DIR/scripts/session_title.py\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/scripts/write_guard.py\""
           }
         ]
       }

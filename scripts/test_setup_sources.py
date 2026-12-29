@@ -11,6 +11,7 @@ import datetime
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,23 @@ class Case(unittest.TestCase):
 
     def run_value(self, name):
         return settings.get(f"sources.{PACK}.run.{name}")
+
+
+class Help(Case):
+    def test_the_help_gives_the_form_of_an_entry_for_each_reader_with_one_example_that_the_tool_saves(self):
+        text = self.run_tool("--help").stdout
+        examples = [json.loads(line.split("example:", 1)[1]) for line in text.splitlines() if line.strip().startswith("example:")]
+        kinds = [(one["reader"], one.get("ats") and "ats", (one.get("feed") or one.get("page") or {}).get("kind")) for one in examples]
+        self.assertEqual(kinds, [("api", None, "json"), ("api", None, "rss"), ("api", "ats", None), ("pages", None, "list"),
+                                 ("pages", None, "sitemap"), ("pages", None, "json"), ("browser", None, None)])
+        setup.start(today=TODAY)
+        for one in examples:  # each example is an entry that `add` saves as it is
+            setup.add(PACK, one)
+        self.assertEqual(len(self.saved()), len(examples))
+        for part in ("{q} works in the address of a feed of the kind json and of a page of the kinds list and json",
+                     '"link" of a list page and of a sitemap is a regular expression', "--links-page is an option of `test`, never of `read`",
+                     "One `read` serves one `test`"):
+            self.assertIn(part, " ".join(text.split()))
 
 
 class Start(Case):
@@ -408,27 +426,120 @@ class Test(Case):
     def test_an_ad_with_no_mark_does_not_count(self):
         setup.add(PACK, feed())
         setup.read_source(PACK, FEED, reader()[0])
-        result, _ = setup.test_source(PACK, FEED, {1, 2}, {1, 2, 3, 4, 5, 6}, check=pages(), today=TODAY)
-        self.assertIs(result["clauses"]["region"], False)
+        result, _ = setup.test_source(PACK, FEED, {1, 2}, {3, 4, 5, 6}, check=pages(), today=TODAY)
+        self.assertEqual((result["state"], result["ads"]), ("fails", 0))
 
     def test_a_test_needs_the_ads_of_this_source(self):
         setup.add(PACK, feed())
         with self.assertRaises(setup.SetupError):
             setup.test_source(PACK, FEED, check=pages(), today=TODAY)
 
-    def test_a_search_by_word_needs_a_link_of_the_site(self):
-        address = "http://feed-one/search?q={q}"
-        setup.add(PACK, feed(address))
+    def test_a_website_with_a_search_by_word_needs_a_link_of_the_site_and_an_interface_for_programs_needs_none(self):
+        address = "http://board-one/search?q={q}"
+        setup.add(PACK, entry(address, page={"kind": "list", "link": "x"}))
         setup.read_source(PACK, address, reader()[0])
-        with self.assertRaises(setup.SetupError):
-            setup.test_source(PACK, address, check=pages(), today=TODAY)
-        check = pages("See [cooks](http://feed-one/search?q=cook) and http://feed-one/about")
-        result, _ = setup.test_source(PACK, address, {1}, {1}, "http://feed-one/start", check=check, today=TODAY)
-        self.assertIs(result["clauses"]["address"], True)
-        setup.read_source(PACK, address, reader()[0])
-        result, _ = setup.test_source(PACK, address, {1}, {1}, "http://feed-one/start", today=TODAY,
-                                      check=pages("no link of the search here"))
-        self.assertEqual((result["clauses"]["address"], result["state"]), (False, "fails"))
+        with self.assertRaisesRegex(setup.SetupError, "--links-page URL"):
+            setup.test_source(PACK, address, {1}, {1}, check=pages(), today=TODAY)
+        for text, state in (("See [cooks](http://board-one/search?q=cook) and http://board-one/about", "works"),
+                            ("no link of the search here", "fails")):
+            setup.read_source(PACK, address, reader()[0])
+            result, _ = setup.test_source(PACK, address, {1}, {1}, "http://board-one/start", check=pages(text), today=TODAY)
+            self.assertEqual(result["state"], state)
+        setup.add(PACK, feed("http://feed-one/search?q={q}"))
+        setup.read_source(PACK, "http://feed-one/search?q={q}", reader()[0])
+        result, _ = setup.test_source(PACK, "http://feed-one/search?q={q}", {1}, {1}, check=pages(), today=TODAY)
+        self.assertEqual(result["state"], "works")
+
+    def test_with_no_numbers_the_filter_of_the_search_judges_the_ads(self):
+        setup.add(PACK, feed())
+        settings.set("profile.targets.titles", ["Nurse"])
+        jobs = [dict(one, title=title, url="http://feed-one/ad/%d" % n)
+                for n, (one, title) in enumerate(zip(ads(), ("Nurse (m/w/d)", "Cook", "Head nurse")))]
+        setup.read_source(PACK, FEED, reader(jobs=jobs)[0])
+        with mock.patch.object(setup.job_flags, "foreign", lambda place: False):
+            result, _ = setup.test_source(PACK, FEED, check=pages(), today=TODAY)
+        self.assertEqual((result["state"], result["ads"]), ("works", 2))
+
+    def warehouse(self, *jobs, places=("Musterstadt", "remote"), text="The full text."):
+        """A user who wants to lead a warehouse in one town, and no job of level 0: the result of one test of the filter."""
+        setup.add(PACK, feed())
+        settings.set("profile.targets.titles", ["Lagerleiter"])
+        settings.set("profile.targets.title_words", ["Lager"])
+        settings.set("profile.targets.levels", [{"level": 0, "words": ["Fachkraft", "Mitarbeiter"]}, {"level": 2, "words": ["Leiter"]}])
+        settings.set(setup.job_levels.EXCLUDED, [0])
+        settings.set("profile.places", list(places))
+        found = [dict(one, title=title, location=place, jd=text, url="http://feed-one/ad/%d" % n)
+                 for n, (one, (title, place)) in enumerate(zip(ads(), jobs))]
+        setup.read_source(PACK, FEED, reader(jobs=found)[0])
+        return setup.test_source(PACK, FEED, check=pages(), today=TODAY)[0]
+
+    def test_the_filter_uses_the_places_and_the_excluded_levels_of_the_user(self):
+        # a lead role in another town, and two roles of an excluded level in the town of the user: no ad that the search keeps
+        result = self.warehouse(("Lagerleiter", "Nordhausen"), ("Lagermitarbeiter", "Musterstadt"),
+                                ("Fachkraft für Lagerlogistik", "Musterstadt"))
+        self.assertEqual((result["state"], result["ads"]), ("fails", 0))
+        self.assertEqual(result["why"], "none of its 3 ads fits: 1 for your titles, 2 in your region, none with both")
+        self.assertNotEqual(source_works.region_state(self.saved()), "ready")
+
+    def test_the_filter_keeps_an_ad_in_a_place_of_the_user_or_with_remote_work(self):
+        for place in ("Musterstadt", "12345 Musterstadt, Germany", "Remote"):
+            with self.subTest(place=place):
+                self.assertEqual(self.warehouse(("Lagerleiter", place))["state"], "works")
+        # a whole country: each town of it is in the region
+        self.assertEqual(self.warehouse(("Lagerleiter", "Nordhausen"), places=["Germany"])["state"], "works")
+
+    def test_an_ad_with_no_place_is_in_the_region_only_when_its_text_names_a_place_of_the_user(self):
+        result = self.warehouse(("Lagerleiter", ""), ("Lagerleiter", None))
+        self.assertEqual((result["state"], result["why"]),
+                         ("fails", "none of its 2 ads fits: 2 for your titles, 0 in your region, none with both"))
+        self.assertEqual(self.warehouse(("Lagerleiter", ""), text="Unser Lager ist in Musterstadt.")["state"], "works")
+        self.assertEqual(self.warehouse(("Lagerleiter", ""), text="You work fully remote.")["state"], "works")
+
+    def test_the_plain_fetch_prints_the_text_and_says_when_the_answer_is_empty(self):
+        for body, shown in (("User-agent: *\nDisallow: /search", "status 200\nUser-agent: *\nDisallow: /search\n"),
+                            ("", "status 200\nthe answer has no text: the file is empty\n"),
+                            (" \n", "status 200\nthe answer has no text: the file is empty\n")):
+            out = io.StringIO()
+            with mock.patch.object(setup, "fetch", return_value=(200, body)), contextlib.redirect_stdout(out):
+                self.assertEqual(setup.main(["fetch", PACK, "http://board-one/robots.txt", "--plain"]), 0)
+            self.assertEqual(out.getvalue(), shown)
+
+    def test_a_test_by_hand_is_not_overwritten_by_the_command_for_all_sources(self):
+        setup.add(PACK, feed())
+        setup.read_source(PACK, FEED, reader()[0])
+        setup.test_source(PACK, FEED, set(), set(), check=pages(), today=TODAY)  # a person judged: no ad fits
+        read = mock.Mock(side_effect=AssertionError("a source with a test by hand is not read again"))
+        found = list(setup.test_all(PACK, TODAY, read))
+        self.assertEqual([(name, state) for name, state, _ in found], [("Feed one", "fails")])
+        self.assertIn("judged by hand in this run: kept", found[0][2])
+        self.assertEqual(self.saved()[0]["test"]["state"], "fails")
+        self.assertEqual(sources.problems(self.saved()), [])
+        setup.end(PACK, TODAY)
+        setup.start(today=TODAY + datetime.timedelta(days=1))  # a new run tests the source again
+        with mock.patch.object(setup.job_flags, "foreign", lambda place: False):
+            found = list(setup.test_all(PACK, TODAY + datetime.timedelta(days=1), lambda pack, address, today: setup.read_source(pack, address, reader()[0], today),
+                                        lambda pack, address, today: setup.test_source(pack, address, check=pages(), today=today)))
+        self.assertEqual([state for _, state, _ in found], ["works"])
+
+    def test_one_command_tests_each_source_that_is_on_and_says_why_one_did_not_pass(self):
+        settings.set("profile.targets.titles", ["Nurse"])
+        other = "http://feed-two/all.json"
+        for one in (feed(), feed(other), entry(), entry("http://board-two/jobs", "browser")):  # the last two have no reader
+            setup.add(PACK, one)
+        answers = {FEED: reader()[0], other: reader("failed", [])[0]}
+        with mock.patch.object(setup.job_flags, "foreign", lambda place: False):
+            found = list(setup.test_all(PACK, TODAY, lambda pack, address, today: setup.read_source(pack, address, answers[address], today),
+                                        lambda pack, address, today: setup.test_source(pack, address, check=pages(), today=today)))
+        self.assertEqual([state for _, state, _ in found], ["works", "fails"])
+        self.assertRegex(found[1][2], r"^it was not read \(failed\): .+")
+        answer = setup.end(PACK, TODAY)
+        self.assertEqual((answer["passed"], [why for _, why in answer["not passed"]]), ("1 of 2 tested sources", [found[1][2]]))
+
+    def test_the_command_for_all_sources_prints_no_path_of_a_file_that_it_cannot_write(self):
+        setup.add(PACK, feed())
+        denied = PermissionError(13, "denied", os.path.join(self.my, "secret-name"))
+        found = list(setup.test_all(PACK, TODAY, mock.Mock(side_effect=denied)))
+        self.assertEqual([(state, why) for _, state, why in found], [("no test", "no permission for a file in the personal folder")])
 
     def test_a_form_or_no_reader_of_the_system_gives_needs_a_reader(self):
         setup.add(PACK, entry())
@@ -458,6 +569,15 @@ class Test(Case):
         self.assertFalse(setup.may(PACK, "browser", "http://feed-one/x", lambda url: self.fail("a request")))
         self.assertEqual(check.asked, [])
         self.assertEqual(setup.end(PACK, TODAY)["sites to read yourself"], [[FEED, "blocked"]])
+
+    def test_a_failed_read_or_write_of_the_command_names_its_cause_with_no_value_of_the_user(self):
+        cases = ((OSError(30, "Read-only", os.path.join(self.my, "logs", "secret-name")), "the personal folder is read-only for this program"),
+                 (job_fetch.ReadError("this PDF holds pictures and no text"), "this PDF holds pictures and no text"))
+        for error, words in cases:
+            out = io.StringIO()
+            with mock.patch.object(setup, "fetch", side_effect=error), mock.patch("sys.stderr", out):
+                self.assertEqual(setup.main(["fetch", PACK, "http://board-one/terms"]), 1)
+            self.assertEqual(out.getvalue(), f"setup_sources: not read or not written: {words}\n")
 
     def test_a_block_of_a_page_stops_the_host_for_the_next_command(self):
         check = pages(error=job_fetch.Blocked("refused"))
@@ -522,6 +642,22 @@ class PackDefaults(Case):
             self.assertTrue(sources.may_open(self.saved(), self.SITE, reader))
         self.assertEqual(sources.problems(self.saved()), [])
         self.assertEqual(setup.screen(PACK)["on"][0]["status"], "unclear, on by default")
+
+    def test_a_user_who_wants_remote_work_gets_the_sources_of_the_remote_pack_with_no_research(self):
+        remote = feed("http://remote-one/jobs.json", country="ZZ")
+        patch = mock.patch.object(setup, "_shipped", lambda pack: [remote] if pack == setup.REMOTE_PACK else [])
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])  # no place of the user is remote work
+        setup.end(PACK, TODAY)
+        settings.set("profile.places", ["Town", "Remote within the region"])
+        self.assertEqual(setup.start(today=TODAY)["on by default"], ["Feed one (api)"])
+        self.assertEqual([one["address"] for one in self.saved()], [remote["address"]])
+        self.assertEqual(sources.problems(self.saved()), [])
+        with self.assertRaisesRegex(setup.SetupError, "shared pack"):  # as a source of the pack of the country
+            setup.remove(PACK, remote["address"])
+        setup.end(PACK, TODAY)
+        self.assertEqual(setup.start(today=TODAY)["on by default"], [])  # one time: the next run adds nothing
 
     def test_a_copy_of_the_pack_gets_the_switch_and_keeps_its_state(self):
         settings.set(f"sources.{PACK}.sources", [self.site("forbidden")])  # the copy: the mark, and no switch
@@ -637,15 +773,37 @@ class Optional(Case):
 
     def test_a_reader_that_is_on_by_default_is_read_and_tested_and_counts_for_the_state(self):
         leads, asked = self.default_reader(), []
-        status, found = setup.read_source(PACK, self.GUEST, search=lambda *args: asked.append(args[1:]) or leads)
-        self.assertEqual((status["status"], len(found), asked), ("ok", 6, [(PACK, setup.PART_DAYS)]))
+        status, found = setup.read_source(PACK, self.GUEST, today=TODAY,
+                                          search=lambda *args, **more: asked.append((*args[1:], more)) or leads)
+        self.assertEqual((status["status"], len(found), asked), ("ok", 6, [(PACK, setup.PART_DAYS, {"test": True})]))
+        self.assertEqual(setup.job_sources.kept(PACK, self.GUEST, TODAY, setup.PART_DAYS), leads)  # for the first search
         check = pages()
         result, state = setup.test_source(PACK, self.GUEST, set(range(1, 7)), set(range(1, 7)), check=check, today=TODAY)
-        self.assertEqual((result["state"], result["clauses"]["address"], state), ("works", None, "limited"))
+        self.assertEqual((result["state"], state), ("works", "limited"))
         self.assertEqual(check.asked, [])  # a lead with the full ad text is not opened
         saved = self.saved()[0]
         self.assertEqual((saved["test"]["state"], saved["test"]["own_titles"], setup.group(saved)), ("works", True, "on"))
         self.assertEqual(saved["status"]["api"]["state"], "forbidden")
+
+    def test_one_run_reads_a_default_reader_one_time_also_when_it_gave_no_answer(self):
+        self.default_reader()
+        asked = []
+
+        def slow(*args, **more):
+            asked.append(args)
+            raise RuntimeError("failed: the reader gave no answer in 120 seconds and was stopped")
+        status, found = setup.read_source(PACK, self.GUEST, search=slow, today=TODAY)
+        self.assertEqual((status["status"], status["error"], found),
+                         ("failed", "the reader gave no answer in 120 seconds and was stopped", []))
+        with self.assertRaisesRegex(RuntimeError, "^failed: .*no second request"):  # the first search asks no second time
+            setup.job_sources.kept(PACK, self.GUEST, TODAY, setup.PART_DAYS)
+        with self.assertRaisesRegex(setup.SetupError, "one read of this run"):
+            setup.read_source(PACK, self.GUEST, search=slow)
+        self.assertEqual(len(asked), 1)
+        settings.set(f"sources.{PACK}.run.state", "ended")
+        setup.start(today=TODAY)  # a new run
+        setup.read_source(PACK, self.GUEST, search=slow)
+        self.assertEqual(len(asked), 2)
 
     XING = "http://www.xing/jobs"
 
@@ -688,7 +846,7 @@ class Optional(Case):
         check = pages()
         result, state = setup.test_source(PACK, self.XING, set(range(1, 7)), set(range(1, 7)), check=check, today=TODAY)
         self.assertEqual((result["state"], state), ("works", "limited"))
-        self.assertEqual(len(check.asked), 3)  # a lead of an agent has no ad text: the page reader opens the pages
+        self.assertEqual(len(check.asked), 1)  # a lead of an agent has no ad text: the page reader opens the page
         saved = self.saved()[0]
         self.assertEqual((saved["test"]["state"], saved["status"]["browser"]["state"], setup.group(saved)), ("works", "forbidden", "on"))
         self.assertEqual(source_works.count(self.saved()), {"working": 1, "local": 1, "own_titles": 1})
@@ -724,7 +882,7 @@ class Optional(Case):
     def test_a_block_of_a_default_reader_is_saved_and_a_reader_that_is_off_has_no_read(self):
         self.default_reader()
 
-        def refused(*args):
+        def refused(*args, **more):
             raise RuntimeError("blocked: the site refused the request")
         status, found = setup.read_source(PACK, self.GUEST, search=refused, today=TODAY)
         self.assertEqual((status["status"], status["error"], found), ("blocked", "the site refused the request", []))
@@ -832,12 +990,19 @@ class Optional(Case):
         self.make_part()
         shown = self.run_tool_with_part("optional", PACK)
         self.assertIn("Read this text first.", shown.stdout)
-        self.assertIn("off, status: forbidden", shown.stdout)
+        self.assertIn("off, its terms or its robots.txt forbid automated reading", shown.stdout)
+        self.assertNotIn("status: forbidden", shown.stdout)  # no saved status word without its plain meaning
         self.assertIn("no switch", shown.stdout)
         done = self.run_tool_with_part("optional", PACK, "linkedin", "api", "on")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Read this text first.", done.stdout)
         self.assertTrue(sources.on(self.saved()[0]["status"]["api"]))
+        # a reader that the user switched off is one line: its long text is not shown below "off"
+        self.run_tool_with_part("optional", PACK, "linkedin", "api", "off")
+        shown = self.run_tool_with_part("optional", PACK).stdout
+        self.assertIn("The first site (linkedin), reader type api: off, because you switched it off; its terms or its "
+                      "robots.txt forbid automated reading.", shown)
+        self.assertNotIn("Read this text first.", shown)
 
     def test_the_command_says_that_setup_recommends_a_reader_only_for_an_entry_with_that_mark(self):
         self.make_part()
@@ -916,7 +1081,9 @@ class Remove(Case):
         setup.add(PACK, entry("http://board-2/jobs", state="forbidden"))
 
     def test_the_user_removes_a_source_that_the_user_added(self):
+        self.assertEqual(self.run_value("checked"), "2")
         self.assertEqual(setup.remove(PACK, BOARD), 1)
+        self.assertEqual(self.run_value("checked"), "1")  # a source that is gone uses no place of the candidates
         self.assertEqual([s["address"] for s in self.saved()], ["http://board-2/jobs"])
         with self.assertRaises(setup.SetupError):
             setup.remove(PACK, BOARD)  # no saved source has this address
@@ -978,10 +1145,70 @@ class Screen(Case):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):  # in this process: a new process reads the real optional part
             self.assertEqual(setup.main(["screen", PACK]), 0)
-        for text in ("on: 2", "your choice: 1", "off: 2", "blocked: 1", "reader type pages: forbidden", "unclear, on by default",
-                     '"The deciding sentence."', "http://board-one/terms, read on 2030-06-01", "the terms were not read",
-                     "allowed, it needs a reader that is not built", "I do not go around a block."):
+        # The screen is in plain words: the name, what the reader reads, on or off, and what the terms say.
+        for text in ("Sources that the search reads: 2. Of these, 0 gave an open ad that fits in their test.",
+                     "On, and its terms are not clear: 1", "On, and its terms permit it: 1",
+                     "Off, because you switched it off: 1", "Off, because no reader is built for it: 2",
+                     "Off, because the site refused my request: 1", "the job pages of the site; its terms are not clear",
+                     "its terms or its robots.txt forbid automated reading", "its terms were not read",
+                     "I do not go around a block.", "Type 'show the terms'",
+                     f"When the user types 'show the terms', run: python3 scripts/setup_sources.py screen {PACK} quotes"):
             self.assertIn(text, out.getvalue())
+        self.assertNotIn("On, and its terms or its robots.txt forbid", out.getvalue())  # a group with no source has no line
+        # No saved status word is on the screen, and the quotes stay in the sources file until the user asks for them.
+        for word in ("on by default", "forbidden,", "unclear,", "reader type", "your choice", "The deciding sentence", "http://"):
+            self.assertNotIn(word, out.getvalue(), word)
+        quotes = io.StringIO()
+        with contextlib.redirect_stdout(quotes):
+            self.assertEqual(setup.main(["screen", PACK, "quotes"]), 0)
+        for text in ('"The deciding sentence."', "http://board-one/terms, read on 2030-06-01", "http://board-1/jobs"):
+            self.assertIn(text, quotes.getvalue())
+        self.assertNotIn("on by default", quotes.getvalue())
+
+    def test_the_sources_against_their_terms_come_first_and_the_question_names_them(self):
+        lines = setup.screen_lines(PACK)
+        heads = [line.split(":")[0] for line in lines if line.startswith(("On", "Off"))]
+        self.assertEqual(heads[:3], list(setup.ON))  # forbidden, then not clear, then permitted
+        self.assertEqual(lines[0], "Sources that the search reads: 3. Of these, 0 gave an open ad that fits in their test.")
+        self.assertIn('Ask the user one question: "These sources are on, and their terms forbid automated reading or are not '
+                      'clear: board-2, board-1. Do you want to switch a source off?', lines[-2])
+        self.assertEqual(sum(line.startswith("  ") for line in lines), 6)  # one line for one source, and no line of text more
+
+    def test_one_site_is_one_line_and_a_list_page_of_the_outside_reader_has_its_mark(self):
+        items = self.saved()
+        # one site with two saved lists: its feed is on, and its job pages have no reader
+        works = {"tested": "2030-06-30", "test": {"state": "works", "why": ""}}  # both lists passed: the site counts one time
+        items.append({**feed("http://feed-one/a.json"), "name": "Site one", **works})
+        items.append({**feed("http://feed-one/b.json"), "name": "Site one", **works})
+        items.append({"reader": "pages", "name": "Site one", "address": "http://site-one/jobs", "country": "DE", "status": {}})
+        items.append(entry("http://board-list/jobs", name="Board list", page={"kind": "list", "link": "x"}))
+        settings.set(f"sources.{PACK}.sources", items)
+        lines = setup.screen_lines(PACK)
+        self.assertEqual([line for line in lines if "Site one" in line],
+                         ["  Site one: a job list that the site makes for programs; its terms permit automated reading."])
+        self.assertIn("  Board list: the job pages of the site; its terms permit automated reading. "
+                      "It is read through the outside reader.", lines)
+        self.assertEqual(lines[0], "Sources that the search reads: 5. Of these, 1 gave an open ad that fits in their test.")
+        setup.outside(PACK, "http://board-list/jobs", False)  # the user picked the local reader: no mark
+        self.assertFalse([line for line in setup.screen_lines(PACK) if "outside reader" in line])
+
+    def test_a_source_that_is_on_and_did_not_pass_its_test_says_so_and_start_shows_only_a_test_of_this_run(self):
+        items = self.saved()
+        items[0].update(tested="2030-06-30", test={"state": "fails", "why": "it gave no ad"})  # a test of this run
+        items[1].update(tested="2029-01-01", test={"state": "fails", "why": "it gave no ad"})  # a test that came with the pack
+        settings.set(f"sources.{PACK}.sources", items)
+        self.assertIn("  board-0: the job pages of the site; its terms permit automated reading. It stays on, and its test "
+                      "did not pass: it gave no ad.", setup.screen_lines(PACK))
+        kept = {one["address"]: one["test"] for one in setup.start(today=TODAY)["kept"]}
+        self.assertEqual((kept["http://board-0/jobs"], kept["http://board-1/jobs"]), ("fails", ""))
+
+    def test_the_end_names_what_each_count_counts(self):
+        answer = setup.end(PACK, TODAY)
+        self.assertEqual(answer["passed"], "0 of 0 tested sources")
+        self.assertEqual(answer["for the state, sources on one platform count as one"],
+                         {"platforms with a source that passed": 0, "of them local": 0,
+                          "of them with an open ad for a title of the user": 0})
+        self.assertNotIn("working", answer)
 
     def test_the_switch_of_an_unclear_source_is_saved_with_its_status_unchanged(self):
         before = {name: value for name, value in self.saved()[1]["status"]["pages"].items() if name not in ("switched_on", "by_default")}
@@ -990,7 +1217,7 @@ class Screen(Case):
         self.assertEqual((self.groups()["on"], self.groups()["your choice"]), (["board-0", "board-2"], ["board-1"]))
         done = self.run_tool("switch", PACK, "http://board-1/jobs", "on")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("unclear, switched on by the user", done.stdout)
+        self.assertIn("saved: the source is on. What its terms say stays as it was read: its terms are not clear.", done.stdout)
         self.assertEqual(self.saved()[1]["status"]["pages"], {**before, "switched_on": True})
         self.assertEqual((self.groups()["on"], self.groups()["your choice"]), (["board-0", "board-1", "board-2"], []))
         self.assertFalse(sources.allowed_access(self.saved()[1]["status"]["pages"]))
@@ -1001,10 +1228,24 @@ class Screen(Case):
         self.assertEqual(done.stdout.splitlines(), ['"The deciding sentence."', "http://board-one/terms, read on 2030-06-01",
                                                     setup.SWITCH_TEXT["forbidden"]])
         self.assertEqual(self.saved(), before)  # to show the text switches nothing
-        with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
             command = f.read()
         self.assertIn("> " + setup.SWITCH_TEXT["forbidden"], command)  # one text, in the tool and on the screen
         self.assertIn("> " + setup.NO_SWITCH, command)
+
+    def test_no_text_says_that_a_reader_stops_when_a_site_refuses(self):
+        # The code leaves a refused request out and goes on. Each text that the user reads says the same.
+        for text in setup.SWITCH_TEXT.values():
+            self.assertIn("The reader uses no login. A request that the site refuses is left out, and the search goes on.", text)
+        old = re.compile(r"stops? (?:when|after|if) (?:the|a|one) (?:site )?(?:block|refus)|stops? for the day after", re.I)
+        names = subprocess.run(["git", "-C", ROOT, "ls-files", "*.md", "*.py", "*.json", "*.txt", "*.js", "*.sh"],
+                               capture_output=True, text=True, check=True).stdout.split()
+        for name in names:
+            if name in ("CHANGELOG.md", "scripts/test_setup_sources.py") or not os.path.isfile(os.path.join(ROOT, name)):
+                continue  # the changelog says what an older version did
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                for number, line in enumerate(f, 1):
+                    self.assertIsNone(old.search(line), f"{name}:{number}")
 
     def test_a_blocked_source_and_a_source_that_is_on_or_off_have_no_switch(self):
         items = self.saved()
@@ -1021,7 +1262,7 @@ class Screen(Case):
         address = "http://board-0/jobs"
         done = self.run_tool("switch", PACK, address, "off")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("allowed, switched off by the user", done.stdout)
+        self.assertIn("saved: the source is off. What its terms say stays as it was read: its terms permit automated reading.", done.stdout)
         self.assertEqual(setup.group(setup._find(self.saved(), address)), "your choice")
         self.assertFalse(sources.may_open(self.saved(), address, "pages"))
         self.assertEqual(self.run_tool("switch", PACK, address, "on").returncode, 0)

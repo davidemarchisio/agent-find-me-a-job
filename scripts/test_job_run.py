@@ -108,6 +108,17 @@ class Run(Case):
         self.assertEqual((again["tokens"], again["new_cards"]), (0, 0))
         self.assertTrue((self.tmp / "runs" / "2026-11-09-daily-2" / "pass.json").exists())
 
+    def test_the_state_of_a_pack_follows_the_sources_that_the_search_read_ads_from(self):
+        srcs = [{"name": "feed:a", "pack": "de", "addresses": ["http://a/feed"]}, {"name": "feed:b", "pack": "de", "addresses": ["http://b/feed"]},
+                {"name": "ats:c", "pack": "it", "addresses": ["http://c/one", "http://c/two"]}, {"name": job_pass.HAND},
+                {"name": "part:d", "pack": "it", "addresses": ["http://d/api"]}, {"name": "site:e", "pack": "it", "addresses": ["http://e/"]}]
+        runs = [{"source": "feed:a", "ok": 1, "leads": 12}, {"source": "feed:b", "ok": 0, "leads": 0}, {"source": "ats:c", "ok": 1, "leads": 3},
+                {"source": job_pass.HAND, "ok": 1, "leads": 2}, {"source": "part:d", "ok": 1, "leads": 1}, {"source": "site:e", "ok": 1, "leads": 0}]
+        with mock.patch.object(job_run.source_works, "follow_search", return_value=["a"]) as follow:
+            self.assertEqual(job_run.follow_sources(srcs, runs, NOW.date()), ["a"])
+        # a failed source, a source with no ad, the jobs by hand and a line of two sources name no source that works
+        follow.assert_called_once_with({"de": {"http://a/feed": 12}, "it": {"http://d/api": 1}}, NOW.date())
+
     def test_the_daily_value_of_the_tokens_warns_and_stops_no_search(self):
         make_person(self, profile={"limits.daily_search_tokens": sum(USAGE.values()) - 1})
         with mock.patch("builtins.print") as printed:
@@ -394,13 +405,41 @@ def invented_pack(my):
     })
 
 
+def no_page(url):
+    raise OSError("a test opens no page")
+
+
 def offline(table):
-    """The patches that put the table in the place of the network: no reader opens an address."""
+    """The patches that put the table in the place of the network: no reader opens an address. A reader of the
+    optional part and the page readers are programs of their own, which no patch reaches: none is started. A reader of
+    the optional part gives no job."""
     quiet = lambda seconds: None  # noqa: E731
+    no_part = lambda path, *args, **more: (0, '{"status": "ok", "error": ""}')  # noqa: E731
     return [mock.patch.object(fetch_ats, "run", partial(fetch_ats.run, get=table, sleep=quiet)),
             mock.patch.object(job_sources, "run", partial(job_sources.run, get=table, sleep=quiet)),
-            mock.patch.object(job_fetch, "make_check", partial(job_fetch.make_check, get=table, resolve=PUBLIC)),
+            mock.patch.object(job_sources, "_part", no_part),
+            mock.patch.object(job_fetch, "make_check", partial(job_fetch.make_check, get=table, resolve=PUBLIC,
+                                                               readers=dict.fromkeys(job_fetch.READERS, no_page))),
             mock.patch.object(job_pass, "RECHECK_GAP", 0)]
+
+
+class Offline(unittest.TestCase):
+    def test_no_reader_of_a_job_site_starts_as_a_program_of_its_own(self):
+        with tempfile.TemporaryDirectory() as folder:
+            reader, mark = Path(folder) / "reader.py", Path(folder) / "started"
+            reader.write_text(f"open({str(mark)!r}, 'w').close()\n", encoding="utf-8")
+            patches = offline({})
+            for patch in patches:
+                patch.start()
+                self.addCleanup(patch.stop)
+            self.assertEqual(job_sources.part_search(str(reader), "de", 3), [])
+            with mock.patch.object(job_sources, "part_reader", lambda items, url: str(reader)), self.assertRaises(OSError):
+                job_sources.page_check([])("https://www.beispiel-logistik.example/stellen/1")
+            self.assertFalse(mark.exists())
+        readers = job_fetch.make_check.keywords.get("readers", {})
+        self.assertEqual(sorted(readers), sorted(job_fetch.READERS))
+        for reader in readers.values():
+            self.assertRaises(OSError, reader, "https://www.beispiel-logistik.example/stellen/1")
 
 
 class Command(unittest.TestCase):
@@ -444,6 +483,42 @@ class Command(unittest.TestCase):
         self.search("weekly")
         day = f"{dt.date.today():%Y-%m-%d}"
         self.assertEqual(self.recorded, [(f"{day}-daily-2", "session-one"), (f"{day}-weekly", "session-one")])
+
+    def test_the_search_of_setup_makes_no_card_before_the_command_for_the_cards(self):
+        self.table.pages[lead()["url"]] = (200, b"Apply now")
+        board = FakeBoard()
+        adds = lambda: [call for call in board.calls if call[0] == "add"]  # noqa: E731
+        with mock.patch.object(job_run, "pass_sources", lambda label, today, folder=None: [src("feed:a", [lead()])]), \
+                mock.patch.object(job_run.job_cards, "board_cli", board), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}), mock.patch("builtins.print") as out:
+            job_run.main(["cards"])  # before the first search: no state file, no card
+            self.assertFalse(Path(settings.path("database")).exists())
+            job_run.main(["daily", "--no-cards"])
+            self.assertEqual(adds(), [])
+            with mock.patch.object(job_run, "pass_sources", side_effect=AssertionError("a source was read")):
+                job_run.main(["cards"])
+                self.assertEqual(len(adds()), 1)
+                job_run.main(["cards"])  # the card is there: no second one
+        self.assertEqual(len(adds()), 1)
+        self.assertEqual([call.args[0] for call in out.call_args_list if str(call.args[0]).startswith("new job cards")],
+                         ["new job cards: 0", "new job cards: 1", "new job cards: 0"])
+
+    def test_the_command_for_the_cards_changes_no_role_that_waits_for_its_score(self):
+        self.table.pages[lead()["url"]] = (200, b"Apply now")
+        self.search("daily")  # one role with a score
+        con = sqlite3.connect(settings.path("database"))
+        self.addCleanup(con.close)
+        ad = con.execute("select jd_path from jobs").fetchone()[0]
+        with con:  # what a stopped search leaves, more than DEAD_AFTER batches of it, and one role whose ad is gone
+            con.executemany("insert into jobs(key, company, title, first_seen, status, jd_path) values(?,?,?,?,'new',?)",
+                            [(f"kranwerk|disponent {i}|", "Kranwerk", f"Disponent {i}", "2026-11-09T07:00:00", ad if i else ad + ".gone")
+                             for i in range(job_pass.BATCH * job_pass.DEAD_AFTER + 1)])
+        waiting = lambda: con.execute("select * from jobs where company='Kranwerk' order by key").fetchall()  # noqa: E731
+        before = waiting()
+        with mock.patch.object(job_run.job_cards, "board_cli", FakeBoard()), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}), mock.patch("builtins.print"):
+            job_run.main(["cards"])
+        self.assertEqual(waiting(), before)
 
     def test_the_agents_search_records_no_session_and_a_failed_record_stops_no_search(self):
         os.environ[job_run.SESSION] = "session-one"
@@ -551,6 +626,29 @@ class Command(unittest.TestCase):
         log = self.log("weekly")
         self.assertEqual((log["pass"], log["expired"]), ("weekly", 0))  # its page is live
         self.assertEqual(printed[-1], "the run list")
+        # the search prints a report for a person, and no JSON text
+        shown = "\n".join(str(line) for line in printed)
+        self.assertNotIn("{", shown)
+        self.assertIn("Search: weekly, started ", shown)
+        self.assertIn("  feed:a: 1 ad\n", shown)
+        self.assertIn("Jobs that were closed as expired: 0", shown)
+        self.assertRegex(shown, r"The whole log of this search: search.runs.[\w-]+.pass\.json")
+
+    def test_the_report_names_the_jobs_by_hand_as_what_they_are_and_leaves_them_out_when_there_are_none(self):
+        source = lambda name, ok, leads, error=None: {"source": name, "ok": ok, "leads": leads, "error": error, "cards": 0}  # noqa: E731
+        summary = {"pass": "daily", "started": "2030-06-30T08:00:00", "off": ["feed:off"], "open_roles": 2, "new_cards": 2,
+                   "card_ids": [11, 12], "needs_check": 1, "tokens": 3260, "score_errors": ["x"], "test_again": [],
+                   "sources": [source(job_pass.HAND, 1, 0), source("feed:a", 1, 3), source("feed:quiet", 1, 0),
+                               source("ats:Down", 0, 0, "the site gave no answer")]}
+        lines = job_run.report(summary)
+        self.assertEqual(lines, [
+            "Search: daily, started 2030-06-30T08:00:00", "Sources read: 2 of 3. Ads taken in: 3.", "  feed:a: 3 ads",
+            "  not read: ats:Down: the site gave no answer", "Sources that gave no ad: feed:quiet", "Sources that are off: feed:off",
+            "Open jobs: 2. New job cards: 2 (card numbers: 11, 12). Jobs that you must judge: 1.",
+            "Calls of the scorer that failed: 1", "Tokens of this search: 3260"])
+        self.assertNotIn(job_pass.HAND, "\n".join(lines))  # the internal name of the source is on no line
+        summary["sources"][0] = source(job_pass.HAND, 1, 1)
+        self.assertIn("  jobs that you added by hand: 1 ad", job_run.report(summary))
 
     def test_no_search_starts_without_the_scorer_and_without_the_applied_roles(self):
         with mock.patch.dict(sys.modules, {"job_scorer": None}):

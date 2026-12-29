@@ -7,6 +7,7 @@ Run: python3 scripts/test_setup_portfolio.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,8 @@ import settings  # noqa: E402
 PERSON = os.path.join(ROOT, "examples", "person-de")
 SCRIPT = os.path.join(ROOT, "scripts", "setup_portfolio.py")
 TOOLS = all(shutil.which(tool) for tool in ("pdflatex", "pdftotext"))
-FIELDS = ("TITLE", "ROLE", "PERIOD", "CONTEXT", "PROBLEM", "WORK", "RESULT", "METHODS", "PROOF")
+FIELDS = ("TITLE", "TYPE", "ROLE", "DURATION", "LOCATION", "SCOPE", "CUSTOMERS", "DESCRIPTION", "FEATURES", "TECHNOLOGY",
+          "SKILLS", "RESULTS")
 
 
 class PortfolioTest(unittest.TestCase):
@@ -68,9 +70,24 @@ class PortfolioTest(unittest.TestCase):
 
     def test_the_project_template_holds_each_field(self):
         with open(os.path.join(ROOT, "latex", "portfolio-project.tex"), encoding="utf-8") as f:
-            commands = [line for line in f.read().splitlines() if line.startswith("\\")]
+            commands = [line for line in f.read().splitlines() if not line.startswith("%")]
         for field in FIELDS:
-            self.assertEqual(sum("{%s}" % field in line for line in commands), 1, field)
+            self.assertEqual(sum(field in re.findall(r"[A-Z]+", line) for line in commands), 1, field)
+
+    def test_the_style_has_the_colours_the_header_in_two_boxes_and_the_headings_of_a_portfolio(self):
+        with open(os.path.join(ROOT, "latex", "portfoliostyle.sty"), encoding="utf-8") as f:
+            style = f.read()
+        for part in ("\\definecolor{PrimaryBlue}{HTML}{9033C0}", "\\definecolor{AccentTeal}{HTML}{32A9BD}",
+                     "\\definecolor{Yellow}{HTML}{FFFF33}", "linkcolor=TextGray,urlcolor=TextGray",
+                     "\\begin{minipage}[t]{0.6\\textwidth}", "\\begin{minipage}[t]{0.38\\textwidth}",
+                     "\\fontsize{24}{24}\\selectfont \\MakeUppercase{\\personname}", "\\fontsize{12}{12}\\selectfont #1",
+                     "\\titlespacing*{\\section}{0pt}{2em}{1ex}", "\\titleformat{\\subsection}", "\\titleformat{\\subsubsection}",
+                     "\\titleformat{\\paragraph}", "\\vspace*{-0.5ex}", "\\newcommand{\\portfolioproject}[1]{\\input{projects/#1}\\par\\vspace*{1em}}"):
+            self.assertIn(part, style, part)
+        self.assertNotIn("\\clearpage", style)  # a project follows the project before it on the same page
+        # each value of the person comes from identity.tex: the style holds the commands, never a value
+        self.assertIn("\\cvcontact", style)
+        self.assertNotRegex(style, r"@|https?:|\+\d")
 
     def test_a_step_that_cannot_be_done_is_refused(self):
         self.assertEqual(self.run_script("project", "first").returncode, 1)  # no main file yet
@@ -97,27 +114,42 @@ class PortfolioTest(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.folder, "projects")), [])
 
     @unittest.skipUnless(TOOLS, "pdflatex or pdftotext is not installed")
-    def test_the_example_person_gets_one_project_page_that_compiles(self):
+    def test_the_example_person_gets_a_portfolio_with_the_header_a_group_and_three_projects_on_two_pages(self):
         self.run_script("start")
         self.run_script("project", "first")
+        self.run_script("project", "second")
+        self.run_script("project", "third")
         done = self.run_script("compile")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("pages: 1", done.stdout)
-        self.assertIn("not finished: 1 project file(s)", done.stdout)
+        self.assertIn("pages: 2", done.stdout)  # three projects on two pages: a project follows on the same page
+        self.assertIn("not finished: 3 project file(s)", done.stdout)
+        self.assertIn("not finished: the header of the main file", done.stdout)
+        path = os.path.join(self.folder, "portfolio.tex")
+        with open(path, encoding="utf-8") as f:
+            main = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(main.replace("{LINE OF THE PORTFOLIO}", "{Projekte im Lager}")
+                    .replace("\\portfolioproject{first}", "\\portfoliogroup{Lagerprojekte}\n\\portfolioproject{first}"))
+        done = self.run_script("compile")
+        self.assertNotIn("the header of the main file", done.stdout)
         shown = subprocess.run(["pdftotext", os.path.join(self.folder, "portfolio.pdf"), "-"],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+        for text in ("Projekte im Lager", "LAGERPROJEKTE", "Key features:", "Technology used:", "Results:"):
+            self.assertIn(text, shown)
+        with open(os.path.join(self.my, "profile.json"), encoding="utf-8") as f:
+            self.assertIn(json.load(f)["person"]["email"], shown)  # the contact data of the profile is in the header
         for field in FIELDS[1:]:  # the style writes the title in capital letters: it is there in each case
             self.assertIn(field, shown)
         with open(os.path.join(self.my, "profile.json"), encoding="utf-8") as f:
-            self.assertIn(json.load(f)["person"]["name"], " ".join(shown.split()))
-        path = os.path.join(self.folder, "projects", "first.tex")
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        for field in FIELDS:
-            text = text.replace("{%s}" % field, "{%s}" % field.lower())
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-        self.assertNotIn("not finished", self.run_script("compile").stdout)
+            self.assertIn(json.load(f)["person"]["name"].upper(), " ".join(shown.split()))  # the header has capital letters
+        for name, left in (("first", "not finished: 2 project file(s)"), ("second", "not finished: 1 project file(s)"), ("third", None)):
+            path = os.path.join(self.folder, "projects", name + ".tex")
+            with open(path, encoding="utf-8") as f:
+                head, body = f.read().split("\n\n", 1)  # the comment lines of the template name the fields in small letters
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(head + "\n\n" + re.sub("|".join(FIELDS), lambda found: found.group().lower(), body))
+            done = self.run_script("compile").stdout
+            self.assertIn(left, done) if left else self.assertNotIn("not finished", done)
 
     @unittest.skipUnless(TOOLS, "pdflatex or pdftotext is not installed")
     def test_a_project_that_is_too_long_does_not_pass(self):

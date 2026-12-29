@@ -3,9 +3,11 @@
 
 The command clones a repo into a new folder and makes a new, empty home folder
 beside it. In the clone it runs the parts of setup that need no agent, for the
-example person of examples/person-de/. Then it runs the check of setup and all
-tests. Each command gets two variables only: the program path and the new home
-folder. So no setting of the home folder of this computer reaches the clone.
+example person of examples/person-de/. Then it runs the check of setup, the
+install of the reader library with an empty stand-in package, and all tests.
+Each command gets two variables only: the program path and the new home
+folder. The install gets two more, which name the folder of the stand-in. So no
+setting of the home folder of this computer reaches the clone.
 
 Run: python3 scripts/clean_computer.py [--container] [REPO]
 
@@ -25,12 +27,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 PERSON = os.path.join("examples", "person-de")
 # The file of the computer is not copied: the two steps after the copy find the values of this computer.
 NOT_COPIED = "computer.json"
 PERSONAL = "my"
-# In this order. A step is a script of scripts/ with its arguments, or the word "copy".
+LIBRARY = os.path.join("optional", "restricted-sources")  # the readers with a library of their own, and its install
+# In this order. A step is a script of scripts/ with its arguments, or the word "copy" or "library".
 STEPS = (
     ("setup_start.py", "repo"),
     ("copy",),
@@ -39,6 +44,8 @@ STEPS = (
     ("setup_computer.py", "hooks"),
     ("setup_state.py", "record", "the example person"),
     ("setup_check.py",),
+    ("setup_sources.py", "start"),
+    ("library",),
     ("run_tests.py",),
 )
 
@@ -54,6 +61,26 @@ def copy(repo):
         else:
             shutil.copy(source, target)
     return 0
+
+
+def library(repo, folder, env):
+    """Install the library of the readers of the optional part with the one install command of setup, run with
+    the Python of the system, which can refuse each package. An empty package of the same name and version
+    takes the place of the library, so the step needs no network. The install command ends with exit 0 only
+    when the Python of a search sees the package."""
+    if not os.path.isdir(os.path.join(repo, LIBRARY)):
+        return 0
+    with open(os.path.join(repo, LIBRARY, "script-reader-requirements.txt"), encoding="utf-8") as f:
+        name, version = next(line for line in f if "==" in line and not line.startswith("#")).strip().split("==")
+    packages = os.path.join(folder, "packages")
+    os.mkdir(packages)
+    stem = f"{name.replace('-', '_')}-{version}"
+    with zipfile.ZipFile(os.path.join(packages, f"{stem}-py3-none-any.whl"), "w") as wheel:
+        wheel.writestr(f"{stem}.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+        wheel.writestr(f"{stem}.dist-info/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        wheel.writestr(f"{stem}.dist-info/RECORD", "")
+    return subprocess.run([sys.executable, "-B", os.path.join(LIBRARY, "install_script_reader.py"), "run"], cwd=repo,
+                          env={**env, "PIP_NO_INDEX": "1", "PIP_FIND_LINKS": packages}, stdin=subprocess.DEVNULL).returncode
 
 
 def run(source, folder):
@@ -72,6 +99,8 @@ def run(source, folder):
         print(f"step: {' '.join(step)}", flush=True)
         if step == ("copy",):
             code = copy(repo)
+        elif step == ("library",):
+            code = library(repo, folder, env)
         else:
             command = [sys.executable, "-B", os.path.join("scripts", step[0]), *step[1:]]
             code = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL).returncode

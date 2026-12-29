@@ -11,6 +11,7 @@ new	.claude/commands/setup-timer.md
 new	.claude/commands/setup.md
 new	.claude/commands/update.md
 new	.claude/settings.json
+new	.claude/setup-text.md
 rewritten	.claude/skills/application-tailor/SKILL.md
 rewritten	.claude/skills/application-verifier/SKILL.md
 rewritten	.claude/skills/german-labour-law/SKILL.md
@@ -48,6 +49,8 @@ new	docs/daily-use.md
 new	docs/developer.md
 new	docs/install.md
 new	docs/limits-cost-privacy.md
+new	docs/practice-run-answers.md
+new	docs/practice-run.md
 new	docs/reference.md
 new	docs/sources-and-regions.md
 new	docs/states.md
@@ -82,7 +85,10 @@ new	examples/person-de/applications/beispiel-logistik-lagerleiter/cover-letter.t
 new	examples/person-de/applications/beispiel-logistik-lagerleiter/cv.tex
 new	examples/person-de/applications/beispiel-logistik-lagerleiter/form-answers.md
 new	examples/person-de/applications/beispiel-logistik-lagerleiter/interview-guide-2026-03-16.md
+new	examples/person-de/applications/beispiel-logistik-lagerleiter/lines.md
 new	examples/person-de/applications/beispiel-logistik-lagerleiter/sections/experience.tex
+new	examples/person-de/applications/beispiel-logistik-lagerleiter/sections/skills.tex
+new	examples/person-de/applications/beispiel-logistik-lagerleiter/sections/summary.tex
 new	examples/person-de/board.json
 new	examples/person-de/computer.json
 new	examples/person-de/contact-log.csv
@@ -91,6 +97,7 @@ new	examples/person-de/documents/cv.txt
 new	examples/person-de/documents/list.json
 new	examples/person-de/facts.md
 new	examples/person-de/identity.tex
+new	examples/person-de/latex/cv.tex
 new	examples/person-de/outreach/2026-03-02-beispiel-logistik-first.md
 new	examples/person-de/profile.json
 new	examples/person-de/region/de/region.json
@@ -104,7 +111,9 @@ new	examples/person-de/sections/education.tex
 new	examples/person-de/sections/experience.tex
 new	examples/person-de/sections/skills.tex
 new	examples/person-de/setup-state.json
+new	examples/person-de/steps/apply.md
 new	examples/person-de/tracker.csv
+new	examples/person-de/words.md
 new	examples/person-uk/board.json
 new	examples/person-uk/computer.json
 new	examples/person-uk/contact-log.csv
@@ -132,12 +141,17 @@ rewritten	latex/cvstyle_v2.sty
 new	latex/portfolio-project.tex
 new	latex/portfolio.tex
 new	latex/portfoliostyle.sty
+new	latex/sections/certifications-extended.tex
 new	latex/sections/certifications.tex
+new	latex/sections/differentiators.tex
+new	latex/sections/education-extended.tex
 new	latex/sections/education.tex
 new	latex/sections/experience.tex
+new	latex/sections/languages-1line.tex
 new	latex/sections/languages.tex
 new	latex/sections/skills.tex
 new	latex/sections/summary.tex
+new	latex/sections/volunteering.tex
 new	optional/restricted-sources/README.md
 new	optional/restricted-sources/THIRD-PARTY.md
 rewritten	optional/restricted-sources/arbeitsagentur.py
@@ -145,6 +159,7 @@ rewritten	optional/restricted-sources/browser_agent.py
 new	optional/restricted-sources/conditions.py
 new	optional/restricted-sources/entries/arbeitsagentur.json
 new	optional/restricted-sources/entries/glassdoor-browser.json
+new	optional/restricted-sources/entries/glassdoor-it.json
 new	optional/restricted-sources/entries/glassdoor.json
 new	optional/restricted-sources/entries/indeed-browser.json
 new	optional/restricted-sources/entries/indeed.json
@@ -168,6 +183,10 @@ new	regions/de/region.json
 new	regions/de/sources.json
 new	regions/default-rules.json
 new	regions/global-remote/region.json
+new	regions/global-remote/sources.json
+new	regions/guard-phrases.json
+new	regions/it/region.json
+new	regions/it/sources.json
 new	regions/language-words.json
 new	regions/login-words.json
 new	regions/nordics/region.json
@@ -186,6 +205,7 @@ copied	scripts/board.html
 copied	scripts/board.js
 rewritten	scripts/board.py
 rewritten	scripts/browser.sh
+new	scripts/career_sources.py
 new	scripts/check_files.py
 new	scripts/clean_computer.py
 new	scripts/container_tests.py
@@ -195,6 +215,7 @@ new	scripts/documents.py
 rewritten	scripts/fetch_ats.py
 rewritten	scripts/fill_login.js
 rewritten	scripts/form_browser.sh
+new	scripts/form_port.py
 new	scripts/fresh-reader-task.md
 new	scripts/fresh_reader.py
 rewritten	scripts/interview_guide.py
@@ -229,6 +250,8 @@ new	scripts/make_cv_file.py
 rewritten	scripts/model_call.py
 new	scripts/outreach.py
 copied	scripts/page_decode.py
+new	scripts/parity-expectations.json
+new	scripts/parity_check.py
 copied	scripts/posting_guard.py
 new	scripts/public-names.json
 new	scripts/robots.py
@@ -236,6 +259,7 @@ rewritten	scripts/run_metrics.py
 new	scripts/run_tests.py
 new	scripts/scan-exceptions.json
 new	scripts/scan.py
+new	scripts/scratch_copy.py
 rewritten	scripts/session_title.py
 new	scripts/settings.py
 new	scripts/setup_browser.py
@@ -265,6 +289,7 @@ new	scripts/test_apply_form.py
 new	scripts/test_batch.py
 rewritten	scripts/test_batch_herdr.py
 rewritten	scripts/test_board.py
+new	scripts/test_career_sources.py
 new	scripts/test_clean_computer.py
 new	scripts/test_container_tests.py
 new	scripts/test_docs.py
@@ -274,6 +299,7 @@ rewritten	scripts/test_fetch_ats.py
 rewritten	scripts/test_fill_login.js
 new	scripts/test_fill_login.py
 new	scripts/test_fixed_values.py
+new	scripts/test_form_port.py
 new	scripts/test_fresh_reader.py
 new	scripts/test_hooks.py
 new	scripts/test_ignore.py
@@ -308,12 +334,14 @@ new	scripts/test_lists.py
 new	scripts/test_mail_labels.py
 new	scripts/test_model_call.py
 new	scripts/test_outreach.py
+new	scripts/test_parity_check.py
 copied	scripts/test_posting_guard.py
 new	scripts/test_readme.py
 new	scripts/test_robots.py
 new	scripts/test_rules.py
 rewritten	scripts/test_run_metrics.py
 new	scripts/test_scan.py
+new	scripts/test_scratch_copy.py
 new	scripts/test_session_title.py
 new	scripts/test_settings.py
 new	scripts/test_setup_browser.py
@@ -343,7 +371,9 @@ new	scripts/test_tracker_sheet.py
 new	scripts/test_tracker_timer.py
 new	scripts/test_update.py
 new	scripts/test_verify_application.py
+new	scripts/test_write_guard.py
 new	scripts/test_writes.py
+new	scripts/tested-parts.json
 new	scripts/text_script.py
 rewritten	scripts/tracker.py
 rewritten	scripts/tracker_sheet.py
@@ -351,4 +381,5 @@ rewritten	scripts/tracker_timer.py
 new	scripts/update.py
 new	scripts/verify_application.py
 new	scripts/write-places.json
+new	scripts/write_guard.py
 new	scripts/writes.py

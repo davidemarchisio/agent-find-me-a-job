@@ -11,7 +11,9 @@ Commands:
   setup_interview.py ready             exit 0: the interview can end. Exit 1: what is missing
   setup_interview.py show              the saved text and each answer, for the one read of the CV step
   setup_interview.py order             training comes first on the CV when the user has little work history
-  setup_interview.py open              what the user can add later
+  setup_interview.py open              what the user can add later: each fixed question with no answer that the
+                                      profile and the sections of the career do not hold. For a user with a CV
+                                      file, the list names only what the CV does not hold
 
 There are 7 fixed questions, and 2 for each job. Each answer is saved and recorded when it is
 given. The interview can end when the user has a name, one way of contact, and one job or one
@@ -227,9 +229,28 @@ def order(data):
     return first
 
 
+# What answers a fixed question for a user whose CV came from a CV file: a field of the profile, or a section file.
+HELD = {"name": ("profile.person.name",), "contact": ("profile.person.email", "profile.person.phone"),
+        "town": ("profile.person.city",), "training": ("education",), "certificates": ("certifications",),
+        "languages": ("profile.languages", "languages"), "skills": ("skills",)}
+
+
+def _held(key):
+    """True when the profile or a section of the career holds what the question asks for."""
+    for place in HELD.get(key, ()):
+        try:
+            if "." in place and settings.get(place) not in settings.EMPTY:
+                return True
+        except settings.SettingsError:
+            continue
+        if "." not in place and os.path.exists(os.path.join(settings.path("sections"), place + ".tex")):
+            return True
+    return False
+
+
 def open_points(data):
-    """What the user can add later: each question with no answer, and each job with no number."""
-    found = [f"{key}: {question}" for key, question, _ in _keys(data) if key not in data["answers"]]
+    """What the user can add later: each question with no answer that the CV does not hold, and each job with no number."""
+    found = [f"{key}: {question}" for key, question, _ in _keys(data) if key not in data["answers"] and not _held(key)]
     found += [f"job.{number}.did: a number or a result for this job" for number in jobs(data)
               if f"job.{number}.did" in data["answers"] and not re.search(r"\d", data["answers"][f"job.{number}.did"])]
     return found
@@ -287,4 +308,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

@@ -10,6 +10,16 @@ low_competition(lead, source, language, aliases)
     the ad is in a language that a pack names for this, or the title is on the title list.
 foreign(place)
     True when the place holds a foreign place of a pack and no country name or big city of a pack.
+outside(place)
+    True when the place field of a lead names a country and no place of the user: the user named places
+    (profile.places), the field holds a country name of the shipped word file (country_words), and none of
+    the named countries is a country of a pack of the user, a country that a place of the user names, or a
+    country of a group that a place of the user names (place_groups: EU, Europe, DACH and others). A field
+    with a word for remote work, with a place of the user or with a name of a pack is never outside: the
+    ad decides there, and the scorer reads it. A field that names no known country is never outside.
+not_a_place_of_the_user(place)
+    True when the place field names a place and no place of the user, and the user named towns only. For the
+    test "a source works" of setup: the search leaves this to the scorer.
 too_old(posted, today)
     True when the ad is older than profile.search.max_ad_days (0: no age limit). An ad with no date stays.
 pay_reason(text)
@@ -24,7 +34,9 @@ seniority(title)
     The level of a title (job_levels.level).
 """
 import datetime as dt
+import functools
 import json
+import os
 
 import job_levels
 import job_state
@@ -86,6 +98,46 @@ def low_competition(lead, source, language, aliases):
 def foreign(place):
     text = _fold(place if isinstance(place, str) else "")
     return _holds(text, job_state.folded("foreign_places")) and not _holds(text, _home())
+
+
+@functools.lru_cache(maxsize=None)
+def _shipped(field):
+    """A field of the shipped word file that no pack adds to: a dict."""
+    with open(os.path.join(settings.path("repo"), *job_state.SHIPPED), encoding="utf-8") as f:
+        return json.load(f).get(field) or {}
+
+
+def outside(place):
+    text = _fold(place if isinstance(place, str) else "")
+    places = [_fold(entry) for entry in _optional("profile.places", []) or [] if isinstance(entry, str)]
+    if not text or not places or _holds(text, job_state.folded("work_words")) or _holds(text, _home() | set(places)):
+        return False
+    names = {code: {_fold(name) for name in found} for code, found in _shipped("country_words").items()}
+    wanted = {str(code).upper() for pack in _optional("profile.regions", []) for code in _optional(f"region.{pack}.countries", [])}
+    for entry in places:
+        wanted |= {code for code, found in names.items() if _holds(entry, found)}
+        wanted |= {code for group, codes in _shipped("place_groups").items() if _holds(entry, {_fold(group)}) for code in codes}
+    named = {code for code, found in names.items() if _holds(text, found)}
+    return bool(named) and not named & wanted
+
+
+def not_a_place_of_the_user(place):
+    """True when the place field of a lead names a place and no place of the user, and each place of the user is a
+    town: no place of the user names a country, a group of countries or a pack. For the test "a source works" of
+    setup only, where no model reads the ad. The search does not use it: a town close to a place of the user fits, and
+    the scorer judges that by the ad. A field with no place or with a word for remote work is never not_a_place_of_the_user."""
+    text = _fold(place if isinstance(place, str) else "")
+    work = job_state.folded("work_words")
+    places = [_fold(entry) for entry in _optional("profile.places", []) or [] if isinstance(entry, str)]
+    towns = {job_state.cities().get(entry, entry) for entry in places if entry and not _holds(entry, work)}
+    if not text or not towns or _holds(text, work):
+        return False
+    wide = _home() - job_state.folded("big_cities") | {_fold(group) for group in _shipped("place_groups")}
+    wide |= {_fold(name) for found in _shipped("country_words").values() for name in found}
+    if any(_holds(town, wide) for town in towns):
+        return False
+    first = _fold(place.split(",")[0])
+    return not _holds(text, towns) and job_state.cities().get(first, first) not in towns
 
 
 def too_old(posted, today):

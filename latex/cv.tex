@@ -1,10 +1,17 @@
 % The main template of a CV. Copy it to the folder of an application.
 % Compile with scripts/latex_build.py: it gives LaTeX this folder and the personal folder.
 \documentclass[11pt]{article}
+% The language of this document, for the hyphenation: the name that the package babel uses, for example
+% english, ngerman, french or portuguese. With no line here, it is the language of the region. For a CV in
+% another language, remove the sign % before the next line and write the name in it.
+%\newcommand{\documentlanguage}{english}
 \usepackage{cvstyle_v2} % or cvstyle
 
 \begin{document}
 
+% The line below the name. With no line here, the header shows the default line of the profile.
+% For the line of this application, remove the sign % before the next line and write the line in it.
+%\cvtagline{LINE BELOW THE NAME}
 \cvheader
 
 % Each section of the region, in the order of the region. The summary is one of them.

@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+import types
 import unittest
 from unittest import mock
 
@@ -55,6 +57,12 @@ CASE = 'case "$1 $2" in'
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("bash"), "needs each of: node, bash")
+def clock(sleep):
+    """The time of the herdr tool with another sleep. Only the name in that file is replaced: the module
+    subprocess waits with time.sleep too, and more often on a computer with much work."""
+    return mock.patch.object(batch_herdr, "time", types.SimpleNamespace(monotonic=time.monotonic, sleep=sleep))
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.top = tempfile.mkdtemp()
@@ -119,7 +127,7 @@ class Case(unittest.TestCase):
                 pause()
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            with mock.patch.object(batch_herdr.time, "sleep", wait) if pause else contextlib.nullcontext():
+            with clock(wait) if pause else contextlib.nullcontext():
                 code = function(*args)
         self.out = out.getvalue()
         return code
@@ -340,7 +348,7 @@ class LoopTest(Case):
             board.cli("add", f"Beispiel {number} AG application: Lagerleiter (German) 80%",
                       "--initiative", "application", "--when", when)
         waits = []
-        with mock.patch.object(batch_herdr.time, "sleep", waits.append):
+        with clock(waits.append):
             self.assertEqual(self.call(batch_herdr.loop, 2), 0)
         self.assertEqual([line.split()[3] for line in self.log("herdr agent start")][:9], [f"card{n}" for n in range(1, 10)])
         self.assertEqual(waits[0], 600)

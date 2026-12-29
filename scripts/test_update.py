@@ -92,6 +92,24 @@ class UpdateTest(unittest.TestCase):
         named = writes.places() + [("repo", ".git/")]
         self.assertEqual(writes.outside(found, named), [("repo", "CHANGELOG.md")])
 
+    def test_an_update_keeps_each_own_file_and_names_a_shared_file_that_the_user_replaced_and_that_changed(self):
+        before = self.personal()
+        code, text = self.update()  # no new version: no shared file changed
+        self.assertNotIn("has a new version", text)
+        for name in (os.path.join("latex", "cv.tex"), os.path.join(".claude", "commands", "apply.md"),
+                     os.path.join("latex", "cover-letter.tex")):
+            with open(os.path.join(self.source, name), "a", encoding="utf-8") as f:
+                f.write("% a line of the second version\n" if name.endswith(".tex") else "\nA line of the second version.\n")
+        self.release()
+        code, text = self.update()
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.personal(), before)  # the own template and the own steps are as they were
+        self.assertIn("latex/cv.tex has a new version. Your own file latex/cv.tex of the personal folder is still used: "
+                      "compare the two files", text)
+        self.assertIn(".claude/commands/apply.md has a new version. Your own steps steps/apply.md of the personal folder "
+                      "still hold: read them beside the new text", text)
+        self.assertNotIn("cover-letter.tex has a new version", text)  # the user did not replace this file
+
     def test_no_new_version_passes(self):
         code, text = self.update()
         self.assertEqual(code, 0, text)
@@ -107,7 +125,7 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("GLOSSARY.md", text)
         self.assertIn("THIRD-PARTY.md", text)
-        self.assertIn("my/rules.md", text)
+        self.assertIn('Move the change to its place in the personal folder (docs/daily-use.md, "Your own changes")', text)
         self.assertEqual(git(self.clone, "rev-parse", "HEAD"), self.first)
         with open(os.path.join(self.clone, "GLOSSARY.md"), encoding="utf-8") as f:
             self.assertTrue(f.read().endswith("a local change\n"))
@@ -157,7 +175,7 @@ class UpdateTest(unittest.TestCase):
     def test_the_tool_has_no_git_command_that_can_touch_the_personal_folder(self):
         with open(os.path.join(ROOT, "scripts", "update.py"), encoding="utf-8") as f:
             calls = re.findall(r'git\("([a-z-]+)"', f.read())
-        self.assertEqual(sorted(set(calls)), ["pull", "rev-parse", "status"])
+        self.assertEqual(sorted(set(calls)), ["diff", "pull", "rev-parse", "status"])  # diff only reads: the names of changed files
 
 
 class ChangelogTest(unittest.TestCase):

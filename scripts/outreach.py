@@ -6,6 +6,8 @@
                     [--state STATE] [--note NOTE]
                                    add one row to the contact log
     outreach.py list               print the contact log
+    outreach.py wait               the days between the first email and a second email after no answer: the value
+                                   second_email_days of the rule outreach_emails of the pack
 
 KIND is first (the first email to a person), introduction (an email after an introduction by a
 common contact) or no_answer (a second email after no answer). The limits are the values of the
@@ -33,6 +35,7 @@ sys.dont_write_bytecode = True
 import settings  # noqa: E402
 
 KINDS = {"first": "first_words", "introduction": "introduction_words", "no_answer": "no_answer_words"}
+WAIT = "second_email_days"  # a value of the rule outreach_emails: the wait before a second email after no answer
 COLUMNS = ("date", "firm", "person", "role", "channel", "kind", "state", "note")
 SUBJECT = "Subject:"
 
@@ -57,6 +60,20 @@ def limit(kind):
         return int(pack_value("rules")["outreach_emails"]["values"][KINDS[kind]])
     except (KeyError, TypeError, ValueError):
         raise Problem(f"the region pack gives no word limit for an email of the kind {kind}") from None
+
+
+def wait():
+    """The days between the first email and a second email after no answer: the value of the pack. A pack of an
+    older version has no such value: then the days of the rule follow_up hold."""
+    rules = pack_value("rules")
+    try:
+        return int(rules["outreach_emails"]["values"][WAIT])
+    except (KeyError, TypeError, ValueError):
+        pass
+    try:
+        return int(rules["follow_up"]["values"]["days"])
+    except (KeyError, TypeError, ValueError):
+        raise Problem("the region pack gives no wait before a second email") from None
 
 
 def check(kind, path):
@@ -124,6 +141,7 @@ def main(args):
     for column in COLUMNS:
         logger.add_argument(f"--{column}", required=column in ("date", "firm", "person", "kind"), default="")
     commands.add_parser("list")
+    commands.add_parser("wait")
     try:
         given = parser.parse_args(args)
     except SystemExit as stop:
@@ -139,6 +157,9 @@ def main(args):
         if given.command == "log":
             log({column: getattr(given, column) for column in COLUMNS})
             print("added: one row of the contact log")
+            return 0
+        if given.command == "wait":
+            print(f"a second email after no answer: {wait()} days or more after the first email")
             return 0
         found = rows()
         for row in found:

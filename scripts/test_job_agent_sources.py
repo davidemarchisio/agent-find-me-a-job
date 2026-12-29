@@ -132,6 +132,9 @@ class Sources(Person):
                                   if name == "restricted-sources" else real(name, pack))
         patch.start()
         self.addCleanup(patch.stop)
+        patch = mock.patch.object(setup_sources, "_remote", lambda pack: [])  # the sources for remote work have their own test
+        patch.start()
+        self.addCleanup(patch.stop)
         written = setup_sources.write_default_readers("de")
         self.assertEqual(setup_sources.write_default_readers("de"), [])  # one time only
         names = ["StepStone", "Interamt", "Wellfound", "Welcome to the Jungle", "Experteer", "t3n", "academics.de"]
@@ -563,21 +566,25 @@ class AgentsSearch(Person):
         self.addCleanup(patch.stop)
 
     def process(self, per_message):
-        """A stand-in of the process of each agent: one lead for each message, and it never ends by itself."""
-        gates = []
+        """A stand-in of the process of each agent: one lead for each message, and it never ends by itself.
+        The second message waits until the three agents run: if not, a fast agent uses the value alone."""
+        gates, lock, all_run = [], threading.Lock(), threading.Event()
 
         class Working(Proc):  # one message after the other, until the signal
             def _lines(self, events):
                 for n in range(50):
-                    if self.gate.wait(0.05):
+                    if n and all_run.wait(30) and self.gate.wait(0.05):
                         return
                     yield json.dumps(said(f"m{n}", json.dumps(role(url=f"https://lagerboerse.example/{id(self)}-{n}")),
                                           input_tokens=per_message)) + "\n"
 
         def popen(cmd, **k):
-            gates.append(threading.Event())
-            process = Working([], -15, gates[-1])
-            process.pid = len(gates) - 1  # the signal of one agent ends that agent only
+            with lock:  # the agents start in threads
+                gates.append(threading.Event())
+                process = Working([], -15, gates[-1])
+                process.pid = len(gates) - 1  # the signal of one agent ends that agent only
+                if len(gates) == 3:
+                    all_run.set()
             return process
         return popen, lambda pid, sig: gates[pid].set()
 
@@ -585,7 +592,7 @@ class AgentsSearch(Person):
         used(self.runs, "2026-11-09-agents", 40)  # an earlier agents search of this week (the week starts on monday)
         used(self.runs, "2026-11-02-agents", 90)  # the week before: it does not count
         folder = job_run.run_folder(self.runs, TODAY, "agents")
-        popen, kill = self.process(30)
+        popen, kill = self.process(20)  # the first message of each of the two others leaves a value for the third
         real = jas.claude_agent
         with mock.patch.object(settings, "get", self.small(settings.get)), \
                 mock.patch.object(jas, "claude_agent", lambda *a, **k: real(*a, **k, popen=popen, kill=kill, run=quiet, poll=0.01)), \

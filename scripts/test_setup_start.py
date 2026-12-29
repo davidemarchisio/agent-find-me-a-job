@@ -27,7 +27,7 @@ import setup_state  # noqa: E402
 import text_script  # noqa: E402
 import writes  # noqa: E402
 
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 TOOL = [sys.executable, "-B", os.path.join(ROOT, "scripts", "setup_start.py")]
 RUSSIAN = "Руководитель склада в Москве, опыт работы пять лет"
 JAPANESE = "倉庫の管理者を募集しています"
@@ -183,10 +183,26 @@ class Script(Case):
 
     def test_the_script_of_the_cv_is_saved_and_another_script_gives_exit_3(self):
         self.assertEqual(self.run_command("script", "cv", self.write("cv.txt", GERMAN)), 0)
-        self.assertEqual((self.out, settings.get("profile.document_script")), ("script: LATIN\n", "LATIN"))
+        self.assertEqual((self.out.splitlines()[0], settings.get("profile.document_script")), ("script: LATIN", "LATIN"))
         self.assertEqual(self.run_command("script", "cv", RUSSIAN), 3)
         self.assertEqual(settings.get("profile.document_script"), "CYRILLIC")
         self.assertNotIn(RUSSIAN[:10], self.out)
+
+    def test_the_language_of_the_cv_is_named_or_said_to_be_not_known(self):
+        for text, name in (
+                ("Leitung des Lagers mit zwei Schichten. Verantwortlich für die Planung und den Bestand der Kunden.", "German"),
+                ("Led the warehouse with two shifts. Responsible for the planning and the stock of all customers.", "English"),
+                ("Responsável pela logística da empresa. Gestão dos pedidos e das entregas para os clientes.", "Portuguese"),
+                ("Responsabile della logistica in azienda. Gestione degli ordini e delle consegne per i clienti.", "Italian"),
+                ("Responsable de logística en la empresa. Gestión de los pedidos y de las entregas para clientes.", None),
+                ("Leiding over het magazijn met twee ploegen. Verantwoordelijk voor de planning en de voorraad.", None),
+                ("Responsable logistique dans une entreprise de transport, avec la gestion des commandes.", None),
+                ("Lagerleiter, Musterstadt. Schichtplanung, Inventur.", None)):
+            self.assertEqual(setup_start.language(text), name, text)
+        self.assertEqual(self.run_command("script", "cv", "Lagerleiter"), 0)
+        self.assertEqual(self.out.splitlines()[1], "language: not known. Read the first lines of the text to name it")
+        self.assertEqual(self.run_command("script", "language", "Deutsch"), 0)
+        self.assertEqual(self.out, "script: LATIN\n")  # the name of a language needs no line for its language
 
     def test_the_script_of_a_language_is_found_and_not_saved(self):
         self.assertEqual(self.run_command("script", "language", "日本語"), 3)
@@ -231,6 +247,134 @@ class Script(Case):
         self.assertEqual(text_script.main_script("カー"), "CJK")  # the long vowel mark of Japanese
 
 
+class TakeFile(Case):
+    """The CV file of the user goes into the folder of the documents with one command."""
+    def test_the_file_is_copied_for_the_user_only_and_the_source_stays(self):
+        source = os.path.join(self.top, "Lebenslauf alt.pdf")
+        with open(source, "wb") as f:
+            f.write(b"%PDF the old CV")
+        self.assertEqual(self.run_command("take", source), 1)  # no repo of the personal folder yet: nothing is saved
+        self.assertFalse(os.path.exists(self.my))
+        self.run_command("repo")
+        self.assertEqual(self.run_command("take", source), 0)
+        target = os.path.join(self.my, "documents", "Lebenslauf alt.pdf")
+        self.assertEqual(self.out, f"copied: {target}\n")
+        with open(target, "rb") as f:
+            self.assertEqual(f.read(), b"%PDF the old CV")
+        self.assertEqual(os.stat(target).st_mode & 0o777, 0o600)
+        self.assertTrue(os.path.exists(source))
+        self.assertEqual(self.run_command("take", source), 0)  # the same file a second time changes nothing
+        with open(source, "wb") as f:
+            f.write(b"another file with the same name")
+        self.assertEqual(self.run_command("take", source), 1)
+        self.assertIn("a file with this name is in the folder of the documents already", self.out)
+        with open(target, "rb") as f:
+            self.assertEqual(f.read(), b"%PDF the old CV")
+
+    def test_a_path_with_no_file_is_refused_and_a_path_of_windows_is_changed_on_wsl(self):
+        self.run_command("repo")
+        self.assertEqual(self.run_command("take", os.path.join(self.top, "nothing.pdf")), 1)
+        self.assertIn("no file at this path", self.out)
+        with mock.patch("builtins.open", side_effect=PermissionError("no")):  # a file that this user cannot read
+            self.assertEqual(self.run_command("take", __file__), 1)
+        self.assertIn("the file cannot be copied", self.out)
+        source = os.path.join(self.top, "cv.txt")
+        with open(source, "w", encoding="utf-8") as f:
+            f.write(GERMAN)
+        windows = "\\".join(("C:", "Users", "x", "cv.txt"))
+        done = subprocess.CompletedProcess([], 0, stdout=source + "\n")
+        with mock.patch.object(setup_start.shutil, "which", lambda name: name), \
+                mock.patch.object(setup_start.subprocess, "run", lambda *args, **more: done):
+            self.assertEqual(self.run_command("take", windows), 0)
+        self.assertTrue(os.path.isfile(os.path.join(self.my, "documents", "cv.txt")))
+
+    def test_the_start_step_names_the_command(self):
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            text = f.read()
+        start = text[text.index("## /setup start"):text.index("## /setup computer")]
+        self.assertIn("python3 scripts/setup_start.py take", start)
+        self.assertNotIn("Copy the file into the folder", start)
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+class AgentProgram(Case):
+    """The hooks and the plugins of the user's own agent program that run in this folder too."""
+    def files(self, user=None, local=None):
+        home, root = os.path.join(self.top, "home"), os.path.join(self.top, "root")
+        for folder, name, data in ((home, "settings.json", user), (root, "settings.local.json", local)):
+            os.makedirs(os.path.join(folder, ".claude"), exist_ok=True)
+            if data is not None:
+                with open(os.path.join(folder, ".claude", name), "w", encoding="utf-8") as f:
+                    f.write(data if isinstance(data, str) else json.dumps(data))
+        return home, root
+
+    def test_two_lines_give_the_counts_and_say_that_the_user_does_nothing(self):
+        hook = [{"hooks": [{"type": "command", "command": "true"}]}]
+        home, root = self.files({"hooks": {"Stop": hook, "SessionStart": hook}, "enabledPlugins": {"notes@shop": True}})
+        first, second = setup_start.agent(home, root).split("\n")
+        self.assertIn("hooks for 2 events and 1 plugin of your own", first)
+        self.assertIn("a hook is a command that your agent program starts by itself", first)
+        self.assertTrue(second.startswith("You need to do nothing."), second)
+        self.assertIn('"show my hooks"', second)
+        for word in ("SessionStart", "notes@shop", "enabledPlugins", "disableAllHooks", "settings.local.json"):
+            self.assertNotIn(word, first + second)  # the names and the switch come only when the user asks
+
+    def test_the_names_of_the_hooks_and_the_plugins_come_on_request_and_nothing_is_changed(self):
+        hook = [{"hooks": [{"type": "command", "command": "true"}]}]
+        user = {"hooks": {"Stop": hook, "SessionStart": hook, "PreToolUse": []},
+                "enabledPlugins": {"notes@shop": True, "old@shop": False, "draw@shop": True}}
+        home, root = self.files(user, {"enabledPlugins": {"draw@shop": False}})
+        before = [_read(os.path.join(folder, ".claude", name))
+                  for folder, name in ((home, "settings.json"), (root, "settings.local.json"))]
+        line = setup_start.agent(home, root, names=True)
+        self.assertNotIn("\n", line)
+        self.assertIn("2 hook events (SessionStart, Stop)", line)
+        self.assertIn("1 plugin (notes@shop)", line)  # a plugin that is off for this folder is not named
+        for part in ("Setup changes none of them", "costs context", '"enabledPlugins": {"NAME": false}',
+                     '"disableAllHooks": true', ".claude/settings.local.json", "write guard"):
+            self.assertIn(part, line)
+        self.assertEqual(before, [_read(os.path.join(folder, ".claude", name))
+                                  for folder, name in ((home, "settings.json"), (root, "settings.local.json"))])
+
+    def test_no_hook_and_no_plugin_is_one_short_line(self):
+        for user, local in ((None, None), ({"hooks": {"Stop": []}, "enabledPlugins": {"old@shop": False}}, None),
+                            ({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}, {"disableAllHooks": True}),
+                            ({"hooks": {"Stop": "no list"}, "enabledPlugins": ["no", "mapping"]}, {"hooks": 3})):
+            home, root = self.files(user, local)
+            self.assertEqual(setup_start.agent(home, root), setup_start.NO_AGENT_PARTS)
+            shutil.rmtree(home)
+            shutil.rmtree(root)
+
+    def test_a_hook_of_the_local_settings_file_of_this_folder_is_named_too(self):
+        hook = [{"hooks": [{"type": "command", "command": "true"}]}]
+        home, root = self.files({"hooks": {"Stop": hook}}, {"hooks": {"Stop": hook, "PreToolUse": hook}})
+        self.assertIn("2 hook events (PreToolUse, Stop)", setup_start.agent(home, root, names=True))
+
+    def test_a_settings_file_that_cannot_be_read_is_said_and_setup_goes_on(self):
+        home, root = self.files("{not json")
+        self.assertIn("not checked", setup_start.agent(home, root))
+        with mock.patch.object(setup_start, "agent", lambda names=False: "the names" if names else "the line"):
+            self.assertEqual(self.run_command("agent"), 0)
+            self.assertEqual(self.out, "the line\n")
+            self.assertEqual(self.run_command("agent", "names"), 0)
+            self.assertEqual(self.out, "the names\n")
+        self.assertFalse(os.path.exists(self.my))  # the command needs no personal folder and makes none
+
+    def test_the_start_step_says_the_line_and_the_docs_name_the_cost(self):
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            text = f.read()
+        start = text[text.index("## /setup start"):text.index("## /setup computer")]
+        self.assertIn("python3 scripts/setup_start.py agent`", start)
+        self.assertIn('When the user types "show my hooks", run `python3 scripts/setup_start.py agent names`', start)
+        self.assertIn("Switch none of them off yourself", start)
+        with open(os.path.join(ROOT, "docs", "limits-cost-privacy.md"), encoding="utf-8") as f:
+            self.assertIn("A hook or a plugin of your own agent program runs in this folder too", f.read())
+
+
 class CommandFile(unittest.TestCase):
     def setUp(self):
         with open(COMMAND_FILE, encoding="utf-8") as f:
@@ -247,7 +391,7 @@ class CommandFile(unittest.TestCase):
             self.assertLess(made, start.index(command), command)
 
     def test_each_command_of_the_command_file_is_a_command_of_the_script(self):
-        for command in ("login", "repo", "system", "script cv", "script language", "off"):
+        for command in ("login", "repo", "system", "agent", "take", "script cv", "script language", "off"):
             self.assertIn(f"python3 scripts/setup_start.py {command}", self.text)
             self.assertIn(f"setup_start.py {command}", setup_start.__doc__)
 

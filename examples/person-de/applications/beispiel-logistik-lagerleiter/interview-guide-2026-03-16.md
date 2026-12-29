@@ -1,4 +1,4 @@
-# Leitfaden für das Gespräch: Beispiel Logistik AG, Lagerleiter
+# Leitfaden zur Vorbereitung auf das Gespräch: Beispiel Logistik AG, Lagerleiter
 
 Dieser Leitfaden ist erfunden. Er ist ein Beispiel und eine Testdatei.
 
@@ -24,11 +24,11 @@ Mehr über den Arbeitgeber steht nicht in der Anzeige. Die Seite des Arbeitgeber
 
 ## Die Gesprächspartner
 
-### Erika Musterfrau, Recruiterin
+### Erika Musterfrau, Recruiterin ([Profil](https://netzwerk.example/erika-musterfrau))
 
 **Sie prüft, ob Sie zur Stelle und zum Team passen, und klärt den Rahmen.**
 
-Die Anzeige nennt sie als Kontakt. Ihr Profil wurde nicht gelesen: Es wurde kein Text eingefügt.
+Die Anzeige nennt sie als Kontakt. Der Link zu ihrem Profil kommt von Ihnen. Ihr Profil wurde nicht gelesen: Es wurde kein Text eingefügt.
 
 - Wichtig für sie: Führung, Verlässlichkeit, der Starttermin.
 - Ihre Fragen: Warum wechseln Sie? Wie führen Sie? Wann können Sie anfangen?
@@ -54,11 +54,11 @@ Die Anzeige nennt sie als Kontakt. Ihr Profil wurde nicht gelesen: Es wurde kein
 ## Einstieg
 
 - Lagerleiter seit 2019, 25 Mitarbeitende, zwei Schichten
-- Davor Schichtführer mit zehn Mitarbeitenden
+- Davor Schichtführer mit 10 Mitarbeitenden
 - Gelernt als Fachkraft für Lagerlogistik
 - Feste Lagerplätze, laufende Inventur, Kontrolle mit Scanner
 
-**Ganze Fassung:** Ich bin Max Mustermann und leite seit 2019 das Lager der Musterlager GmbH in Musterstadt, mit 25 Mitarbeitenden in zwei Schichten. Ich habe dort feste Lagerplätze und eine laufende Inventur eingeführt. Mit der Kontrolle durch Scanner haben wir die Fehler in der Kommissionierung gesenkt. Davor war ich bei der Probe Spedition KG, erst als Fachkraft für Lagerlogistik, dann fünf Jahre als Schichtführer mit zehn Mitarbeitenden. Ihre Stelle passt dazu: ein Lager in Musterstadt, zwei Schichten, und die Verantwortung für den ganzen Ablauf.
+**Ganze Fassung:** Ich bin Max Mustermann und leite seit 2019 das Lager der Musterlager GmbH in Musterstadt, mit 25 Mitarbeitenden in zwei Schichten. Ich habe dort feste Lagerplätze und eine laufende Inventur eingeführt. Mit der Kontrolle durch Scanner haben wir die Fehler in der Kommissionierung gesenkt. Davor war ich bei der Probe Spedition KG, erst als Fachkraft für Lagerlogistik, dann fünf Jahre als Schichtführer mit 10 Mitarbeitenden. Ihre Stelle passt dazu: ein Lager in Musterstadt, zwei Schichten, und die Verantwortung für den ganzen Ablauf.
 
 ## Fragen
 

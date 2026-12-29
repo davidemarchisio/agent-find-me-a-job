@@ -38,6 +38,7 @@ Read each of these in full:
 
 - Each file in `my/sections/`: the career of the user. You never change a file there.
 - `my/facts.md`: the confirmed facts and their origins.
+- The output of `python3 scripts/career_sources.py list`: the other sources of the career that the user gave, and the confirmed projects, articles and talks with their links. A fact of a source counts only when it is in `my/facts.md`.
 - The region file of the first pack of the profile: `my/region/<pack>/region.json`. In the block `rules`, these rules hold for each text of this skill: `formality`, `self_promotion`, `words_to_avoid`, `greeting_closing`, `follow_up` and `outreach_emails`.
 
 The tone and each limit come from the region file. Use no number and no custom of a country from memory. A rule with the state "not confirmed" is a careful default: follow it, unless the user says another thing. When the target is in a country that no pack of the profile covers, say so, and ask the user for the customs that you must follow.
@@ -56,6 +57,14 @@ Level of the target: [level]. Level of the newest employment: [level].
 What a role of this kind asks for, and what the facts show
 - [requirement]: [the fact that shows it, and the file that holds it] or [gap]
 
+Signals of readiness: for a target at the level of the user or higher, one line for each, with the fact that shows it or the word "gap"
+- Responsibility for a result in money: [a budget, a turnover or a cost in the care of the user]
+- The size of the team: [the largest team that the user led]
+- The scope of the decisions: [a decision of the user and its result]
+- Work with the top level: [work for or with the management or a board]
+- Knowledge of the industry: [the years and the roles in the trade of the target]
+- Knowledge of the market of the region: [the work in the place of the target]
+
 Strong points
 - [result of the career]: [what it shows for this target]
 
@@ -68,7 +77,7 @@ What to put first
 - The line through the career: [one sentence]
 
 Positioning statement
-[2 or 3 sentences. Each statement in them is a fact of the career.]
+[3 to 5 sentences. Each statement in them is a fact of the career.]
 ```
 
 The requirements of the kind of role come from what you know of the trade and from ads that the user gives you. Mark them as common knowledge of the trade, never as facts of the user. When the target is at the level of the user or higher, the requirements are about responsibility: people, a unit, a budget, a decision and its result. When it is below that level, or it has no people to lead, they are about the work itself.
@@ -98,6 +107,8 @@ Do this step only when the user asked for a list of recruiters.
 5. Run `python3 scripts/outreach.py check KIND my/outreach/<file>.md`, with the kind in place of the word in capital letters. The command counts the words and compares them with the limit of the region pack. When it answers "FAILED", read the reason, correct the email and run it again: cut text when it is too long, and write a sentence new when it holds a phrase to avoid. Never show the user an email that did not pass.
 6. Show the email to the user. The user sends it from the mailbox of the user. You send nothing.
 
+**A summary for an application or a proposal** is a fourth text, with no file of its own and no word limit of the pack: write it when the user asks for a short text about the user for one reader. It has 3 to 5 sentences at most. It starts with the result that counts most for that reader, it names each result with its number, and its tone follows the rules of the region file. Each statement in it is a fact of `my/sections/` or of `my/facts.md`.
+
 ## Step 6: Write the contact log
 
 The contact log is `my/contact-log.csv`. It holds data of other people: it stays in the personal folder.
@@ -107,7 +118,7 @@ After the user says that an email was sent, run `python3 scripts/outreach.py log
 ## Step 7: A second email after no answer
 
 1. Run `python3 scripts/outreach.py list`. It shows each contact and its date.
-2. A second email goes out only when the days of the rule `follow_up` of the region file passed after the first one, unless the user names another time. One second email for each contact, and no third one.
+2. Run `python3 scripts/outreach.py wait`. It prints the days that the region pack gives for the wait: the value `second_email_days` of the rule `outreach_emails`. A second email goes out only when these days passed after the first one, unless the user names another time. One second email for each contact, and no third one.
 3. Write it as step 5 says, with the kind `no_answer`.
 
 ## Rules

@@ -538,6 +538,17 @@ class Part(Case):
         job_sources._part(os.devnull, "page", self.JOB, run=run)
         self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
 
+    def test_a_reader_of_the_part_runs_with_the_python_of_the_project_environment_when_it_is_there(self):
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=""))
+        with tempfile.TemporaryDirectory() as repo, mock.patch.object(job_sources.settings, "ROOT", repo):
+            job_sources._part(os.devnull, "page", self.JOB, run=run)
+            self.assertEqual(run.call_args.args[0][0], sys.executable)
+            python = os.path.join(repo, ".venv", "bin", "python")
+            os.makedirs(os.path.dirname(python))
+            os.symlink(sys.executable, python)
+            job_sources._part(os.devnull, "page", self.JOB, run=run)
+            self.assertEqual(run.call_args.args[0][0], python)
+
     def test_with_no_switch_or_no_reader_file_there_is_no_such_source(self):
         for values in ({"on": False}, {"reader": None}):
             with self.subTest(values=values):
@@ -555,6 +566,37 @@ class Part(Case):
         self.assertEqual(len(job_sources.search_sources(TODAY, 3)[0]["fetch"]()), 1)
         with self.assertRaisesRegex(RuntimeError, "^failed: "):
             job_sources.part_search(os.devnull, "de", 3)
+
+    def test_the_first_search_takes_the_answer_of_the_setup_test_one_time_and_asks_nothing_after_a_test_with_no_ad(self):
+        self.person()
+        day = lambda n: (TODAY - dt.timedelta(days=n)).isoformat()  # noqa: E731
+        new, old = ({"title": "Lagerleiter", "url": f"{self.JOB}{n}", "posted": day(n), "jd": "<p>Text</p>"} for n in (1, 5))
+        job_sources.keep("de", self.GUEST, TODAY, "ok", "", [new, old])
+        fetch = job_sources.search_sources(TODAY, 3)[0]["fetch"]
+        self.assertEqual([lead["url"] for lead in fetch()], [self.JOB + "1"])  # the answer of setup: the reader is not asked
+        self.assertEqual([lead["url"] for lead in fetch()], ["de3"])  # one time: the next search asks the reader
+        job_sources.keep("de", self.GUEST, TODAY, "failed", "the reader gave no answer in 120 seconds and was stopped", [])
+        for _ in range(2):  # after a test with no answer or a refusal: no new request on that day
+            with self.assertRaisesRegex(RuntimeError, "^failed: the reader gave no answer in 120 seconds.*no second request"):
+                fetch()
+        later = job_sources.search_sources(TODAY + dt.timedelta(days=1), 3)[0]["fetch"]
+        self.assertEqual([lead["url"] for lead in later()], ["de3"])
+
+    def test_a_reader_that_never_answers_is_stopped_after_the_time_of_a_test_and_the_error_names_it(self):
+        self.person()
+        path = os.path.join(job_sources.settings.path("restricted-sources"), "linkedin.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("import time\ntime.sleep(60)\n")
+        self.assertLessEqual(job_sources.TEST_TIMEOUT, 120)
+        with mock.patch.object(job_sources, "TEST_TIMEOUT", 0.5):
+            with self.assertRaisesRegex(RuntimeError, "^failed: the reader gave no answer in 0.5 seconds and was stopped$"):
+                job_sources.part_search(path, "de", 8, test=True)
+
+    def test_the_test_of_setup_and_a_search_are_two_commands_with_two_times(self):
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout='{"status": "ok"}'))
+        for test, word, seconds in ((True, "test", job_sources.TEST_TIMEOUT), (False, "search", job_sources.PART_TIMEOUT)):
+            job_sources.part_search("one.py", "de", 8, run=run, test=test)
+            self.assertEqual((run.call_args.args[0][3:], run.call_args.kwargs["timeout"]), ([word, "de", "8"], seconds))
 
     def test_each_search_of_a_day_asks_the_reader_and_no_lead_is_kept_for_the_day(self):
         self.person()

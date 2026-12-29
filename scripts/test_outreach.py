@@ -49,10 +49,24 @@ def call(*args):
 class SkillTest(unittest.TestCase):
     def test_the_texts_hold_no_word_limit_of_the_pack(self):
         values = json.loads(read("regions/de/region.json"))["rules"]["outreach_emails"]["values"]
-        self.assertEqual(sorted(values), sorted(outreach.KINDS.values()))
+        self.assertEqual(sorted(values), sorted([*outreach.KINDS.values(), outreach.WAIT]))
         for name in TEXTS:
             with self.subTest(file=name):
                 self.assertEqual([n for n in values.values() if re.search(rf"\b{n}\b", read(name))], [])
+
+    def test_the_skill_has_the_signal_list_and_the_lengths_and_the_wait_is_a_value_of_the_pack(self):
+        skill = read(TEXTS[0])
+        for words in ("Signals of readiness", "- Responsibility for a result in money:", "- The size of the team:",
+                      "- The scope of the decisions:", "- Work with the top level:", "- Knowledge of the industry:",
+                      "- Knowledge of the market of the region:", "[3 to 5 sentences.", "**A summary for an application or a proposal**",
+                      "3 to 5 sentences at most", "python3 scripts/outreach.py wait"):
+            self.assertIn(words, skill, words)
+        self.assertNotIn("days of the rule `follow_up`", skill)
+        days = {pack: json.loads(read(f"regions/{pack}/region.json"))["rules"]["outreach_emails"]["values"][outreach.WAIT]
+                for pack in ("de", "us", "uk", "nordics", "global-remote", "it")}
+        self.assertEqual(days, {"de": "10", "us": "5", "uk": "7", "nordics": "7", "global-remote": "7", "it": "7"})
+        for number in set(days.values()):  # the skill holds no wait of a pack
+            self.assertNotRegex(skill, rf"\b{number} days")
 
     def test_the_texts_hold_no_fixed_path(self):
         self.assertEqual(test_fixed_values.found([(name, read(name)) for name in TEXTS], test_fixed_values.allowed()), [])
@@ -162,6 +176,20 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(found[1]["state"], 'sent, "twice" new line')
         self.assertTrue(call("list")[1].endswith("2 rows\n"))
         self.assertEqual(os.path.getsize(os.path.join(PERSON, "contact-log.csv")), 0)
+
+    def test_the_wait_before_the_second_email_comes_from_the_pack_and_an_older_pack_gives_the_follow_up_days(self):
+        self.assertEqual(call("wait")[:2], (0, "a second email after no answer: 10 days or more after the first email\n"))
+        path = os.path.join(settings.path("regions"), "de", "region.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["rules"]["outreach_emails"]["values"][outreach.WAIT] = "12"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        self.assertIn("12 days or more", call("wait")[1])
+        del data["rules"]["outreach_emails"]["values"][outreach.WAIT]  # a pack of an older version
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        self.assertIn(data["rules"]["follow_up"]["values"]["days"] + " days or more", call("wait")[1])
 
     def test_a_wrong_row_is_refused_and_writes_nothing(self):
         for change in ({"date": "02.03.2026"}, {"date": "20260302"}, {"kind": "third"}, {"firm": " "}, {"person": ""}):

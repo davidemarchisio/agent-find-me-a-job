@@ -2,18 +2,32 @@
 """The one compile script: a .tex file of the personal folder becomes a checked PDF.
 
     latex_build.py compile FILE [--pages N]   compile twice with pdfLaTeX, then check
+    latex_build.py own NAME                   copy the shared file latex/NAME to the folder latex of the personal folder,
+                                              for a change of the look for one user. A copy that is there is kept
+    latex_build.py template NAME              print the path of the template to copy: the own file of the personal
+                                              folder when it is there, if not the shared file of latex/
     latex_build.py escape                     the text of stdin with each special character escaped
+    latex_build.py named FOLDER --company "..." --role "..."
+                                              copy cv.pdf and cover-letter.pdf of the folder of an application to
+                                              the names that an employer gets, and print the path of each copy
 
-LaTeX searches in this order: the folder of the file, the personal folder, latex/ of the
-repo. So a .tex file names a style, identity.tex and a section with no path, and it
-compiles from any folder. A section of the personal folder wins over the empty one of latex/.
+LaTeX searches in this order: the folder of the file, the folder latex of the personal folder,
+the personal folder, latex/ of the repo. So a .tex file names a style, identity.tex and a section
+with no path, and it compiles from any folder. A section of the personal folder wins over the empty
+one of latex/. A style or a template in the folder latex of the personal folder is used in place of
+the shared file with the same name: the look of one user is changed there, never in latex/ of the
+repo, so an update keeps it. The compile says which own files it used.
 
 The first region pack of the profile sets the paper size, the language, the date format, the
 section order and the page limits: the script gives them to LaTeX as commands, and writes no file.
+It also says if the header shows the street and the postcode: only when the rule photo_personal_data
+of the pack has the value address = full.
 
 The checks, after the second run:
 - the page count is a limit: a document with fewer pages passes. The limit is --pages,
-  or the entry of the region for the name of the file (page_limits: cv, cover-letter);
+  or the entry of the region for the name of the file (page_limits: cv, cover-letter). A pack with
+  no entry for the CV sets no limit for it: the pack for Germany is one. The master CV, cv.tex in
+  the personal folder, has no limit of a pack: it holds the whole career;
 - no character is missing in a font. The script never replaces a character;
 - the text of the PDF can be read: each page has words, and the name of the person is in it.
 
@@ -21,6 +35,13 @@ The PDF is written beside the .tex file. Exit 0: the PDF passed. Exit 1: it did 
 or a check that failed, no PDF stays, and the log of LaTeX stays beside the .tex file. A problem that
 is found before the compile (the name of the file, the page limit, a value of the region, a missing
 program) leaves each file as it is. Exit 2: the call is wrong.
+
+The name that an employer gets: `named` copies cv.pdf to CV_<person>_<employer>_<role>.pdf and
+cover-letter.pdf to Cover_Letter_<person>_<employer>_<role>.pdf, in the same folder. A part holds only
+letters and digits, with the sign _ between two words, and 40 characters at most: no sign that a file
+system refuses stays. The plain files stay: the compile and the check of an application use them.
+A compile that passes copies its PDF over each named copy of that document in the folder, and says so:
+after a correction, no second run of `named` is needed.
 """
 import datetime
 import os
@@ -43,7 +64,12 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.tex")
 WORD = re.compile(r"[a-z][a-z0-9_-]*")
 PAGES = re.compile(r"Output written on .*\((\d+) pages?", re.S)
 SECTIONS = ["summary", "experience", "education", "skills"]  # the order when the region names none
+NO_LIMIT = "999"  # the page limit of a CV when the pack names none
 MISSING = re.compile(r"Missing character: There is no (\S+) ")
+PLAIN = {"cv.pdf": "CV", "cover-letter.pdf": "Cover_Letter"}  # the PDF of a document, and the start of its sent name
+
+
+USED = []  # the own files of the personal folder that the last compile read, as names below its folder latex
 
 
 class Problem(Exception):
@@ -100,8 +126,11 @@ def region_commands(pack, today=None):
         raise Problem("the paper of the region must be one of: " + ", ".join(settings.PAPERS))
     if not all(isinstance(word, str) and WORD.fullmatch(word) for word in (language, *sections)):
         raise Problem("the language and each section of the region must be one word in small letters")
+    # the header shows the street and the postcode only when the rule of the region asks for the full address
+    asked = _region(pack, "rules.photo_personal_data", {}).get("values", {}).get("address")
     values = {"regionpaper": paper + "paper", "regionlanguage": language,
-              "regionsections": ",".join(sections), "regiondate": escape(date)}
+              "regionsections": ",".join(sections), "regiondate": escape(date),
+              "regionaddress": "full" if asked == "full" else "city"}
     return "".join(rf"\def\{name}{{{value}}}" for name, value in values.items())
 
 
@@ -128,14 +157,18 @@ def build(tex, pages=None, region=None):
         raise Problem("not a .tex file with a plain name (letters, digits, dot, hyphen)")
     job = name[:-4]
     pack = region if region is not None else settings.get("profile.regions")[0]
-    limit = pages if pages is not None else _region(pack, "page_limits." + job, None)
+    # a pack that names no limit for the CV sets none: a long career needs its pages. The master CV of the
+    # personal folder holds the whole career: no limit of a pack holds for it
+    master = os.path.join(folder, name) == os.path.abspath(settings.path("cv"))
+    limit = pages if pages is not None else NO_LIMIT if master else _region(
+        pack, "page_limits." + job, NO_LIMIT if job == "cv" else None)
     if not re.fullmatch(r"[1-9]\d{0,2}", str(limit)):
         raise Problem(f"no page limit: give --pages, or set region.<pack>.page_limits.{job}")
-    places = [folder, settings.path("my"), LATEX]
+    places = [folder, settings.path("latex"), settings.path("my"), LATEX]
     if any(os.pathsep in place for place in places):
         raise Problem("LaTeX cannot search in a folder with this sign in its path: " + os.pathsep)
     env = {**os.environ, "TEXINPUTS": os.pathsep.join([*places, ""])}  # the empty entry: the folders of LaTeX itself
-    command = [_tool("pdflatex"), "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
+    command = [_tool("pdflatex"), "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", "-recorder",
                "-jobname", job, region_commands(pack) + rf"\input{{{name}}}"]
     base = os.path.join(folder, job)
     try:
@@ -144,9 +177,42 @@ def build(tex, pages=None, region=None):
         _remove(base, ".pdf")  # a PDF that did not pass, or an older one, must not stay beside the file
         raise
     finally:
-        _remove(base, ".aux", ".out")
+        USED[:] = _own(base + ".fls")
+        _remove(base, ".aux", ".out", ".fls")
     _remove(base, ".log")
     return base + ".pdf", count
+
+
+def _own(record):
+    """The files of the folder latex of the personal folder that LaTeX read, from its record of the run."""
+    own = os.path.join(os.path.abspath(settings.path("latex")), "")
+    try:
+        with open(record, encoding="utf-8", errors="replace") as f:
+            return sorted({line[6:].strip()[len(own):] for line in f if line.startswith("INPUT " + own)})
+    except OSError:
+        return []
+
+
+def own(name):
+    """Copy the shared file latex/NAME to the folder latex of the personal folder. Returns (the path, True when new)."""
+    name = name.removeprefix("latex/")  # the name as the texts write it: latex/cv.tex
+    shared, target = os.path.join(LATEX, name), os.path.join(settings.path("latex"), name)
+    if os.path.basename(name) != name or not os.path.isfile(shared):
+        raise Problem("no shared file of latex/ has this name: give the name of a style or a template, with its ending")
+    if os.path.exists(target):
+        return target, False
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copyfile(shared, target)
+    return target, True
+
+
+def template(name):
+    """The path of the template to copy: the own one of the personal folder first."""
+    name = name.removeprefix("latex/")
+    for folder in (settings.path("latex"), LATEX):
+        if os.path.basename(name) == name and os.path.isfile(os.path.join(folder, name)):
+            return os.path.join(folder, name)
+    raise Problem("no template has this name")
 
 
 def _remove(base, *ends):
@@ -175,9 +241,51 @@ def _checked_pdf(command, folder, env, base, limit):
     return int(count.group(1))
 
 
+def _safe(text, most=40):
+    """A part of a file name: the letters and the digits of the text, joined with the sign _, and cut."""
+    return "_".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", text)))[:most].strip("_")
+
+
+def names(company, role):
+    """{plain name: the name that an employer gets} for the CV and the letter of one application."""
+    rest = [_safe(settings.get("profile.person.name")), _safe(company), _safe(role)]
+    return {plain: "_".join(part for part in (kind, *rest) if part) + ".pdf" for plain, kind in PLAIN.items()}
+
+
+def named(folder, company, role):
+    """Copy each plain PDF of the folder of an application to a name with the person, the employer and the
+    role. The plain file stays. It gives {plain name: new name} for each PDF that is there."""
+    done = {plain: name for plain, name in names(company, role).items() if os.path.isfile(os.path.join(folder, plain))}
+    for plain, name in done.items():
+        shutil.copyfile(os.path.join(folder, plain), os.path.join(folder, name))
+    return done
+
+
+def again(pdf):
+    """After a compile: copy the PDF over each named copy of it in its folder. It gives the names of the copies.
+    A document that was corrected after `named` has so no old copy with the name that an employer gets."""
+    folder, plain = os.path.split(os.path.abspath(pdf))
+    start = PLAIN.get(plain)
+    copies = sorted(name for name in os.listdir(folder) if name.startswith(start + "_") and name.endswith(".pdf")) if start else []
+    for name in copies:
+        shutil.copyfile(pdf, os.path.join(folder, name))
+    return copies
+
+
 def main(args):
     if args == ["escape"]:
         sys.stdout.write(escape(sys.stdin.read()))
+        return 0
+    if len(args) == 6 and (args[0], args[2], args[4]) == ("named", "--company", "--role") and os.path.isdir(args[1]):
+        try:
+            done = named(args[1], args[3], args[5])
+        except settings.SettingsError as problem:
+            print(f"not copied: {problem}", file=sys.stderr)
+            return 1
+        if not done:
+            print("not copied: no PDF of a CV or a letter is in the folder: compile the documents first", file=sys.stderr)
+            return 1
+        print("\n".join(os.path.join(os.path.abspath(args[1]), name) for name in done.values()))
         return 0
     if len(args) in (2, 4) and args[0] == "compile" and (len(args) == 2 or args[2] == "--pages"):
         try:
@@ -186,10 +294,26 @@ def main(args):
             print(f"not passed: {problem}", file=sys.stderr)
             return 1
         print(f"passed: {pdf}, pages: {count}")
+        for name in again(pdf):
+            print(f"made again from this PDF: the named copy {name}")
+        print("style: " + (f"own files of the personal folder, in place of the shared ones: {', '.join(USED)}"
+                           if USED else "the shared files of the system"))
+        return 0
+    if len(args) == 2 and args[0] in ("own", "template"):
+        try:
+            if args[0] == "template":
+                print(template(args[1]))
+            else:
+                path, new = own(args[1])
+                print(f"{'copied' if new else 'kept, it was there'}: {path}. Each compile uses it in place of the shared file")
+        except (Problem, settings.SettingsError) as problem:
+            print(f"not done: {problem}", file=sys.stderr)
+            return 1
         return 0
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

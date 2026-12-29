@@ -11,6 +11,8 @@ Commands: the search of the system runs the file with the name of a source, inde
           reach() for the first part of its search, and reads the open titles itself:
               search PACK DAYS   one status line as JSON {"status", "error"}, then one line
                                  for each job: company, title, location, url, posted, jd
+              test PACK DAYS     the same, for the test of setup: the first title only, and
+                                 conditions.TEST_JOBS jobs
               page URL           {"status", "text"} of the page of one job on a host of the
                                  source, as JSON. Exit 3: refused, with no request or after a
                                  refusal of the site. Exit 1: each other problem.
@@ -82,6 +84,7 @@ import sys
 import time
 import urllib.parse
 
+sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conditions  # noqa: E402  (it adds the folder scripts to the path)
 import fetch_ats  # noqa: E402
@@ -102,7 +105,7 @@ REFUSAL = re.compile(r"status code (401|403|429)\b")  # in the error text of the
 NETWORK = ("http_proxy", "https_proxy", "all_proxy")  # the proxy variables of the environment, in lower case
 # The name of the library for a country code of a pack, for a pack with no country name that the library knows.
 CODES = {"DE": "germany", "GB": "uk", "US": "usa", "DK": "denmark", "FI": "finland", "NO": "norway", "SE": "sweden"}
-INSTALL = "the library of this reader is not installed: run optional/restricted-sources/install_script_reader.py run"
+INSTALL = "the library of this reader is not installed: run python3 optional/restricted-sources/install_script_reader.py run"
 
 
 def pinned():
@@ -179,13 +182,13 @@ def _call(scrape, source, options):
 
 
 def reach(source, items, titles, days, words=(), skip=(), names=(), library=_library, today=None, sleep=time.sleep,
-          environ=os.environ, codes=(), texts=True):
+          environ=os.environ, codes=(), texts=True, most=ROWS):
     """(status, error, leads, open) of one search. open: the titles that the library did not
     reach. names: the country names of the pack. codes: its country codes, for a pack with no
     name that the library knows. The search is for one country: the first one that the library
     knows. A search that the site refuses, or that fails, is left out, and the next title is
     asked: the leads of each other title are given. today is not used: a search has no limit
-    of the day. texts=False: the library reads the lists only."""
+    of the day. texts=False: the library reads the lists only. most: the jobs of one call."""
     leads, left, refused, failed = {}, list(titles), [], 0
     done = lambda status, error: (status, error, list(leads.values()), list(left))  # noqa: E731
     try:
@@ -203,7 +206,7 @@ def reach(source, items, titles, days, words=(), skip=(), names=(), library=_lib
                 sleep(conditions.WAIT)
             place = PLACES.get(country, country.title())
             options = {"site_name": source, "search_term": title, "location": place,
-                       "country_indeed": country, "results_wanted": ROWS, "hours_old": days * 24,
+                       "country_indeed": country, "results_wanted": most, "hours_old": days * 24,
                        "description_format": "html", "fetch_description": bool(texts), "verbose": 0}
             conditions.check_options(options)
             try:
@@ -260,13 +263,15 @@ def page(source, items, url, **door):
 def main(source, args):
     optional = fetch_ats._optional
     try:
-        if args[:1] == ["search"] and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
-            pack = args[1]
+        if args[:1] in (["search"], ["test"]) and len(args) == 3 and args[2].isdigit() and int(args[2]) > 0:
+            pack, titles, more = args[1], optional("profile.targets.titles", []), {}
+            if args[0] == "test":
+                titles, more = titles[:1], {"most": conditions.TEST_JOBS}
             try:
                 status, error, leads = search(
-                    source, sources.load(pack), optional("profile.targets.titles", []), int(args[2]),
+                    source, sources.load(pack), titles, int(args[2]),
                     optional("profile.targets.title_words", []), optional("profile.targets.skip_words", []),
-                    optional(f"region.{pack}.country_names", []), codes=optional(f"region.{pack}.countries", []))
+                    optional(f"region.{pack}.country_names", []), codes=optional(f"region.{pack}.countries", []), **more)
             finally:
                 time.sleep(conditions.WAIT)  # the next request is a new call of this file: the wait is here
             print(json.dumps({"status": status, "error": error}))

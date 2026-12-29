@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -32,6 +33,7 @@ PERSON = os.path.join(ROOT, "examples", "person-de")
 GUIDE = ("applications", "beispiel-logistik-lagerleiter", "interview-guide-2026-03-16.md")
 SIZES = {"a4": (595, 842), "letter": (612, 792)}  # in points
 TOOLS = all(shutil.which(tool) for tool in ("pandoc", "lualatex", "pdftotext", "pdfinfo"))
+FONT = interview_guide.FONT.lower() in interview_guide.installed_fonts()  # a render needs the font of the guide
 # A name of a network of people, a call of a browser tool, or a part of the address of a page of a person.
 PROFILE_PAGE = re.compile("(?i)" + "|".join(("linked" + "in", r"\bxi" + r"ng\b", "tabs_" + "context", "/in/", "/details/",
                                              "logged[ -]in", "authwall")))
@@ -84,12 +86,37 @@ class SkillTest(unittest.TestCase):
 
 
 class FontTest(unittest.TestCase):
-    def test_the_font_is_used_only_when_it_is_installed(self):
+    def test_a_missing_font_fails_the_render_with_one_line_that_names_the_font(self):
         font = interview_guide.FONT
-        self.assertEqual(interview_guide.font_arguments({"dejavu sans"}), [])
-        self.assertEqual(interview_guide.font_arguments(set()), [])
         self.assertEqual(interview_guide.font_arguments({font.lower()}),
                          ["-V", "mainfont=" + font, "-V", "sansfont=" + font])
+        for families in ({"dejavu sans"}, set()):
+            with self.assertRaises(interview_guide.Problem) as raised:
+                interview_guide.font_arguments(families)
+            self.assertIn(f"the font {font} is not installed", str(raised.exception))
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        my = os.path.join(home, "my")
+        shutil.copytree(PERSON, my)
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {settings.VARIABLE: my}), mock.patch.object(interview_guide, "installed_fonts", return_value=set()), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(interview_guide.main(["render", os.path.join(my, *GUIDE)]), 1)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertIn(f"not made: the font {font} is not installed", err.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(my, *GUIDE)[:-3] + ".pdf"))
+
+    def test_the_title_has_the_size_of_the_text_headings_and_the_skill_names_its_words_and_the_link_of_an_interviewer(self):
+        self.assertIn(r"font=\large\bfseries]{section}", interview_guide.LAYOUT)
+        self.assertNotIn(r"\Large", interview_guide.LAYOUT)
+        text = skill()
+        for words in ("`# Interview preparation guide: <employer>, <role>`", "Never call it a cheat sheet",
+                      "`[Profile](<the link>)`", "only a link that the user gave", "fails when the font is not installed"):
+            self.assertIn(words, text, words)
+        with open(os.path.join(PERSON, *GUIDE), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertTrue(guide.startswith("# Leitfaden zur Vorbereitung auf das Gespräch: Beispiel Logistik AG, Lagerleiter\n"))
+        self.assertIn("### Erika Musterfrau, Recruiterin ([Profil](https://", guide)
 
 
 class PageTest(unittest.TestCase):
@@ -109,7 +136,7 @@ class PageTest(unittest.TestCase):
         self.assertIn("not read", err.getvalue())
 
 
-@unittest.skipUnless(TOOLS, "pandoc, lualatex, pdftotext or pdfinfo is not installed")
+@unittest.skipUnless(TOOLS and FONT, "pandoc, lualatex, pdftotext, pdfinfo or the font of the guide is not installed")
 class RenderTest(unittest.TestCase):
     def setUp(self):
         home = tempfile.mkdtemp()
@@ -135,7 +162,9 @@ class RenderTest(unittest.TestCase):
         self.assertIn("made: " + os.path.realpath(pdf), done.stdout)
         self.assertEqual(self.size(pdf), SIZES["a4"])
         shown = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True, check=True).stdout
-        self.assertIn("BeispielLogistikAG", "".join(shown.split()))  # some fonts give a space after each letter
+        self.assertIn(", font: " + interview_guide.FONT, done.stdout)
+        # the title is two lines long: some fonts give a space after each letter, and the words of two lines can mix
+        self.assertIn("VorbereitungaufdasGespräch", "".join(shown.split()))
 
     def test_another_paper_of_the_pack_and_a_latex_command_in_the_text(self):
         region = os.path.join(self.my, "region", "de", "region.json")

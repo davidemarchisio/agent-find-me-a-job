@@ -119,13 +119,20 @@ class Step(Case):
         self.assertFalse([line for line in setup_targets.check() if "rules file" in line])
 
     def test_the_setup_command_makes_the_file_and_asks_for_rules_one_time(self):
-        with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
             text = f.read()
         step = text[text.index("## /setup targets"):text.index("## /setup sources")]
         for words in ("python3 scripts/setup_rules.py make", "python3 scripts/setup_rules.py add", "or type 'none'",
                       "Add no rule of your own", "a way around a block", "`my/rules.md`"):
             self.assertIn(words, step)
         self.assertLess(step.index("setup_rules.py make"), step.index("setup_targets.py check"))
+        # the question is fixed: it says what an instruction is, it has three whole examples, and the agent adds none
+        for words in ("Say the question word for word, and add no example of your own",
+                      "Do you have an instruction of your own that I must follow each time I search for jobs or write an application?",
+                      "'Write each application in English.'", "'Never apply to the employer that I name.'",
+                      "'Never use the word motivated.'", "When the user asks what the question means"):
+            self.assertIn(words, step)
+        self.assertNotIn("Is there a rule that I must follow", text)
         for command in re.findall(r"python3 scripts/setup_rules\.py (\w+)", text):
             self.assertIn(f"setup_rules.py {command}", setup_rules.__doc__)
 

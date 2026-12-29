@@ -279,7 +279,7 @@ async function main() {
   if (create && (asks || yes !== undefined) && (yes || '').toLowerCase() !== siteHost) return finish('ask-user');
   PASS_CLI = setting('computer.tools.password_manager');
   VAULT = setting('computer.tools.password_vault');
-  if (!PASS_CLI || !VAULT) return finish('no-manager');
+  if (!PASS_CLI || PASS_CLI === 'none' || !VAULT) return finish('no-manager');  // "none": the answer of a user who wants no helper
   let engine;  // the browser engine of the package; its name is joined from parts, so that no shared file holds a browser name
   try { engine = require('playwright')['chrom' + 'ium']; } catch { return finish('no-playwright'); }
 

@@ -27,7 +27,7 @@ import settings  # noqa: E402
 import setup_interview  # noqa: E402
 import setup_start  # noqa: E402
 
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 TOOLS = all(shutil.which(tool) for tool in ("pdflatex", "pdftotext"))
 NAME = "Erika Musterfrau"
 ANSWERS = {
@@ -210,6 +210,23 @@ class End(Case):
         self.assertEqual(lines, ["town", "certificates", "job.1.did"])
         for text in ANSWERS.values():
             self.assertNotIn(text, self.out)
+
+    def test_for_a_user_with_a_cv_file_the_list_names_only_what_the_cv_does_not_hold(self):
+        self.assertEqual(self.run_command("open"), 0)  # no interview and no CV yet: each fixed question is open
+        self.assertEqual(len(self.out.splitlines()), 7)
+        for name, value in (("name", NAME), ("email", "erika.musterfrau@musterfrau.example"), ("city", "Musterstadt")):
+            settings.set(f"profile.person.{name}", value)
+        settings.set("profile.languages.Deutsch", "Muttersprache")
+        os.makedirs(settings.path("sections"))
+        for name in ("experience", "education", "skills"):  # the sections that the read of the CV file wrote
+            with open(os.path.join(settings.path("sections"), name + ".tex"), "w", encoding="utf-8") as f:
+                f.write("\\section*{x}\n")
+        self.assertEqual(self.run_command("open"), 0)
+        self.assertEqual([line.split(":")[0] for line in self.out.splitlines()], ["certificates"])
+        with open(os.path.join(settings.path("sections"), "certifications.tex"), "w", encoding="utf-8") as f:
+            f.write("\\section*{x}\n")
+        self.assertEqual(self.run_command("open"), 0)
+        self.assertEqual(self.out, "no question is open\n")
 
     def test_with_little_work_history_training_comes_first(self):
         self.interview()

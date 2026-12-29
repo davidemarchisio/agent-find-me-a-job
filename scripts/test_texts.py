@@ -12,6 +12,8 @@
 Run: python3 scripts/test_texts.py
 """
 import ast
+import concurrent.futures
+import glob
 import json
 import os
 import re
@@ -64,6 +66,55 @@ class Heads(unittest.TestCase):
         tool = '"""A tool.\n\n  tool.py run [--days N]\n"""\np.add_argument("--days")\np.add_argument("--day")\n'
         self.assertEqual(missing_options(tool), ["--day"])
 
+    def test_the_score_check_makes_the_cards_last_and_asks_before_it_names_a_gap(self):
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            text = f.read().split("### The score check")[1].split("\n## ")[0]
+        places = [text.index(part) for part in ("job_run.py daily --no-cards", "setup_scores.py ads PACK", "that is not on your CV?",
+                                                "setup_scores.py list PACK", "job_rescore.py", "job_run.py cards")]
+        self.assertEqual(places, sorted(places))
+        self.assertIn("Propose to close no job with a score of 50% or more", text)
+        self.assertIn("in the background", text)
+
+    def test_the_read_test_of_the_alerts_compares_their_places_with_the_places_of_the_user(self):
+        with open(os.path.join(ROOT, ".claude", "commands", "setup-accounts.md"), encoding="utf-8") as f:
+            step = f.read().split("## Step 5. The read test")[1].split("\n## ")[0]
+        for part in ("python3 scripts/job_alerts.py read", "setup_state.py fault accounts", "Change no tool and do not offer to change one",
+                     "python3 scripts/settings.py get profile.places", "less than half of the jobs"):
+            self.assertIn(part, step)
+
+    def test_each_tool_that_setup_calls_answers_help_with_the_form_of_its_input(self):
+        files = [os.path.join(ROOT, ".claude", "setup-text.md"), *glob.glob(os.path.join(ROOT, ".claude", "commands", "setup*.md"))]
+        named = set()
+        for file in files:
+            with open(file, encoding="utf-8") as f:
+                named |= set(re.findall(r"scripts/([a-z_]+\.py)", f.read()))
+        self.assertGreater(len(named), 20)
+
+        def ask(name):
+            return name, subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", name), "--help"],
+                                        capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for name, done in pool.map(ask, sorted(named)):
+                self.assertEqual((name, done.returncode, done.stderr), (name, 0, ""))
+                self.assertIn(name.removesuffix(".py"), done.stdout)
+                # each command form that the head of the tool names is in its help
+                with open(os.path.join(ROOT, "scripts", name), encoding="utf-8") as f:
+                    head = f.read().split('"""')[1]
+                for form in (line.strip() for line in head.splitlines() if line.strip().startswith(name + " ")):
+                    self.assertIn(form, done.stdout, name)
+
+    def test_no_agent_proposes_a_close_or_a_skip_on_a_judgement_with_no_quote(self):
+        for file in ("setup-text.md", os.path.join("skills", "job-search", "SKILL.md")):
+            with open(os.path.join(ROOT, ".claude", file), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("Propose no close, no skip and no lower score on a judgement with no quote", text)
+
+    def test_no_step_of_an_agent_reads_the_search_database(self):
+        for file in glob.glob(os.path.join(ROOT, ".claude", "**", "*.md"), recursive=True):
+            with open(file, encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotRegex(text, r"sqlite3|job-search\.db|(?i:select \S+ from jobs)", file)
+
     def test_each_tool_has_a_head(self):
         self.assertEqual([path for path, text in tools() if not ast.get_docstring(ast.parse(text))], [])
 
@@ -115,7 +166,7 @@ class Examples(unittest.TestCase):
         self.assertIn("--pages", pack["about"])
         self.assertNotIn("each value of a document is the default", pack["about"])
         folder = os.path.join(person, "applications")
-        cv = os.path.join(folder, sorted(os.listdir(folder))[0], "cv.tex")
+        cv = os.path.join(folder, sorted(os.listdir(folder))[0], "cover-letter.tex")  # a CV has no limit with no value
         done = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "latex_build.py"), "compile", cv],
                               env={**os.environ, settings.VARIABLE: person}, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)

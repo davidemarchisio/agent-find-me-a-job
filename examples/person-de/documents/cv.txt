@@ -4,6 +4,7 @@ Max Mustermann
 Musterstraße 12, 12345 Musterstadt
 Telefon: +49 176 04069001
 E-Mail: max.mustermann@mustermann.example
+LinkedIn: linkedin.com/in/max-mustermann-example
 
 Profil
 Lagerleiter mit zwölf Jahren Erfahrung in Lager und Versand.
@@ -18,7 +19,7 @@ seit 2019: Lagerleiter, Musterlager GmbH, Musterstadt
 - Schichtplanung, Unterweisungen und Gespräche mit Mitarbeitenden
 
 2014 bis 2019: Schichtführer Lager, Probe Spedition KG, Musterstadt
-- Führung einer Schicht mit zehn Mitarbeitenden
+- Führung einer Schicht mit 10 Mitarbeitenden
 - Wareneingang, Kommissionierung und Verladung
 - Einarbeitung neuer Mitarbeitender
 

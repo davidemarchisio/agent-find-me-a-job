@@ -314,6 +314,15 @@ class Command(Case):
             self.assertEqual((search.call_args.args[0], search.call_args.args[3]), (module.SOURCE, 3))
             self.assertEqual(sleep.call_args_list, [mock.call(conditions.WAIT)])
 
+    def test_the_test_of_setup_asks_for_the_first_title_and_few_jobs(self):
+        values = {"profile.targets.titles": TITLES}
+        with mock.patch.object(script_reader.sources, "load", return_value=self.items), mock.patch.object(script_reader.time, "sleep"), \
+                mock.patch.object(script_reader.fetch_ats, "_optional", lambda key, default: values.get(key, default)), \
+                mock.patch.object(script_reader, "search", return_value=("ok", "", [])) as search:
+            for command, titles, more in (("test", TITLES[:1], {"most": conditions.TEST_JOBS}), ("search", TITLES, {})):
+                self.assertEqual(self.run_main(indeed, command, "de", "8")[0], 0)
+                self.assertEqual((search.call_args.args[2], search.call_args.kwargs), (titles, {"codes": [], **more}))
+
     def test_the_read_of_one_page_prints_the_page_waits_and_does_not_use_the_library(self):
         with mock.patch.object(script_reader, "search", side_effect=AssertionError), \
                 mock.patch.object(script_reader.sources, "load_all", return_value=self.items), \
@@ -448,25 +457,66 @@ class Install(Case):
         self.assertIn("version " + script_reader.pinned(), notice)
         self.assertIn("MIT License", notice)
 
+    def repo(self, environment=True):
+        """A folder in the place of the repo, with or with no Python of a project environment."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        python = os.path.join(folder.name, ".venv", "bin", "python")
+        if environment:
+            os.makedirs(os.path.dirname(python))
+            os.symlink(sys.executable, python)
+        patch = mock.patch.object(settings, "ROOT", folder.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return python
+
     def test_the_library_is_installed_only_with_the_switch_of_a_script_reader(self):
+        python = self.repo()
         run = mock.Mock(return_value=mock.Mock(returncode=0))
         cases = (([], 3), ([entry("indeed", on=False), entry("glassdoor", on=False), entry("linkedin", on=False)], 3),
                  ([entry("indeed-browser"), entry("glassdoor-browser")], 3),  # a browser reader needs no library
                  ([entry("glassdoor")], 0), ([entry("indeed")], 0), ([entry("linkedin")], 0))
         for items, code in cases:
             run.reset_mock()
-            self.assertEqual(install_script_reader.install(items, run, lambda: False)[0], code)
+            self.assertEqual(install_script_reader.install(items, run, lambda: bool(run.call_count))[0], code)
             self.assertEqual(run.call_count, 1 if code == 0 else 0)
-        command = run.call_args.args[0]
-        self.assertEqual(command[1:5], ["-m", "pip", "install", "--requirement"])
-        self.assertEqual(command[5], script_reader.REQUIREMENTS)
+        self.assertEqual(run.call_args.args[0], [python, "-m", "pip", "install", "--requirement", script_reader.REQUIREMENTS])
         self.assertEqual(run.call_args.kwargs, {"stdin": subprocess.DEVNULL})
 
+    def test_with_no_project_environment_the_install_makes_it_and_never_uses_the_python_of_the_system(self):
+        python = self.repo(environment=False)
+        run = mock.Mock(return_value=mock.Mock(returncode=0))
+        self.assertEqual(install_script_reader.install([entry("indeed")], run, lambda: bool(run.call_count)),
+                         (0, "the library is installed, and a search sees it"))
+        make, pip = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(make, [sys.executable, "-m", "venv", os.path.dirname(os.path.dirname(python))])
+        self.assertEqual(pip[:3], [python, "-m", "pip"])
+        run = mock.Mock(return_value=mock.Mock(returncode=1))  # the environment cannot be made: no install is tried
+        self.assertEqual(install_script_reader.install([entry("indeed")], run, lambda: False)[0], 1)
+        self.assertEqual(run.call_count, 1)
+
     def test_an_installed_library_is_not_installed_again_and_a_failed_install_is_reported(self):
+        self.repo()
         run = mock.Mock(return_value=mock.Mock(returncode=1))
         self.assertEqual(install_script_reader.install([entry("indeed")], run, lambda: True)[0], 0)
         run.assert_not_called()
         self.assertEqual(install_script_reader.install([entry("indeed")], run, lambda: False)[0], 1)
+
+    def test_an_install_that_a_search_does_not_see_has_failed_and_names_the_command(self):
+        self.repo()
+        run = mock.Mock(return_value=mock.Mock(returncode=0))
+        code, message = install_script_reader.install([entry("indeed")], run, lambda: False)
+        self.assertEqual(code, 1)
+        self.assertIn("run python3 optional/restricted-sources/install_script_reader.py run", message)
+
+    def test_the_library_of_the_project_environment_is_found_whatever_python_asks(self):
+        python = self.repo()
+        self.assertFalse(install_script_reader._installed())
+        os.remove(python)
+        with open(python, "w", encoding="utf-8") as f:  # an environment that holds the library
+            f.write(f"#!{sys.executable}\nprint({script_reader.pinned()!r})\n")
+        os.chmod(python, 0o755)
+        self.assertTrue(install_script_reader._installed())
 
     def test_the_state_command_installs_nothing(self):
         self.assertEqual(install_script_reader.state([], lambda: False), "no switch")
@@ -474,18 +524,20 @@ class Install(Case):
         self.assertEqual(install_script_reader.state([entry("indeed")], lambda: True), "installed")
 
     def test_the_command_says_the_state_and_installs_only_with_the_word_run(self):
+        self.repo()
+
         def main(*args, items=()):
             out = io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
                     mock.patch.object(install_script_reader.sources, "load_all", return_value=list(items)), \
-                    mock.patch.object(install_script_reader, "_installed", return_value=False), \
+                    mock.patch.object(install_script_reader, "_installed", side_effect=[False, True]), \
                     mock.patch.object(install_script_reader.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
                 code = install_script_reader.main(list(args))
             return code, out.getvalue().strip(), run.call_count
         self.assertEqual(main(), (0, "no switch", 0))
-        self.assertEqual(main(items=[entry("indeed")]), (0, "needed", 0))
+        self.assertEqual(main(items=[entry("indeed")]), (0, "needed: " + script_reader.INSTALL, 0))
         self.assertEqual(main("run")[::2], (3, 0))
-        self.assertEqual(main("run", items=[entry("indeed")]), (0, "the library is installed", 1))
+        self.assertEqual(main("run", items=[entry("indeed")]), (0, "the library is installed, and a search sees it", 1))
         self.assertEqual(main("other")[::2], (2, 0))
         self.assertTrue(callable(sources.load_all))
 

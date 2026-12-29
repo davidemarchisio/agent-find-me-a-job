@@ -433,6 +433,29 @@ class Switch(Case):
         self.assertFalse(sources.allowed_access(on))
 
 
+class SetupTest(Case):
+    """The small search for the test of setup."""
+
+    def test_it_asks_for_one_title_one_page_and_no_ad_text_also_after_too_many_requests(self):
+        calls = []
+
+        def library():
+            def scrape(**options):
+                calls.append(options)
+                raise OSError("429")
+            return scrape, {"germany"}
+        for answer, status in ((FIRST, "ok"), ((429, b""), "blocked")):
+            calls.clear()
+            get = site(answer, answer)
+            result = linkedin.search(self.items, TITLES, 8, place="Germany", library=library, environ={}, small=True,
+                                     get=get, sleep=lambda seconds: None)
+            self.assertEqual((result[0], [call["search_term"] for call in calls]), (status, TITLES[:1]))
+            self.assertEqual((calls[0]["results_wanted"], calls[0]["fetch_description"]), (conditions.TEST_JOBS, False))
+            self.assertLessEqual(len(get.asked), 2)  # one page, and the one new try after "too many requests"
+            self.assertFalse([url for url, _ in get.asked if "/jobPosting/" in url])
+        self.assertLessEqual(conditions.TEST_JOBS, 10)
+
+
 class Command(Case):
     def run_main(self, *args):
         out, err = io.StringIO(), io.StringIO()
@@ -449,6 +472,11 @@ class Command(Case):
         self.assertEqual((code, [json.loads(line) for line in out.splitlines()]), (0, [{"status": "ok", "error": ""}, lead]))
         self.assertEqual(search.call_args.args[2], 3)
         self.assertEqual(len(search.call_args.args), 7)  # the last two: the country names and the country codes of the pack
+        self.assertFalse(search.call_args.kwargs["small"])
+        with mock.patch.object(linkedin.sources, "load", return_value=self.items), \
+                mock.patch.object(linkedin, "search", return_value=("ok", "", [])) as search:
+            self.assertEqual(self.run_main("test", "de", "8")[0], 0)
+        self.assertTrue(search.call_args.kwargs["small"])
 
     def test_the_read_of_one_page_prints_the_page_and_waits_before_the_next_call(self):
         with mock.patch.object(linkedin.sources, "load_all", return_value=self.items), \

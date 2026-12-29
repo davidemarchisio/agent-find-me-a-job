@@ -224,9 +224,14 @@ def claude_agent(text, port, timeout, log=None, run=subprocess.run, source=None,
     when its own tokens reach ceiling, when the meter of the search is over its allowance, after idle
     seconds with no message and no result of a tool, or after timeout seconds when one is given (the agents
     search gives none). Its leads still count.
+    With another program than the default one (model_call.other) the output is plain text: each line is a
+    text of the agent, the two lists of tools are not passed, and no token is counted, so the ceiling and
+    the meter stop no such agent. The idle time and the timeout still do. The log gets one line with the
+    mark "measured": false.
     The browser on port is stopped at the end, also after an error, so the next agent can use the port."""
     ceiling = settings.get(CEILING) if ceiling is None else ceiling
     texts, seen, streamed, result, why = [], set(), dict.fromkeys(KEYS, 0), None, None
+    plain = model_call.other()
     with tempfile.TemporaryFile("w+") as err, tempfile.TemporaryDirectory() as cwd:
         proc = None
         try:
@@ -248,6 +253,10 @@ def claude_agent(text, port, timeout, log=None, run=subprocess.run, source=None,
                     return True
                 if isinstance(line, BaseException):
                     raise line
+                if plain:  # another program prints its messages as text: each line counts, and it has no token count
+                    texts.append(line.rstrip("\n"))
+                    last = time.monotonic()
+                    return False
                 try:
                     event = json.loads(line)
                 except ValueError:
@@ -325,7 +334,11 @@ def claude_agent(text, port, timeout, log=None, run=subprocess.run, source=None,
             _log_row(log, source, rest)
         if meter:  # the meter and the log count the same tokens
             meter.add(sum(rest.values()))
-    if why is None and (not isinstance(result, dict) or code or result.get("is_error")):
+    if plain:
+        if log:  # one line says that this agent ran and that its tokens are not known
+            _log_row(log, source, {**dict.fromkeys(KEYS, 0), "measured": False})
+        why = why or (f"exit {code}" if code else None)
+    elif why is None and (not isinstance(result, dict) or code or result.get("is_error")):
         why = (f"exit {code}" if code else "no result" if not isinstance(result, dict)
                else f"agent error: {str(result.get('subtype'))[:80]}")
     hint = (" (for a login error: the API key is not passed to an agent, log in with the program)"

@@ -144,13 +144,46 @@ def typed_by_user(entry):
     return isinstance(content, str) and (content.startswith("<bash-input>") or not content.startswith("<"))
 
 
+def work(logs=None, since=None):
+    """The tokens of the work of the agent program in this folder since a time: the input, the output and the
+    cache writes of each reply of each session and of its helpers (subagents), also of a helper of a helper. The
+    session that runs this command counts also when it was started in another folder. A cache read is not counted:
+    each reply reads the same text again, so the sum of the reads is many times the work. None: no record of a session."""
+    logs, here = Path(logs or session_logs()), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    files = set(logs.rglob("*.jsonl"))
+    if here:
+        files.update(logs.parent.glob(f"*/{here}.jsonl"), logs.parent.glob(f"*/{here}/**/*.jsonl"))
+    if not files:
+        return None
+    start, replies = local(since) if since else None, {}
+    for path in sorted(files):
+        for n, e in enumerate(jsonl(path)):
+            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
+            usage, when = msg.get("usage"), local(e.get("timestamp"))
+            if e.get("type") != "assistant" or not isinstance(usage, dict) or not usage or (start and when and when < start):
+                continue
+            if msg.get("id") not in replies or "cache_creation" in usage:  # one reply is in more than one line
+                replies[msg.get("id") or (path, n)] = usage
+    return sum(fresh + out + write for fresh, out, _, write, _ in map(counts, replies.values()))
+
+
+def calls(since=None):
+    """The tokens of the model calls of the scripts since a time, from the token record: input, output and cache writes."""
+    start, used = local(since) if since else None, 0
+    for row in jsonl(Path(settings.path("logs")) / "model-calls.jsonl"):
+        when = local(row.get("time"))
+        if not (start and when and when < start):
+            used += sum(row[k] for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens") if type(row.get(k)) is int)
+    return used
+
+
 def session(logs, sid):
     """The numbers of one session (its main log and the logs of its subagents), or None when the log is gone."""
     main = logs / f"{sid}.jsonl"
     if not main.exists():
         return None
     replies, times, typed, denied, asks, asked = {}, [], 0, 0, [], False
-    for path in [main, *(logs / sid / "subagents").glob("*.jsonl")]:
+    for path in [main, *(logs / sid / "subagents").rglob("*.jsonl")]:
         for n, e in enumerate(jsonl(path)):
             msg = e.get("message") if isinstance(e.get("message"), dict) else {}
             # one reply is in more than one line: it counts one time, and a line with the split of the cache write wins
@@ -197,6 +230,7 @@ def calls_cost(run):
     return cost, unpriced
 
 
+NOT_MEASURED = "not measured"  # the cell Tokens of a search whose model program reports no token count
 FAULTS = "faults.jsonl"  # the file of mistakes in the folder of a search: one JSON line for each mistake that was found
 
 
@@ -251,6 +285,10 @@ def row(run, logs, shared, cache=None):
     hours = (times[-1] - times[0]).total_seconds() / 3600 if times else 0
     made = str(len(done["card_ids"])) if isinstance(done.get("card_ids"), list) else "?"
     head = [run.name, text(run / "mode.txt").strip() or str(done.get("pass"))]
+    if any(r.get("measured") is False for f in run.glob("*tokens.jsonl") for r in jsonl(f)):
+        # a model program that reports no token count ran in this search: no number would be true
+        return [*head, f"{hours:.1f}", NOT_MEASURED, "?", *source_cells(done), made, *talk,
+                "; ".join([*notes, "the model program reports no tokens"])]
     if len(ok) != len(ids) or paid is None:  # a session log is gone, or the search stopped with no token count
         return [*head, "?", "?", "?", *source_cells(done), made, "?", "?", "?", "?", "; ".join(notes)]
     return [*head, f"{hours:.1f}", f"{(total('tokens') + paid) / 1e6:.1f}", "?" if unpriced else f"{total('cost') + cost:.2f}",
@@ -326,8 +364,8 @@ def weeks(folders, cells, cache):
 
 
 def render(runs=None, logs=None):
-    """Rebuild runs.md from each run folder; return the header and the last 4 rows, the last 2 weeks and the
-    flagged sources of the newest search."""
+    """Rebuild runs.md from each run folder; return the header and the last 4 rows that the table can fill, the
+    last 2 weeks and the flagged sources of the newest search."""
     runs, logs = Path(runs or settings.path("runs")), Path(logs or session_logs())
     runs.mkdir(parents=True, exist_ok=True)  # a new personal folder has no run yet
     folders = sorted(f for f in runs.iterdir() if (f / "pass.json").exists())
@@ -347,7 +385,10 @@ def render(runs=None, logs=None):
     os.replace(tmp, runs / "runs.md")
     last = sources[-1].split(" | ")[0] if len(sources) > 2 else None
     flagged = [s for s in sources[2:] if s.split(" | ")[0] == last and not s.endswith("|  |")]
-    return "\n".join(lines[:2] + lines[2:][-4:] + [""] + budget[:2] + budget[2:][-2:] +
+    # The file keeps each row. The printed table leaves out a row that it cannot fill: a search with no measured
+    # hours, tokens and cost (a session log that is gone). With no row that it can fill, no table is printed.
+    full = [line for line, c in zip(lines[2:], cells) if c[2:5] != ["?", "?", "?"]]
+    return "\n".join((lines[:2] + full[-4:] + [""] if full else []) + budget[:2] + budget[2:][-2:] +
                       ([""] + sources[:2] + flagged if flagged else []))
 
 

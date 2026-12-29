@@ -27,7 +27,7 @@ import job_pass  # noqa: E402
 import job_sources  # noqa: E402
 import settings  # noqa: E402
 
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 SKILL_FILE = os.path.join(ROOT, ".claude", "skills", "application-tailor", "SKILL.md")
 CV = """履歴書
 

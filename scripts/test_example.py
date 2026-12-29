@@ -108,6 +108,23 @@ class ExampleTest(unittest.TestCase):
         for part in ("browsers", "ports", "profiles", "tools", "loops", "models"):
             self.assertTrue(computer[part], part)
 
+    def test_the_example_shows_one_own_change_of_each_kind_and_the_docs_name_each_place(self):
+        with open(os.path.join(ROOT, "docs", "daily-use.md"), encoding="utf-8") as f:
+            docs = f.read().split("\n## Your own changes\n")[1].split("\n## ")[0]
+        # the look of the documents: an own template that differs from the shared one
+        with open(os.path.join(ROOT, "latex", "cv.tex"), encoding="utf-8") as f:
+            self.assertNotEqual(read("latex", "cv.tex"), f.read())
+        self.assertIn("\\input{sections/volunteering}", read("latex", "cv.tex"))
+        self.assertIn("- ", read("rules.md"))  # the rules of the user
+        words = read("words.md")  # the words to use and to avoid
+        self.assertLess(words.index("## Use\n\n- "), words.index("## Avoid\n\n- "))
+        self.assertTrue(json.loads(read("profile.json"))["form_answers"])  # the answers of forms
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, ".claude", "commands", "apply.md")))  # the command of the own steps
+        self.assertIn("- ", read("steps", "apply.md"))
+        for place in ("`my/latex/`", "`my/rules.md`", "`my/words.md`", "`form_answers`", "`my/steps/<name>.md`",
+                      "examples/person-de/latex/cv.tex", "examples/person-de/words.md", "examples/person-de/steps/apply.md"):
+            self.assertIn(place, docs, place)
+
     def test_each_named_place_is_found_through_the_one_variable(self):
         places = with_folder("for name in settings.PLACES: print(settings.path(name))")
         self.assertEqual(len(places), len(settings.PLACES))
@@ -117,10 +134,11 @@ class ExampleTest(unittest.TestCase):
             # and its runs; the first case of the labour-law skill makes its folder; the alert reader makes the
             # file of the alert mails when the mail connection of the agent gives the first mail; the optional
             # parts of setup make the portfolio folder and the cowork folder; only a user with no CV file has
-            # the answers of the interview; the read of the CV is there only until the user accepts the CV
+            # the answers of the interview; the read of the CV is there only until the user accepts the CV;
+            # the file of the faults is made when a setup session writes the first fault down
             made_later = [os.path.basename(settings.PLACES[name]) for name in
                           ("logs", "tracker-files", "database", "runs", "browser-profiles", "legal", "alert-mail",
-                           "portfolio", "cowork", "interview", "cv-read")]
+                           "portfolio", "cowork", "interview", "cv-read", "setup-faults", "career-sources")]
             if os.path.basename(place) not in made_later:
                 self.assertTrue(os.path.exists(place), os.path.basename(place))
 
@@ -214,7 +232,8 @@ class OtherPeopleTest(unittest.TestCase):
                 for name in names:
                     self.assertIn(os.path.splitext(name)[1], check_files.TYPES - {".py", ".js", ".sh"}, name)
             made_later = ("logs", "tracker-files", "database", "runs", "browser-profiles", "legal", "alert-mail",
-                          "portfolio", "cowork", "interview", "cv-read")  # as for the first person
+                          "portfolio", "cowork", "interview", "cv-read", "setup-faults", "career-sources",  # as for the first person
+                          "latex", "steps", "words")  # the places of own changes: only a user who wants one makes them
             for name, place in settings.PLACES.items():
                 if name not in made_later and (person, name) not in self.NO_FILE_YET:
                     self.assertTrue(os.path.exists(os.path.join(folder, *place.split("/"))), person + ": " + name)

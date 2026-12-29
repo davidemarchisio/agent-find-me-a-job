@@ -12,6 +12,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 setting() { python3 -B "$ROOT/scripts/settings.py" get "$1"; }
 
+# The own browser of the user is the form browser: the user has it open, and this script starts nothing.
+[[ "$(setting computer.forms 2>/dev/null)" == "own browser" ]] && exit 0
+
 BROWSER="$(setting computer.browsers.form_browser)" && PORT="$(setting computer.ports.form_browser)" &&
   PROFILE="$(setting computer.profiles.form_browser)" || {
   echo "a value of the computer file is missing. Run first: python3 scripts/system.py save" >&2

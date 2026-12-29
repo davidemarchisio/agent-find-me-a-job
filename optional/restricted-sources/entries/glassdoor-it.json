@@ -1,0 +1,24 @@
+{
+ "format": 1,
+ "source": "glassdoor",
+ "packs": [
+  "it"
+ ],
+ "about": "The entry of the script reader glassdoor.py, for the Italy pack only: the library of the reader sends each search to the site of the country of the pack, and this address is the one that the library names for Italy. Setup writes it into the sources file of the user at the start of the sources step, with the switch on. No search ran with this entry yet: setup tests it on the computer of the user. The quote is from the terms of use of the site.",
+ "install": "install_script_reader.py",
+ "default": true,
+ "entry": {
+  "reader": "api",
+  "name": "Glassdoor (script reader)",
+  "address": "https://www.glassdoor.it/graph",
+  "local": true,
+  "status": {
+   "api": {
+    "state": "forbidden",
+    "quote": "Introduce software or automated agents to the services, or access the services so as to produce multiple accounts, generate automated messages, or to scrape, strip, or mine data from the services without our express written permission",
+    "link": "https://www.glassdoor.com/about/terms/",
+    "read": "2026-12-23"
+   }
+  }
+ }
+}

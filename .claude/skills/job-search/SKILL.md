@@ -21,7 +21,8 @@ You run one search with the tools of the system, and you tell the user what it f
 4. **Call no connector of a job site.** A connector that a job site offers for a Claude session is a channel that the user uses by hand. A job that the user finds there enters as a job added by hand (see below).
 5. **One search at a time.** Start one search command and wait for its end. Do not start a second one beside it.
 6. Run each command as one plain command from the root of the repo.
-7. Use the words of the user's screen: "search", "a job you add by hand", "task on the board", "scoring rules".
+7. **A statement about an ad shows the ad.** Say of an ad only what its text says, and give the sentence. Propose no close, no skip and no lower score on a judgement with no quote: a part with the mark "no quote" or "from the title only", a flag with "not stated in the ad", a line "gap" with no sentence. Read the ad first with `python3 scripts/job_cards.py show`, and quote the sentence that shows it. In each list of jobs that you show, mark a judgement that has no quote.
+8. Use the words of the user's screen: "search", "a job you add by hand", "task on the board", "scoring rules".
 
 ## Which search
 
@@ -49,16 +50,16 @@ A search needs the scoring rules of setup. When the command says that they are m
 
 ## After the search
 
-The command prints one JSON text, and then the list of the runs. Read the JSON text. When the command ends with an error, tell the user its last line, and stop: do not start it again in the same turn.
+The command prints a report in plain lines, and then the list of the runs. Read the report. Its last line names the whole log of the search, a JSON file in the folder of the search. Read that file only for a value that the report does not hold. When the command ends with an error, tell the user its last line, and stop: do not start it again in the same turn.
 
-The agents search of a weekly search ends later. Its JSON text is the log of its own folder, below `my/search/runs/` (the folder with "agents" in its name), and its progress is the file "agents.log" in the folder of the weekly search. Report its new job cards in the same way when it is done, or in the next report.
+The agents search of a weekly search ends later. Its log is the JSON file "pass" of its own folder, below `my/search/runs/` (the folder with "agents" in its name), and its progress is the file "agents.log" in the folder of the weekly search. Report its new job cards in the same way when it is done, or in the next report.
 
 Tell the user these parts, in this order. Leave out a part that is empty. Each result goes into the chat: the user never needs to open a file of a search.
 
 1. **The search and why.** With a search with no name: the line of `due`.
-2. **What failed.** Each name in `failed`, with its error from `sources`. Say that the search went on without it. Each line of `score_errors` is one call of the scorer that failed: give the count.
-3. **The warnings.** The text of `limit_warning` and of `rubric_warning`, as they are.
-4. **The new job cards, one block for each card.** `card_ids` holds the numbers of the new cards. Run `python3 scripts/board.py ready`, and take only the cards with a number of `card_ids`: first the cards of "now", then "next", then "later", and inside a group the order of that list. For each card, run `python3 scripts/job_cards.py <card number>` and write one block from the row that it prints:
+2. **What failed.** Each line of the report that starts with "not read:", with its error. Say that the search went on without it. The line "Calls of the scorer that failed" gives the count of such calls.
+3. **The warnings.** Each line of the report that starts with "Warning:", as it is.
+4. **The new job cards, one block for each card.** The line "New job cards" of the report holds the card numbers of the new cards. Run `python3 scripts/board.py ready`, and take only the cards with one of these numbers: first the cards of "now", then "next", then "later", and inside a group the order of that list. For each card, run `python3 scripts/job_cards.py <card number>` and write one block from the row that it prints:
    - **The job title - the employer** (`title`, `company`)
    - The ad: the first link of `urls`
    - The employer: the name, and `employer_page` when the row has one
@@ -68,9 +69,11 @@ Tell the user these parts, in this order. Leave out a part that is empty. Each r
    - Relocation: `relocation`, only when the row has one
    - The card: its number, its horizon and its fit in percent (`fit`)
 
-   Take each value from the row. A value that the row does not hold is "not named": never fill it from memory or from a page. With no new card, say so, and give the count `open_roles`.
+   Take each value from the row. A value that the row does not hold is "not named": never fill it from memory or from a page. With no new card, say so, and give the count of the line "Open jobs".
 5. **The cards that come back.** After each search, run `python3 scripts/job_cards.py send-after`. A job card that a company spacing limit held back is in the horizon "later", and its note says "send after" and a day. When that day has passed, the command moves the card to "now" or to "next", as its fit says. Show each line that it prints: the number of the card, and its new horizon. Ask no question for this change. It is the only change of a horizon that you make with no word of the user.
-6. **The jobs that you must judge.** When `needs_check` is not 0, run `python3 scripts/job_cards.py needs-check` and show each role: the employer, the title, the link, and the reason (`flag` or `drop_reason`). These are ads with a hard requirement in a text that the check for instructions flagged, which can be a false alarm, and ads whose score failed two times. No search scores them again: the user reads each ad and decides.
+6. **The jobs that you must judge.** When the count "Jobs that you must judge" of the report is not 0, run `python3 scripts/job_cards.py needs-check` and show each role: the employer, the title, the link, and the reason (`flag` or `drop_reason`). These are ads with a hard requirement in a text that the check for instructions flagged, which can be a false alarm, ads whose title names a level that the user excluded while no sentence of the ad shows the level, and ads whose score failed two times. No search scores them again: the user reads each ad and decides.
+
+When the user asks about one job (why it has its score, why it was dropped, why it is not on the board), run `python3 scripts/job_cards.py jobs <words>` with words of the employer or the title: it prints each saved job with its number. Then run `python3 scripts/job_cards.py show --job <number>`, or `python3 scripts/job_cards.py show <card number>`. It prints the score with its five parts and its reasons, the flags, the reason of the drop and the text of the ad. Answer from that text. Never read the file of the search database yourself.
 7. **The sources to test again.** Each name in `test_again` gave no ad in the last searches. Say that `/setup sources` tests it again.
 8. **The sources that are off.** The count of `off`, in one line. Do not offer to switch one on.
 9. **The leakage sample (agents search only).** `leakage` holds one entry for each group in `groups`: the sites that were sampled (`sampled`), the jobs that the sample found (`found`), the ones that no other source found (`missed`), and the missed ones with a fit for a job card (`important`). Give one line for each group, then each role of `roles` with its employer, its title, its fit and its card, and the sentence `fix` when the group has one. A `fix` is a proposal for the user: change no source for it without a yes. When `leakage` holds only `error`, say that the sample could not be counted, with the error.
@@ -95,7 +98,7 @@ When a mistake is found:
    The search is the name of its folder in the folder of the runs: the day and the name of the search, for example "2030-06-03-daily" (a second search of one day has "-2" at the end). The card numbers have commas between them, and "" stands for no card. The last word says who found the mistake. Write no name of the user and no text of an ad into the sentence. The command adds one line to the file of mistakes in the folder of that search, and it builds the list of the runs again: the search wrote that list before the mistake was found, and the row of the search now says "mistakes N".
 5. Say which script made the mistake, when you can see it, and propose the repair to the user. Change no script by yourself. Add a lesson to `my/rules.md` only when the user says so.
 
-The errors of the search itself need no line there: the JSON text holds them (`failed`, the errors in `sources`, `score_errors`), and the same text stays in the folder of the search.
+The errors of the search itself need no line there: the log of the search holds them (`failed`, the errors in `sources`, `score_errors`), in the JSON file that the last line of the report names.
 
 ## A job that the user gives
 

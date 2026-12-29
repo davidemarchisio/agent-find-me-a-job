@@ -172,11 +172,12 @@
       "state": "not confirmed"
     },
     "outreach_emails": {
-      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words.",
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words. A second email after no answer waits 7 days or more after the first one.",
       "values": {
         "first_words": "150",
         "introduction_words": "120",
-        "no_answer_words": "80"
+        "no_answer_words": "80",
+        "second_email_days": "7"
       },
       "links": [],
       "state": "not confirmed"

@@ -7,22 +7,22 @@
 \titlespacing*{\section}{0pt}{1.5ex}{0.5ex}
 \setlength{\headheight}{13.6pt}
 
-% The header of the second style: the name on the left, the contact data on the right.
+% The header of the second style: the name on the left, the contact data on the right. An address of
+% the web is plain text in the grey of the block: no line of the header is a link.
+\renewcommand{\cv@link}[2]{#2}
 \renewcommand{\cvnamesize}{\fontsize{26}{28}}
 \renewcommand{\cvheader}{%
   \begin{minipage}[t]{0.6\textwidth}
-    \vspace{0pt}
+    \vspace*{0.35em}
     \cvname
   \end{minipage}
   \hfill
   \begin{minipage}[t]{0.38\textwidth}
-    \vspace{0pt}
     \raggedleft
     \cvcontact
-  \end{minipage}\par
-  \vspace{0.8em}}
+  \end{minipage}\par}
 
 \renewcommand{\cvrole}[3]{
-  \textbf{\color{AccentTeal}#1}\\[0.5ex]
-  \textbf{#2}{\color{TextGray}\,|\,#3}
+  \textbf{\color{AccentTeal}#1}\cv@given{#2#3}{\\[0.5ex]
+  \textbf{#2}\cv@given{#3}{{\color{TextGray}\cv@datebreak\,|\,\mbox{#3}}}}
 }

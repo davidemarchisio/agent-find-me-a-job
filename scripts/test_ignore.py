@@ -52,6 +52,17 @@ class IgnoreTest(unittest.TestCase):
             for path in PERSONAL:
                 self.assertTrue(self.ignored(path), f"{path}, ignorecase={case}")
 
+    def test_no_place_of_an_own_change_is_tracked(self):
+        """The own styles, rules, words, answers and steps of a user are below the personal folder: git ignores each
+        one, also with the flag that adds an ignored file by name, and this repo tracks no file there."""
+        places = ["my/latex/cvstyle_v2.sty", "my/latex/cv.tex", "my/rules.md", "my/words.md", "my/profile.json", "my/steps/apply.md"]
+        for path in places:
+            self.make(path)
+            self.assertTrue(self.ignored(path), path)
+        git(self.repo, "add", "-A")
+        self.assertEqual(git(self.repo, "ls-files").stdout.split(), [".gitignore"])
+        self.assertEqual(git(ROOT, "ls-files", "--", "my").stdout, "")
+
     def test_personal_folder_as_symlink_is_ignored(self):
         target = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, target)

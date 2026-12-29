@@ -4,9 +4,10 @@
     interview_guide.py render FILE.md   make the PDF of a guide
     interview_guide.py page URL         the text of one web page, through the page reader
 
-The paper size is the value `paper` of the first region pack of the profile. The font of
-the guide (FONT) is used when it is installed on this computer. If not, the default font
-of LaTeX is used, and the command says so.
+The paper size is the value `paper` of the first region pack of the profile. The guide has one
+font (FONT). When it is not installed on this computer, no PDF is made, and one line names the
+font and how to install it: a guide never prints in another font. The title, the first heading of
+the file, has the size of the headings of the text, not a larger one.
 
 A guide holds text from web pages and from pasted profiles: untrusted text. So the
 file is read as Markdown with no raw LaTeX, no raw HTML and no settings block at its
@@ -38,7 +39,7 @@ FORMAT = ("markdown-raw_tex-raw_html-raw_attribute-yaml_metadata_block-latex_mac
           "-tex_math_dollars-tex_math_single_backslash-tex_math_double_backslash")
 LAYOUT = (
     r"\usepackage{enumitem}\setlist{itemsep=0.15em,topsep=0.2em,parsep=0pt}\setlength{\parskip}{0.3em}"
-    r"\RedeclareSectionCommand[beforeskip=0.8em,afterskip=0.3em,font=\Large\bfseries]{section}"
+    r"\RedeclareSectionCommand[beforeskip=0.8em,afterskip=0.3em,font=\large\bfseries]{section}"
     r"\RedeclareSectionCommand[beforeskip=0.6em,afterskip=0.2em,font=\large\bfseries]{subsection}"
 )
 
@@ -54,9 +55,10 @@ def installed_fonts():
 
 
 def font_arguments(families):
-    """The arguments that set the font of the guide: none when it is not installed."""
+    """The arguments that set the font of the guide. A font that is not installed is a problem."""
     if FONT.lower() not in families:
-        return []
+        raise Problem(f"the font {FONT} is not installed: install the font files of {FONT} for your user: the package of "
+                      "this font in the package manager of your system, or the files of its maker. Then render again")
     return ["-V", "mainfont=" + FONT, "-V", "sansfont=" + FONT]
 
 
@@ -72,7 +74,7 @@ def command(source, target, paper, families):
 
 
 def render(source):
-    """Make the PDF beside the file. Returns (the PDF, its page count, True when the font of the guide was used)."""
+    """Make the PDF beside the file. Returns (the PDF, its page count)."""
     source = os.path.realpath(source)
     folder, name = os.path.split(source)
     inside = os.path.commonpath([source, os.path.realpath(settings.path("my"))]) == os.path.realpath(settings.path("my"))
@@ -97,7 +99,7 @@ def render(source):
         if os.path.exists(target):
             os.remove(target)
         raise
-    return target, len(pages), bool(font_arguments(families))
+    return target, len(pages)
 
 
 def page(url, check=None):
@@ -116,11 +118,11 @@ def main(args):
         return 0
     if len(args) == 2 and args[0] == "render":
         try:
-            pdf, count, font = render(args[1])
+            pdf, count = render(args[1])
         except (Problem, settings.SettingsError) as problem:
             print(f"not made: {problem}", file=sys.stderr)
             return 1
-        print(f"made: {pdf}, pages: {count}, font: {FONT if font else 'the default font, ' + FONT + ' is not installed'}")
+        print(f"made: {pdf}, pages: {count}, font: {FONT}")
         return 0
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2

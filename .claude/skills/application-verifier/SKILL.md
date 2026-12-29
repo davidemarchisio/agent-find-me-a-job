@@ -25,11 +25,28 @@ Do each check. Skip none.
 
 Run `python3 scripts/verify_application.py my/applications/<folder>`.
 
-The script compiles both documents and checks them against the region pack: the page limits, the paper, the count of paragraphs and of words of the letter, the phrases of the region, and each number that is written in digits. Its head says what each check does. The line of the letter gives the counts of paragraphs and of words.
+The script compiles both documents and checks them against the region pack: the page limits, the paper, the count of paragraphs and of words of the letter, the line below the name, the phrases of the region, and each number that is written in digits. Its head says what each check does. The line of the letter gives the counts of paragraphs and of words.
 
-- A line with `FAILED` fails the application. Report the line as it is.
+- A line with `FAILED` fails the application. Report the line as it is. Three such lines: `forbidden words` names a word that no document may hold; `skills` says that the skills section breaks one of the two limits of the rule `skills` of the region; `headline` names a short form of a job title in the line below the name that has two meanings in the region.
 - A line with `CHECK` is a question for you. Read the place and decide:
-  - `offer_phrases`: the document states a move, a pay, a start date or a notice period. It passes only when the ad asks for that statement.
+  - `offer_phrases`: the document states a pay, a start date or a notice period. It passes only when the ad asks for that statement.
+  - `tailored sections`: the application has no copy of the skills or of the differentiators, so the CV shows the section of the master. It passes only when each line of the master serves this ad as it is.
+  - `employments`: a heading of a job of the master is not in the tailored experience with the same title, employer and dates. It passes only when the user said yes to the removal of that job. A changed title, employer or date fails the application.
+  - `last page`: the last page of the CV holds 3 lines or fewer. Read the PDF: it fails when one line or one heading stands alone on that page.
+- More lines with `FAILED` that the script gives:
+  - `move`: a document offers a move to another place. This always fails, also when the ad asks for it. A yes to a question about a move in a form is permitted.
+  - `style`: the CV and the letter load two different styles.
+  - `tailored sections`: the application has no summary or no experience of its own.
+  - `employments`: the jobs have another order than in the master, or a job has a heading that the master does not have: a title, an employer or dates were changed, or a job was added.
+  - `percent`: a percent sign after a number has no backslash, so LaTeX cuts the rest of the line.
+  - `linking words`: a document holds "Furthermore", "Additionally" or "Moreover".
+  - `wording`: more than half of the lines of the tailored experience are a line of the master word for word. That CV is a copy of the master with lines removed or in a new order, and it is not written for the ad. Never pass it.
+  - `origins`: the work file `my/applications/<folder>/lines.md` names the fact of each line of the tailored experience. The line fails when a line has no row, when its fact is no line of `my/sections/` and no row of `my/facts.md` word for word, or when the line holds a number that its fact does not hold: a team of the size of another fact, or a result of another job. Never pass it.
+- The line `passed: origins` says that each line has its fact. Read each row of that file beside its line: the line may say no more than its fact says. A line that turns direct reports into a whole team, or a part of a result into the whole result, fails the application.
+- The line `passed: wording` gives the count of such lines. Read each of them: a line that stayed word for word is good only when it is a main result or when no other wording serves the ad better. Then read 3 other lines beside their lines of the master: a line with one changed word is still a copy, and it is a problem.
+  - `tagline`: the application has its own line below the name, in the line `\cvtagline{...}` of the CV. Find the origin of each part of that line in `my/sections/` or in `my/facts.md`. It passes only when each part has an origin. A role, a job title or a level that the facts do not show fails the application: the title of the ad is not a title of the user.
+  - A line `FAILED: items` names the count of list lines of the tailored experience with no bold part. Each line starts with a bold action and holds its result in bold, when the facts show a result.
+  - A line `FAILED: main results` says that a line with the tag `% ALWAYS INCLUDE` of the master is not in the tailored experience. Such a line is the main result of its job and always stays.
   - `years`: a year of the master is not in the tailored experience. It passes only when no employment was removed, or when the user said yes to the removal.
 
 ## Check 2: Each employment is there
@@ -38,7 +55,9 @@ Compare the experience of the CV with `my/sections/experience.tex`.
 
 - Each employment of the master is in the CV.
 - The title, the employer and the dates of each employment are exactly those of the master.
-- The order is that of the master.
+- The order is that of the master: the newest employment is first.
+- Read the dates of the employments one after the other. A time with no employment that the master does not have fails the application: a date was changed or a job is gone.
+- Each job keeps one line or more. When a job has fewer lines than in the master, each removed line is a line that does not serve this ad.
 
 A missing employment with no yes of the user fails the application.
 
@@ -57,8 +76,11 @@ A statement with no origin is a problem of the kind "not confirmed". Report the 
 ## Check 4: The letter
 
 - The first paragraph names the problem that the role must solve. It fails when it tells the employer its own news, praises the employer, or says that the user uses its product.
-- The second paragraph gives results from the CV, and each one answers a requirement of the ad.
-- The letter never says that the user lacks a requirement of the ad.
+- The second paragraph gives 2 or 3 results from the CV, each with its number, and each one answers a requirement of the ad. A line `CHECK: fit` of the script says that the paragraph holds fewer than 2 numbers, or that a paragraph has another count of sentences than the template gives. Fewer numbers pass only when `my/sections/` and `my/facts.md` hold no other number that fits the ad. Another count of sentences passes only when a short form with a dot made the count wrong.
+- The parts have the order of the template: the subject in bold, the place and the date, the salutation in bold, four paragraphs, the closing and the name. An address block of the employer or a line for attachments fails the letter.
+- The letter never says that the user lacks a requirement of the ad. Such a sentence fails the application, also when no phrase of the list `gap_phrases` is in it.
+- The letter states no travel, no working hours and no days at the site, unless the ad asks for that statement.
+- The letter has no word of large feeling about the employer or the role.
 - The greeting and the closing follow the rule `greeting_closing` of the region file. The tone follows the rules `formality`, `self_promotion` and `words_to_avoid`.
 - The structure is that of `latex/cover-letter.tex`: the same parts in the same order, the same packages, no changed margin, font size or spacing.
 - The CV and the letter load the same style: the line with `\usepackage` names the same file in both.
@@ -66,16 +88,18 @@ A statement with no origin is a problem of the kind "not confirmed". Report the 
 ## Check 5: The text reads as written for this ad
 
 - No sentence fits any person at any employer.
-- The sentences do not all start in the same way, and they do not all have the same length.
+- The sentences do not all start in the same way, and they do not all have the same length. Two or more sentences of the letter that start with the same word are a problem.
+- Each line of a job says one exact thing: an action, a task, and a result when the facts show one. A line of general words is a problem.
+- Each sign that LaTeX reads as a command has a backslash before it in the text: `&`, `%`, `$`, `#`, `_`. Read the PDF text of a line with such a sign: a cut line is a problem.
 - The documents are in the language of the ad, unless a rule of the user names another language.
 
 ## Check 6: The CV follows the region
 
-Read the block `rules` of the region file. Check the CV against each rule that speaks about a CV: the personal data, the dates, the order of the sections, the limits of the skills section. A rule with the state "not confirmed" is a default: a difference from it is a warning, not a failure. The layout comes from the template `latex/cv.tex` and from the style, and the writer must not change it: a difference of the layout from a rule is a warning for the user too, never a failure.
+Read the block `rules` of the region file. Check the CV against each rule that speaks about a CV: the personal data, the dates, the order of the sections. A rule can hold the field `not_applied`: its sentence names a thing that the documents of this version do not do, or a value that the user does not have. That thing fails no CV and no letter: report it as no problem. The skills section is made for this ad: it fails when it is the list of the master in a new order, when it holds a skill that does not serve the role, or when its groups do not fit the ad. Its two limits are a check of the script. The summary holds no short form of the value `headline_avoid` of the region file. A rule with the state "not confirmed" is a default: a difference from it is a warning, not a failure. The layout comes from the template `latex/cv.tex` and from the style, and the writer must not change it: a difference of the layout from a rule is a warning for the user too, never a failure.
 
 ## Check 7: The tracker
 
-Run `python3 scripts/tracker.py list`. One row has the employer and the role of this application. A missing row is a warning.
+Run `python3 scripts/tracker.py list`. One row has the employer and the role of this application, written as the ad writes them. A missing row is a warning. A row that was prepared and not sent has the date in the name of the folder of the application: another date is a warning.
 
 ## Your report
 

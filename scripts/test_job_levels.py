@@ -92,6 +92,15 @@ class LevelsTest(unittest.TestCase):
                          [word for entry in self.levels[1:] for word in entry["words"]])
         self.assertEqual(list(settings.get("profile.languages")), list(profile()["languages"]))
 
+    def test_an_excluded_level_is_found_in_a_title_and_a_title_with_no_level_word_is_not_excluded(self):
+        self.assertIsNone(job_levels.excluded("Teamleiter Lager"))  # the example person excludes no level
+        patch = mock.patch.object(job_levels, "excluded_levels", return_value=[0, 1])
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.assertEqual(job_levels.excluded("Teamleiter Lager (m/w/d)"), "Teamleiter")
+        self.assertIsNone(job_levels.excluded("Teamleiter und Head of Lager"))  # the highest level counts
+        self.assertIsNone(job_levels.excluded("Kommissionierer"))  # no level word: the level is not known
+
     def test_place_6_the_filter_of_the_higher_levels_starts_at_the_lowest_target_title(self):
         titles = profile()["targets"]["titles"]
         self.assertEqual(job_levels.floor(), min(job_levels.level(title) for title in titles))

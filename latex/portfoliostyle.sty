@@ -1,17 +1,75 @@
-% The style of the portfolio: the first CV style, and the commands of a project.
+% The style of the portfolio: the page and the font of the first CV style, with the colours, the header
+% and the headings of a portfolio.
 % The name and the contact data come from identity.tex of the personal folder, through the CV style.
 % The compile script (scripts/latex_build.py) gives the values of the region.
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{portfoliostyle}
 \RequirePackage{cvstyle}
 
-% The header of the first page: the same as the header of the CV.
-\newcommand{\portfolioheader}{\cvheader}
+% ---------- Colors ----------
+\definecolor{PrimaryBlue}{HTML}{9033C0}
+\definecolor{AccentTeal}{HTML}{32A9BD}
+\definecolor{Yellow}{HTML}{FFFF33}
 
-% One project: the file projects/NAME.tex beside the main file. The next project starts on a new page.
-\newcommand{\portfolioproject}[1]{\input{projects/#1}\clearpage}
+% ---------- Headings: a group of projects, a project, and two lower levels ----------
+\titleformat{\section}
+  {\color{AccentTeal}\bfseries\Large}
+  {}{0pt}{\MakeUppercase}
+\titlespacing*{\section}{0pt}{2em}{1ex}
+
+\titleformat{\subsection}
+  {\color{AccentTeal}\bfseries\large}
+  {}{0pt}{\MakeUppercase}
+\titlespacing*{\subsection}{0pt}{1.5ex}{0.5ex}
+
+\titleformat{\subsubsection}
+  {\color{AccentTeal}\bfseries\large}
+  {}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{0.5ex}{0.5ex}
+
+\titleformat{\paragraph}
+  {\bfseries}
+  {}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{0ex}{0ex}
+
+% ---------- Links: in the grey of the text ----------
+\hypersetup{colorlinks=true,linkcolor=TextGray,urlcolor=TextGray,citecolor=TextGray}
+
+% ---------- The header of the first page ----------
+% Two boxes: the name in capital letters with the line of the portfolio below it, and the contact data on
+% the right. The one argument is the line of the portfolio, for example the kind of projects that it shows.
+\newcommand{\portfolioheader}[1]{%
+  \begin{minipage}[t]{0.6\textwidth}
+    {\color{PrimaryBlue}\bfseries\fontsize{24}{24}\selectfont \MakeUppercase{\personname}}\\[0.5em]
+    {\color{TextGray}\fontsize{12}{12}\selectfont #1}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.38\textwidth}
+    \raggedleft
+    \cvcontact
+  \end{minipage}\par
+  \vspace*{1em}}
+
+% The heading of a role inside a project: the first CV style, with less space below it.
+\renewcommand{\cvrole}[3]{%
+  \textbf{\color{AccentTeal}#1}\\[0.5ex]
+  \textbf{#2}{\color{TextGray}\,|\,#3}
+  \vspace*{-0.5ex}}
+
+% ---------- The projects ----------
+% A group of projects: one heading. A portfolio with one kind of project needs none.
+\newcommand{\portfoliogroup}[1]{\section*{#1}\vspace*{1em}}
+
+% One project: the file projects/NAME.tex beside the main file, then a space. The next project
+% follows on the same page.
+\newcommand{\portfolioproject}[1]{\input{projects/#1}\par\vspace*{1em}}
 
 % The fields of a project. The project template names each field.
-\newcommand{\projecttitle}[1]{\section{#1}}
-\newcommand{\projectfacts}[3]{\textbf{#1}{\color{TextGray}\,|\,#2\,|\,#3}\par\vspace{0.6em}}
-\newcommand{\projectfield}[2]{\textbf{\color{AccentTeal}#1}\par #2\par\vspace{0.5em}}
+% The title of the project.
+\newcommand{\projecttitle}[1]{\subsection*{#1}}
+% A field of one line: the label, then the text on the same line.
+\newcommand{\projectline}[2]{\textbf{#1:} #2\par}
+% A field of one paragraph: the label, then the text below it.
+\newcommand{\projectfield}[2]{\vspace{0.4em}\textbf{#1:}\par #2\par}
+% A field that is a list: the label, then the items of the list.
+\newcommand{\projectlist}[2]{\vspace{0.4em}\textbf{#1:}\begin{itemize}#2\end{itemize}}

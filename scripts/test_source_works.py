@@ -61,82 +61,49 @@ def pages(answers=None, default=(200, "<p>Apply now</p>")):
 
 
 def test(items, source=None, check=None, **more):
-    more = {"address": SEARCH, "links": LINKS, **more}
     return source_works.works(source or board(), items, TODAY, check or pages(), **more)
 
 
-class Clauses(unittest.TestCase):
-    def test_a_source_with_each_clause_works(self):
-        result = test(ads())
-        self.assertEqual(result["state"], "works")
-        self.assertEqual(result["clauses"], {"address": True, "ads": True, "region": True, "first": True, "live": True})
+class Rule(unittest.TestCase):
+    """RULE: at least one open ad in the region for a title of the user."""
 
-    def test_four_different_ads_are_too_few(self):
-        result = test(ads(4))
-        self.assertEqual((result["state"], result["clauses"]["ads"]), ("fails", False))
+    def test_twelve_ads_of_which_four_fit_are_a_source_that_works(self):
+        """The case of a real setup run: a reader gave 12 ads, some for other jobs, and its test said "fails"."""
+        items = [ad(n, for_job=n < 4, jd="The full text of the ad.") for n in range(12)]
+        result = test(items, board(reader="api"), feed=True)
+        self.assertEqual((result["state"], result["why"], result["ads"], result["own_titles"]), ("works", "", 4, True))
 
-    def test_the_same_ad_two_times_is_one_ad(self):
-        items = ads(4) + [ad(0), ad(1, url="http://board-one/ad/1#top")]
-        result = test(items)
-        self.assertEqual((result["ads"], result["clauses"]["ads"]), (4, False))
-
-    def test_an_ad_with_no_address_is_not_counted(self):
-        self.assertEqual(test(ads(4) + [ad(9, url="")])["ads"], 4)
-
-    def test_eight_of_ten_in_the_region_are_enough(self):
-        items = ads(8) + [ad(8, in_region=False), ad(9, in_region=False)]
-        self.assertTrue(test(items)["clauses"]["region"])
-
-    def test_seven_of_ten_in_the_region_are_too_few(self):
-        items = ads(7) + [ad(n, in_region=False) for n in (7, 8, 9)]
-        result = test(items)
-        self.assertEqual((result["state"], result["clauses"]["region"]), ("fails", False))
-
-    def test_an_ad_with_no_region_mark_is_not_in_the_region(self):
-        items = ads(5)
-        for item in items[:2]:
-            del item["in_region"]
-        self.assertFalse(test(items)["clauses"]["region"])
-
-    def test_three_of_the_first_five_for_the_job_are_enough(self):
-        items = [ad(0, for_job=False), ad(1, for_job=False)] + [ad(n) for n in (2, 3, 4, 5)]
-        self.assertTrue(test(items)["clauses"]["first"])
-
-    def test_two_of_the_first_five_for_the_job_are_too_few(self):
-        items = [ad(n, for_job=False) for n in (0, 1, 2)] + [ad(n) for n in (3, 4, 5, 6, 7)]
-        result = test(items)
-        self.assertEqual((result["state"], result["clauses"]["first"]), ("fails", False))
-
-    def test_two_live_ads_are_too_few(self):
-        gone = {ad(n)["url"]: (404, "") for n in (0, 2, 4)}
-        result = test(ads(), check=pages(gone))
-        self.assertEqual((result["state"], result["clauses"]["live"]), ("fails", False))
-
-    def test_the_check_opens_no_more_pages_after_three_live_ads(self):
+    def test_one_open_ad_that_fits_is_enough_and_no_more_page_is_opened(self):
         check = pages()
-        test(ads(8), check=check)
-        self.assertEqual(len(check.asked), source_works.LIVE)
+        result = test([ad(0, for_job=False), ad(1, in_region=False), ad(2), ad(3)], check=check)
+        self.assertEqual((result["state"], check.asked, result["samples"]), ("works", [ad(2)["url"]], [ad(2)["url"]]))
+
+    def test_each_cause_of_a_fail_is_one_plain_line(self):
+        gone = pages(default=(404, ""))
+        cases = (([], None, {}, "it gave no ad"),
+                 ([ad(0, for_job=False), ad(1, in_region=False), ad(2, in_region=False)], None, {},
+                  "none of its 3 ads fits: 2 for your titles, 1 in your region, none with both"),
+                 (ads(3), gone, {}, "3 of its ads fit, and none of them could be opened as an open ad"),
+                 (ads(3), None, {"address": "http://board-one/search?q=nurse", "links": LINKS}, "the search address is no link of the website"))
+        for items, check, more, why in cases:
+            result = test(items, check=check, **more)
+            self.assertEqual((result["state"], result["why"], result["own_titles"]), ("fails", why, False))
+
+    def test_an_ad_with_no_mark_does_not_fit(self):
+        items = ads(2)
+        del items[0]["in_region"], items[1]["for_job"]
+        self.assertEqual(test(items)["ads"], 0)
+
+    def test_the_same_ad_two_times_is_one_ad_and_an_ad_with_no_address_is_none(self):
+        self.assertEqual(test([ad(0), ad(0), ad(1), ad(1, url="http://board-one/ad/1#top"), ad(9, url="")])["ads"], 2)
 
     def test_the_check_opens_at_most_five_pages(self):
         check = pages(default=(404, ""))
-        result = test(ads(9), check=check)
-        self.assertEqual((len(check.asked), result["clauses"]["live"]), (source_works.OPENED, False))
-
-    def test_no_page_is_opened_when_another_clause_fails(self):
-        check = pages()
-        result = test(ads(4), check=check)
-        self.assertEqual((check.asked, result["clauses"]["live"]), ([], None))
-
-    def test_the_samples_are_the_live_ads(self):
-        check = pages({ad(0)["url"]: (410, "")})
-        self.assertEqual(test(ads(), check=check)["samples"], [ad(n)["url"] for n in (1, 2, 3)])
+        self.assertEqual((test(ads(9), check=check)["state"], len(check.asked)), ("fails", source_works.OPENED))
 
     def test_the_date_of_each_ad_is_recorded_also_when_it_is_old(self):
-        items = ads(5) + [ad(5, posted="2022-01-03"), ad(6, posted="")]
-        result = test(items)
-        self.assertEqual(result["state"], "works")  # no age limit is set
-        self.assertEqual(result["dates"][-2:], ["2022-01-03", ""])
-        self.assertEqual(len(result["dates"]), 7)
+        result = test(ads(2) + [ad(5, posted="2022-01-03"), ad(6, posted="")])
+        self.assertEqual((result["state"], result["dates"][-2:], len(result["dates"])), ("works", ["2022-01-03", ""], 4))
 
 
 class PageLive(unittest.TestCase):
@@ -174,27 +141,15 @@ class FeedRule(unittest.TestCase):
 
     def test_an_item_with_the_full_text_is_an_opened_ad_and_no_page_is_read(self):
         check = pages()
-        result = test(self.items(), self.feed(), check, search=False)
-        self.assertEqual((result["state"], check.asked), ("works", []))
+        self.assertEqual((test(self.items(), self.feed(), check)["state"], check.asked), ("works", []))
 
-    def test_the_clause_of_the_first_five_does_not_apply_to_a_feed(self):
-        items = [ad(n, for_job=False, jd="Text.") for n in range(5)] + [ad(n, jd="Text.") for n in range(5, 10)]
-        result = test(items, self.feed(), search=False)
-        self.assertEqual((result["state"], result["clauses"]["first"], result["ads"]), ("works", None, 5))
-
-    def test_a_feed_with_four_items_for_the_titles_does_not_work(self):
-        items = self.items(4) + [ad(n, for_job=False, jd="Text.") for n in range(4, 20)]
-        result = test(items, self.feed(), search=False)
-        self.assertEqual((result["state"], result["clauses"]["ads"]), ("fails", False))
-
-    def test_a_feed_needs_no_search_address(self):
-        result = test(self.items(), self.feed(), search=False, address=None, links=())
-        self.assertEqual((result["state"], result["clauses"]["address"]), ("works", None))
+    def test_an_interface_for_programs_needs_no_link_of_a_website(self):
+        one = board("http://feed-one/search?q={q}", "api", name="Feed one", feed={"kind": "json", "link": "a", "title": "b"})
+        self.assertEqual(test(self.items(), one, address="http://feed-one/search?q={q}")["state"], "works")
 
     def test_an_item_with_a_closing_date_that_has_passed_is_not_live(self):
-        items = self.items(3, deadline="2030-06-29") + [ad(n, jd="Text.", deadline="2030-06-30") for n in (3, 4)]
-        result = test(items, self.feed(), search=False)
-        self.assertEqual((result["state"], result["clauses"]["live"]), ("fails", False))
+        self.assertEqual(test(self.items(3, deadline="2030-06-29"), self.feed())["state"], "fails")
+        self.assertEqual(test(self.items(3, deadline="2030-06-30"), self.feed())["state"], "works")
 
     def test_an_item_with_no_closing_date_is_live(self):
         self.assertTrue(source_works.item_live(ad(0, jd="Text."), TODAY))
@@ -205,29 +160,29 @@ class FeedRule(unittest.TestCase):
 
     def test_a_lead_of_a_feed_with_no_text_is_opened_as_a_page(self):
         check = pages()
-        test(ads(), self.feed(), check, search=False)
-        self.assertEqual(len(check.asked), source_works.LIVE)
+        test(ads(), self.feed(), check)
+        self.assertEqual(len(check.asked), 1)
 
     def test_an_item_of_an_employer_board_with_the_full_text_is_an_opened_ad(self):
         check = pages()
         one = board("http://ats-one/list", "api", ats="greenhouse", name="Employer one")
-        self.assertEqual((test(self.items(), one, check, search=False)["state"], check.asked), ("works", []))
+        self.assertEqual((test(self.items(), one, check)["state"], check.asked), ("works", []))
 
     def test_the_text_of_a_page_source_does_not_replace_the_read_of_its_page(self):
         check = pages()
         test(self.items(), check=check)
-        self.assertEqual(len(check.asked), source_works.LIVE)
+        self.assertEqual(len(check.asked), 1)
 
 
 class ListOnly(unittest.TestCase):
     def items(self, count=6):
         return [ad(n, employer_url="http://employer-%d/jobs/7" % n) for n in range(count)]
 
-    def test_it_works_when_three_ads_open_at_the_address_of_the_employer(self):
+    def test_it_works_when_an_ad_opens_at_the_address_of_the_employer(self):
         check = pages()
         result = test(self.items(), check=check, list_only=True)
         self.assertEqual((result["state"], result["list_only"]), ("works", True))
-        self.assertEqual(check.asked, ["http://employer-%d/jobs/7" % n for n in range(3)])
+        self.assertEqual(check.asked, ["http://employer-0/jobs/7"])
         self.assertEqual(result["samples"], check.asked)
 
     def test_no_ad_page_of_the_source_is_opened(self):
@@ -243,13 +198,12 @@ class ListOnly(unittest.TestCase):
     def test_an_address_of_the_employer_that_is_not_permitted_does_not_count(self):
         refused = {"http://employer-%d/jobs/7" % n: PermissionError("robots.txt") for n in range(6)}
         result = test(self.items(), check=pages(refused), list_only=True)
-        self.assertEqual((result["state"], result["clauses"]["live"]), ("fails", False))
-
+        self.assertEqual(result["state"], "fails")
 
     def test_an_item_with_the_full_text_of_a_list_only_feed_needs_the_address_of_the_employer_too(self):
         feed = board("http://feed-one/all.json", "api", name="Feed one", feed={"kind": "rss"})
         check = pages()
-        result = test(ads(jd="The full text of the ad."), feed, check, search=False, list_only=True)
+        result = test(ads(jd="The full text of the ad."), feed, check, list_only=True)
         self.assertEqual((result["state"], check.asked), ("fails", []))
 
 
@@ -259,8 +213,9 @@ class SearchAddress(unittest.TestCase):
 
     def test_a_guessed_address_is_refused_and_nothing_is_opened(self):
         check = pages()
-        result = test(ads(), check=check, address="http://board-one/search?q=nurse")
-        self.assertEqual((result["state"], result["clauses"]["address"], check.asked), ("fails", False, []))
+        result = test(ads(), check=check, address="http://board-one/search?q=nurse", links=LINKS)
+        self.assertEqual((result["state"], check.asked), ("fails", []))
+        self.assertEqual(test(ads(), address=SEARCH, links=LINKS)["state"], "works")
 
     def test_a_guessed_query_name_is_refused(self):
         self.assertFalse(source_works.from_links("http://board-one/jobs?q=nurse&where=x", LINKS))
@@ -270,7 +225,7 @@ class SearchAddress(unittest.TestCase):
         self.assertFalse(source_works.from_links("http://board-two/jobs?q=nurse", LINKS))
 
     def test_a_search_with_no_address_is_refused(self):
-        self.assertFalse(test(ads(), address=None)["clauses"]["address"])
+        self.assertEqual(test(ads(), address=None, links=LINKS)["state"], "fails")
         self.assertFalse(source_works.from_links(SEARCH, []))
 
     def test_a_search_that_needs_a_form_needs_a_reader_and_nothing_is_opened(self):
@@ -279,57 +234,34 @@ class SearchAddress(unittest.TestCase):
         self.assertEqual((result["state"], check.asked, result["ads"]), ("needs a reader", [], 0))
 
 
-class OwnTitles(unittest.TestCase):
-    def test_a_test_with_a_title_of_the_user_and_a_live_ad_for_it_counts(self):
-        self.assertTrue(test(ads(), own=True)["own_titles"])
-
-    def test_a_test_with_a_common_job_does_not_count(self):
-        self.assertFalse(test(ads())["own_titles"])
-
-    def test_a_test_with_too_few_ads_still_opens_them_for_a_title_of_the_user(self):
-        check = pages()
-        result = test(ads(2), check=check, own=True)
-        self.assertEqual((result["state"], result["own_titles"], len(check.asked)), ("fails", True, 2))
-
-    def test_a_guessed_address_opens_nothing_also_for_a_title_of_the_user(self):
-        check = pages()
-        result = test(ads(), check=check, own=True, address="http://board-one/search?q=nurse")
-        self.assertEqual((result["own_titles"], check.asked), (False, []))
-
-    def test_a_live_ad_for_another_job_does_not_count(self):
-        items = [ad(n, for_job=False) for n in (0, 1)] + [ad(n) for n in (2, 3, 4, 5)]
-        gone = {ad(n)["url"]: (404, "") for n in (2, 3, 4, 5)}
-        self.assertFalse(test(items, check=pages(gone), own=True)["own_titles"])
-
-
 class Record(unittest.TestCase):
-    def test_the_test_is_saved_in_the_source_with_its_date_and_country(self):
+    def test_the_test_is_saved_in_the_source_with_its_date_country_and_cause(self):
         one = board()
-        source_works.record(one, [test(ads())], TODAY, "de")
-        self.assertEqual((one["tested"], one["country"], one["ads"]), ("2030-06-30", "DE", 6))
-        self.assertEqual(one["samples"], [ad(n)["url"] for n in range(3)])
-        self.assertEqual(one["test"]["state"], "works")
+        source_works.record(one, test(ads()), TODAY, "de")
+        self.assertEqual((one["tested"], one["country"], one["ads"], one["samples"]), ("2030-06-30", "DE", 6, [ad(0)["url"]]))
+        self.assertEqual((one["test"]["state"], one["test"]["why"], one["test"]["own_titles"]), ("works", "", True))
         self.assertEqual(one["test"]["dates"], ["2030-06-%02d" % (n + 1) for n in range(6)])
         self.assertEqual(sources.problems([one]), [])
-
-    def test_one_test_that_passes_is_enough(self):
-        one = board()
-        source_works.record(one, [test(ads(4)), test(ads())], TODAY, "DE")
-        self.assertEqual((one["test"]["state"], one["test"]["own_titles"], one["ads"]), ("works", False, 6))
-
-    def test_the_own_test_decides_for_the_titles_of_the_user(self):
-        one = board()
-        source_works.record(one, [test(ads()), test(ads(2), own=True)], TODAY, "DE")
-        self.assertEqual((one["test"]["state"], one["test"]["own_titles"]), ("works", True))
+        source_works.record(one, test([]), TODAY, "de")
+        self.assertEqual((one["test"]["state"], one["test"]["why"], sources.problems([one])), ("fails", "it gave no ad", []))
 
     def test_needs_a_reader_is_saved(self):
         one = board()
-        source_works.record(one, [test(ads(), form=True)], TODAY, "DE")
+        source_works.record(one, test(ads(), form=True), TODAY, "DE")
         self.assertEqual((one["test"]["state"], one["ads"], one["samples"]), ("needs a reader", 0, []))
         self.assertEqual(sources.problems([one]), [])
 
+    def test_the_count_names_each_source_that_did_not_pass_with_its_cause(self):
+        items = [board("http://board-%d/jobs" % n, name="Board %d" % n) for n in range(5)]
+        for one, found in zip(items, (test(ads()), test([]), test(ads(), form=True), test([]))):
+            source_works.record(one, found, TODAY, "DE")
+        del items[3]["test"]["why"]  # a test that an earlier version saved
+        self.assertEqual(source_works.tested(items), (1, [("Board 1", "it gave no ad"), ("Board 3", source_works.NO_CAUSE)]))
+        items[1]["status"]["pages"] = status("forbidden", switched_on=False)
+        self.assertEqual(source_works.tested(items), (1, [("Board 3", source_works.NO_CAUSE)]))  # a source that is off is not counted
+
     def test_a_test_of_another_form_is_a_problem_of_the_file(self):
-        for bad in ({"state": "ready"}, {"state": "works", "own_titles": "yes"}, {"state": "works", "dates": [3]}, []):
+        for bad in ({"state": "ready"}, {"state": "works", "own_titles": "yes"}, {"state": "works", "dates": [3]}, {"state": "fails", "why": 3}, []):
             self.assertEqual(sources.problems([board(test=bad)]), ["invalid: sources[0].test"])
         self.assertEqual(sources.problems([board(local="yes")]), ["invalid: sources[0].local"])
         self.assertEqual(sources.problems([board(platform=" ")]), ["invalid: sources[0].platform"])
@@ -444,6 +376,25 @@ class Saved(unittest.TestCase):
         self.assertEqual(settings.get(STATE),
                          {"state": "limited", "date": "2030-06-30", "country": "DE", "working": "1"})
         self.assertEqual(settings._check_file("sources", PACK), [])
+
+    def test_a_source_that_a_search_read_an_ad_from_works_whatever_its_test_said(self):
+        addresses = ["http://board-%s/jobs" % name for name in ("one", "two", "three", "four")]
+        items = [tested(addresses[0], works="fails", own=False), tested(addresses[1], works="fails"),
+                 tested(addresses[2], "unclear", works="fails"), board(addresses[3])]
+        settings.set(SOURCES, items)
+        self.assertEqual(source_works.save_state(PACK, TODAY, "de"), "by hand only")
+        later = TODAY + datetime.timedelta(days=1)
+        changed = source_works.follow_search({PACK: dict(zip(addresses, (12, 0, 4, 1)))}, later)
+        self.assertEqual(changed, ["board-one", "board-four"])
+        one, two, three, four = sources.load(PACK)
+        self.assertEqual(one["test"], {"state": "works", "own_titles": True, "list_only": False, "dates": [],
+                                       "why": "the search read 12 ads from it on 2030-07-01"})
+        self.assertEqual((four["test"]["state"], four["test"]["why"], four["tested"]),
+                         ("works", "the search read 1 ad from it on 2030-07-01", "2030-07-01"))
+        self.assertEqual((two["test"]["state"], three["test"]["state"]), ("fails", "fails"))  # no ad, and a source that is off
+        self.assertEqual(settings.get(STATE), {"state": "limited", "date": "2030-07-01", "country": "DE", "working": "2"})
+        self.assertEqual(settings._check_file("sources", PACK), [])
+        self.assertEqual(source_works.follow_search({PACK: dict(zip(addresses, (12, 0, 4, 1)))}, later), [])
 
     def test_the_command_saves_and_prints_the_state(self):
         settings.set(SOURCES, [])

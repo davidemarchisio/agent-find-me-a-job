@@ -36,14 +36,14 @@ python3 scripts/setup_sources.py screen PACK
 python3 scripts/sources.py status PACK
 ```
 
-The first command shows the sources in four groups: on, your choice, off, blocked. Each line names the status, the deciding sentence, its link and the date. The second prints one line for each status of a source: the address, the reader type and the status as it is shown.
+The first command shows the sources in plain words: one count, then the sources that are on, first the ones whose terms forbid automated reading, then the sources that are off. One site is one line: its name, what its reader reads, and what its terms say. With the word `quotes` after PACK it also shows the address, the deciding sentence of the terms, its link and the date. The second prints one line for each status of a source: the address, the reader type and the status as it is shown.
 
 The four groups, by what you can do:
 
-- **on:** allowed, or on by default, or switched on by you.
-- **your choice:** unclear or forbidden, and switched off by you. An allowed source that you switched off is here too.
-- **off:** the source has no status, or it needs a reader that is not built. It is on the list "sites to read yourself".
-- **blocked:** the site refused a request. The system does not go around a block.
+- **On:** the search reads the source. Its terms permit it, or it is on by default, or you switched it on.
+- **Off, because you switched it off:** each source that you switched off.
+- **Off, because no reader is built for it:** the terms were not read, or the source needs a reader that is not built. It is on the list "sites to read yourself".
+- **Off, because the site refused my request:** the system does not go around a block.
 
 ## Change your sources
 
@@ -98,7 +98,7 @@ python3 scripts/setup_sources.py optional PACK SOURCE READER on
 ```
 
 - A site can have two readers, each with its own switch: a script (reader type `api`) and an agent in a browser (reader type `browser`). Have one reader of a site on, not both.
-- The script readers for Indeed and Glassdoor need one install of a library. Setup shows the command and runs it only after your yes. With no install the switch stays, and the search gets no ad from that site. The reader for LinkedIn asks the same library first. Without the library it reads the guest search of the site itself.
+- The script readers for Indeed and Glassdoor need one install of a library. Setup shows the command and runs it only after your yes. It installs into the folder `.venv` of this project, and each search finds the library there. With no install the switch stays, and the search gets no ad from that site. The reader for LinkedIn asks the same library first. Without the library it reads the guest search of the site itself.
 - You can delete the folder `optional/restricted-sources/`. Then setup writes no such reader and shows no switch, these five sites get no request, and all else works.
 
 With no reader, two ways by hand work for each of these sites: set a job alert on the site, and add a job by hand. Never give this system your login of a site.
@@ -112,15 +112,18 @@ A region pack holds the conventions and the job sources of one country. Your pac
 - `my/region/<pack>/region.json`: the conventions. The paper, the date format, the page limits of the CV and the letter, the order of the sections, the rules of a letter, and the words that a script looks for in an ad.
 - `my/region/<pack>/sources.json`: the job sources.
 
-The shared data of the packs is in `regions/`. This version ships five packs:
+The shared data of the packs is in `regions/`. This version ships six packs:
 
 | Folder | Countries | It holds |
 |---|---|---|
 | `regions/de/` | Germany | conventions and a source pack |
 | `regions/uk/` | the UK | conventions and a source pack |
+| `regions/it/` | Italy | conventions and a source pack. Made in a setup run on 2026-12-28; the pack file holds no test of a source |
 | `regions/us/` | the US | conventions only |
 | `regions/nordics/` | Denmark, Finland, Iceland, Norway, Sweden | conventions only |
-| `regions/global-remote/` | remote work with no country | conventions only |
+| `regions/global-remote/` | remote work with no country | conventions and a source pack: three job boards for remote work, read by their job APIs. One of them has a test, of 2026-12-28 |
+
+When one of your places holds the word "remote", the sources step adds the sources of `regions/global-remote/` to your pack at its start, with no research. You can switch each of them off.
 
 For each other country, setup builds the conventions and the sources on your computer. A second country is one more folder below `my/region/`.
 
@@ -134,13 +137,7 @@ The state of the region says how well the search works in your region. It is one
 | limited | At least 1 source works, and the region is not ready |
 | by hand only | No source works |
 
-A source works when one test of it has each of these:
-
-- at least 5 different ads for the tested job;
-- at least 80% of them are in the region;
-- at least 3 of the first 5 are for the searched job;
-- 3 opened ads are live;
-- the search address comes from the links of the site.
+A source works when it gave at least one open ad in your region for one of your titles. How many other ads the source gave does not count. `python3 scripts/setup_sources.py test PACK` tests each source that is on, and says in one line why a source did not pass. A search still reads a source that did not pass, but you can miss the jobs that only this site has.
 
 Sources on one platform count as one. A source with no mark "local" is global, so a region is never ready with only global sources. One reader counts as a source of the country with no mark: the reader for Indeed that is on by default, because it searches the Indeed site of your country. The reader for LinkedIn does not count: that site has one address for all countries.
 
@@ -163,5 +160,5 @@ Some sources permit the reading and ask for a name or a link. The section "Job s
 
 ## Language and script
 
-- The check for instructions in an ad knows English, German and Portuguese. For an ad in another language the check is weaker: it still removes hidden text.
+- The check for instructions in an ad knows English, and each language that has phrases. The phrases are data: `regions/guard-phrases.json` has German and Portuguese, and a pack has the phrases of its language in the field `guard_phrases` of its region file. The Italy pack has Italian. For a country with no pack, the region step writes the phrases of its language. For an ad in a language with no phrases the check is weaker: it still removes hidden text.
 - This version works only with languages written in Latin letters. After your "ok" in setup, the search takes in no ad that is mainly in a script that you switched off.

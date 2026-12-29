@@ -140,6 +140,27 @@ class Places(ExamplePerson):
         make_person(self, pack={})
         self.assertFalse(job_flags.foreign("London, United Kingdom"))
 
+    def test_a_place_that_names_a_country_and_no_place_of_the_user_is_outside(self):
+        make_person(self, profile={"places": ["Musterstadt", "Austria", "remote within the EU"]})  # the pack: Germany
+        for place in ("Paris, France", "London, United Kingdom", "New York, USA", "Zürich, Schweiz", "Spain; Portugal; Poland"):
+            self.assertEqual(job_flags.outside(place), place in ("London, United Kingdom", "New York, USA", "Zürich, Schweiz"), place)
+        # the country of the pack, a place of the user, a country and a group that a place names, remote work, no known country
+        for place in ("München, Deutschland", "Musterstadt", "Wien, Österreich", "Lisbon, Portugal", "Remote - USA",
+                      "Berlin or London, United Kingdom", "Springfield", "", None):
+            self.assertFalse(job_flags.outside(place), place)
+
+    def test_with_no_places_of_the_user_and_for_a_pack_with_no_country_names_no_place_is_outside(self):
+        make_person(self, profile={"places": None})
+        self.assertFalse(job_flags.outside("Paris, France"))
+        make_person(self, profile={"places": ["Springfield"]}, pack={"countries": ["US"]})
+        self.assertEqual([job_flags.outside(place) for place in ("Austin, United States", "Toronto, Canada")], [False, True])
+        # a part of a place that is also a name of another country names no country: the job stays
+        for place in ("Sydney, New South Wales", "Boston, New England", "Holland, Michigan", "Cardiff, Wales"):
+            self.assertFalse(job_flags.outside(place), place)
+        make_person(self, profile={"places": ["DACH"]}, pack={"countries": ["DE"]})
+        self.assertEqual([job_flags.outside(place) for place in ("Wien, Austria", "Basel, Switzerland", "Lyon, France")],
+                         [False, False, True])
+
 
 class Age(ExamplePerson):
     def test_the_default_is_no_age_limit_and_an_old_ad_stays(self):

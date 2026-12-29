@@ -12,6 +12,8 @@ Command: python3 scripts/job_fetch.py read URL     print the text of one page, a
          page-reader.jsonl of the logs folder. The application command reads the live ad and
          the page of the employer with these two commands.
 
+Python:  cause(error)                why a read or a write failed, in plain words, with no value of the user
+
 Each HTTP status of a page is given back by check(), not raised: 404 says that an ad is gone,
 and 403 says that the site refused this one page. All else raises ValueError, PermissionError
 or OSError, and the caller keeps the lead.
@@ -43,6 +45,9 @@ The rules:
   service refused, or that is a check for a robot. The next read asks again.
 - The text of a page is decoded as a browser does it (page_decode.py): UTF-8 when the bytes
   are valid UTF-8, else the character set that the page names.
+- A PDF is read too: the program pdftotext gives its text, for check() and for check.read(). The local
+  browser gives no page for a file, so read() makes one plain request for it, through the same checks.
+  A PDF with no text, and a file of another kind, end with one line that says what the user can do.
 - The reader sends the one client name of robots.py. It uses no login and no cookie, and it
   has no way around a block: no changed network path, no hidden client, no solved puzzle.
 - The outside service sees the address of each page that it reads. The local reader is
@@ -52,6 +57,7 @@ The rules:
 
 Test: python3 scripts/test_job_fetch.py
 """
+import errno
 import http.client
 import ipaddress
 import json
@@ -85,12 +91,64 @@ JINA_WAIT = 30  # seconds before the one new request to the outside service afte
 GONE = (404, 410)  # "not there" is an answer and no error: no new try
 WALL = re.compile(r"/(?:login|log-in|signin|sign-in|authwall|checkpoint)(?:[/.]|$)", re.I)
 TARGET_ERROR = re.compile(r"(?m)^Warning: Target URL returned error (\d{3})\b")  # a line of the outside service
+PDF = b"%PDF-"  # the first bytes of a PDF
+BY_HAND = "Open it yourself, and give me the text of the part that counts."
+NO_ANSWER = "the site gave no answer in time. Try again later"
+NO_CONNECTION = "no connection to the site: its name is not known, or the network of this computer is off"
 BOT_CHECK = ("challenge-platform", "px-captcha", "captcha-delivery", "verify you are human",
              "are you a robot", "unusual traffic")
 
 
 class Blocked(robots.Blocked, PermissionError):
     """The site refused this one request."""
+
+
+class ReadError(OSError):
+    """A read that failed. Its text is a fixed sentence of this file, with no value of the user."""
+
+
+class IsFile(ReadError):
+    """The address gives a file, and the browser shows no page."""
+
+
+def refused(error):
+    """True for a refusal of a rule or of the site. A PermissionError with a number is a file of this computer."""
+    return isinstance(error, PermissionError) and error.errno is None
+
+
+def cause(error):
+    """Why a read or a write failed, in plain words. The text of an error of the system can hold a path or
+    an address, so it is never given: only the texts of this file and of the refusals are."""
+    if isinstance(error, ReadError) or refused(error):
+        return str(error)
+    if re.fullmatch(r"status \d{3}", str(error)):  # the text of robots.fetch
+        return f"the site answered with the {error}"
+    if isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError):
+        return NO_ANSWER
+    if isinstance(error, (urllib.error.URLError, socket.gaierror, ConnectionError, http.client.HTTPException)):
+        return NO_CONNECTION
+    where = "the personal folder" if str(getattr(error, "filename", None) or "").startswith(os.path.dirname(settings.path("logs"))) \
+        else "a folder outside the personal folder"
+    return {errno.EACCES: f"no permission for a file in {where}", errno.EPERM: f"no permission for a file in {where}",
+            errno.EROFS: f"{where} is read-only for this program", errno.ENOSPC: "the disk is full",
+            errno.ENOENT: f"a file in {where} is not there"}.get(getattr(error, "errno", None),
+                                                                 f"an error of the system ({type(error).__name__})")
+
+
+def pdf_text(body):
+    """The text of a PDF, through pdftotext."""
+    if len(body) >= MAX_BYTES:
+        raise ReadError(f"this PDF is larger than {MAX_BYTES // 1_000_000} MB, and it is not read. {BY_HAND}")
+    tool = shutil.which("pdftotext")
+    if not tool:
+        raise ReadError("this is a PDF, and the program pdftotext that reads it is not installed (package poppler-utils)")
+    try:
+        text = subprocess.run([tool, "-", "-"], input=body, capture_output=True, timeout=60, check=True).stdout.decode("utf-8", "replace")
+    except subprocess.SubprocessError:
+        raise ReadError(f"this PDF is damaged or locked, and it is not read. {BY_HAND}") from None
+    if not text.strip():
+        raise ReadError(f"this PDF holds pictures and no text, and it is not read. {BY_HAND}")
+    return text
 
 
 def _host(url):
@@ -200,7 +258,7 @@ def crawl4ai(url, run=subprocess.run, tool=None):
     client name and two wait values, and no other option."""
     tool = tool or _tool()
     if not tool:
-        raise OSError("the local page reader is not installed")
+        raise ReadError("the local page reader is not installed")
     argv = [tool, "crawl", url, "-o", "all", "-b", "user_agent=" + robots.USER_AGENT,
             "-c", "wait_until=domcontentloaded,delay_before_return_html=3"]
     try:
@@ -208,10 +266,19 @@ def crawl4ai(url, run=subprocess.run, tool=None):
         done = run(argv, capture_output=True, text=True, timeout=120,
                    env={**env, "CRAWL4AI_NO_CLOUD_NOTICE": "1"})
         page = json.loads(done.stdout) if not done.returncode else None
+        problem = str(page.get("error_message") or "") if page.get("success") is False else ""
+        if "Download is starting" in problem:
+            raise IsFile(f"this address is a file, not a page, and it is not read. {BY_HAND}")
+        if "net::ERR_" in problem:
+            raise ReadError(NO_CONNECTION)
+        if "Timeout" in problem:
+            raise ReadError(NO_ANSWER)
         return (page.get("redirected_status_code") or page["status_code"],
                 page.get("redirected_url") or url, page["markdown"]["raw_markdown"])
+    except subprocess.TimeoutExpired:
+        raise ReadError(NO_ANSWER) from None
     except (subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError):
-        raise OSError("the local page reader gave no page") from None
+        raise ReadError("the local page reader gave no page for this address") from None
 
 
 def jina(url, open=None, sleep=time.sleep):  # noqa: A002 - the name says what it stands for
@@ -263,17 +330,24 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
     def wall(address):
         return WALL.search(urllib.parse.urlsplit(address).path) is not None
 
-    def check(url):
+    def fetch(url):
+        """(status, body) of the last address of the redirects."""
         for _ in range(HOPS):
             allowed(url)
             status, body = get(url)
             if status not in robots.REDIRECTS:
-                return status, page_decode.decode_page(body) if body else ""
+                return status, body
             target = urllib.parse.urljoin(url, body.decode("utf-8", "replace")) if body else ""
             if not target or wall(target):  # a login page is not asked: the status of this page is the answer
-                return status, ""
+                return status, b""
             url = target
-        raise OSError("too many redirects")
+        raise ReadError("the address leads to too many other addresses")
+
+    def check(url):
+        status, body = fetch(url)
+        if body[:5] == PDF:
+            return status, pdf_text(body)
+        return status, page_decode.decode_page(body) if body else ""
 
     def read(url, name=DEFAULT):
         """The text of the page as Markdown. The browser follows a redirect by itself, so the
@@ -281,13 +355,19 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
         A refusal raises Blocked for this one page."""
         reader = readers[name]
         allowed(url)
-        status, last, text = reader(url)
+        try:
+            status, last, text = reader(url)
+        except IsFile:  # the browser gives no page for a file: one plain request, and a PDF is read
+            status, body = fetch(url)
+            if status == 200 and body[:5] != PDF:
+                raise
+            last, text = url, pdf_text(body) if status == 200 else ""
         if status in BLOCK or (last != url and wall(last)) or any(mark in text.lower() for mark in BOT_CHECK):
             raise Blocked("the site refused the request")
         if last != url:
             allowed(last)
         if status != 200:
-            raise OSError("status %s" % status)
+            raise ReadError(f"the site answered with the status {status}")
         return text
 
     check.allowed, check.read = allowed, read
@@ -319,10 +399,10 @@ def main(args, check=None):
     except Blocked:
         print("blocked: the site refused the request. Try no other way to read it.", file=sys.stderr)
         return 3
-    except PermissionError as error:
-        print(f"forbidden: {error}", file=sys.stderr)
-        return 3
-    except (ValueError, OSError, settings.SettingsError) as error:
+    except OSError as error:
+        print(("forbidden: " if refused(error) else "job_fetch: not read: ") + cause(error), file=sys.stderr)
+        return 3 if refused(error) else 1
+    except (ValueError, settings.SettingsError) as error:
         print(f"job_fetch: {error}", file=sys.stderr)
         return 1
     return 0

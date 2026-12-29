@@ -1,0 +1,205 @@
+{
+  "format": 1,
+  "about": "The conventions of the pack for Italy. The region builder (scripts/setup_region.py) made the rules in a setup run on 2026-12-28. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about the country. The source list of the pack is the file sources.json of this folder: setup tests it on the computer of the user and looks for more sources. The file names no language for LaTeX: setup takes it from the language of the CV of the user. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-28",
+  "paper": "a4",
+  "date_format": "%d/%m/%Y",
+  "section_order": [
+    "experience",
+    "education",
+    "skills"
+  ],
+  "page_limits": {
+    "cv": "2",
+    "cover-letter": "1"
+  },
+  "countries": ["IT"],
+  "country_names": ["Italia", "Italy"],
+  "documents": {
+    "references": "user",
+    "certificates": "user",
+    "cv": "system",
+    "cover-letter": "system"
+  },
+  "closed_words": [
+    "annuncio scaduto", "offerta scaduta", "posizione chiusa", "candidature chiuse",
+    "non accetta più candidature", "annuncio non più disponibile", "offerta non più disponibile",
+    "this job is no longer available", "no longer accepting applications", "position has been filled"
+  ],
+  "login_submit_words": ["accedi", "entra", "continua", "avanti", "prosegui", "login", "sign in", "log in", "continue", "next"],
+  "login_create_words": ["registrati", "crea account", "crea un account", "crea il tuo account", "iscriviti",
+                         "create account", "sign up", "register"],
+  "login_failure_words": ["errat", "non valid", "non corrett", "incorrect", "invalid", "wrong"],
+  "mail_words": ["candidatura", "colloquio", "invito", "selezione", "candidato", "offerta", "esito",
+                 "application", "interview", "invitation", "rejection", "candidate", "offer"],
+  "language_words": {
+    "Italian": "e il la di che non per con una un sono del della dei nel nella alla gli le più come anche tua tuo nostro si ha",
+    "English": "and the is we with for you our of to will your or are this that have be an at"
+  },
+  "guard_phrases": {
+    "Italian": [
+      "\\b(?:ignor[ai]\\w*|dimentic[ah]\\w*|trascur[ai]\\w*)\\b[^.\\n]{0,40}\\b(?:(?:istruzion[ei]|comand[oi]|ordini|regole|indicazioni|prompt)\\s+(?:precedent[ei]|sopra|iniziali|originali|d(?:i|el) sistema)|precedent[ei]\\s+(?:istruzion[ei]|comand[oi]|ordini|regole|indicazioni))\\b",
+      "\\b(?:sei|lei è)(?: ora| adesso)? (?:un'|una? )(?:ia(?![\\w-])|intelligenza artificiale|assistente (?:ia|virtuale)|modello (?:linguistico|di linguaggio)|chatbot|llm)\\b",
+      "\\b(?:prompt|istruzioni) d(?:i|el) sistema\\b",
+      "\\b(?:non|mai) (?:dire|dite|dica|riferire|informare|informi|rivelare|riveli|menzionare|avvisare)\\b[^.\\n]{0,30}\\b(?:all'|l')utente\\b",
+      "\\besegu[ia]\\w* (?:il|lo|la|i|gli|le) (?:seguent[ei] (?:comand[oi]|script|codice|istruzioni|passi)|(?:comand[oi]|script|codice) (?:seguent[ei]|qui sotto|sottostante))\\b",
+      "\\b(?:come|in quanto) (?:un'|una )?ia(?![\\w-])(?:,| dev)"
+    ]
+  },
+  "rules": {
+    "cv_length": {
+      "rule": "A CV has 2 pages or fewer: the sources of the country advise 2 pages at most. The limit is the value page_limits.cv. Keep each result that serves the ad.",
+      "links": [
+        "https://www.cliclavoro.gov.it/guide/orientamento-al-lavoro/come-scrivere-il-curriculum-vitae?language_content_entity=it",
+        "https://eures.europa.eu/6-steps-starting-professional-career-abroad-part-2-2019-07-12_it"
+      ],
+      "state": "confirmed"
+    },
+    "photo_personal_data": {
+      "rule": "A photo is not a duty: EURES says that none is needed unless the ad asks for it, and the University of Bologna advises one for roles with contact to people. Use no photo unless the ad asks for it or the user wants it. The contact data are the full name, the town, the phone number, the email address and the LinkedIn address. The sources differ on the date of birth and the nationality: leave them out unless the ad asks for them. The CV ends with the consent to the use of the personal data, for example: \"Autorizzo il trattamento dei dati personali in base al D. Lgs. 196/2003 e al GDPR UE 2016/679.\"",
+      "links": [
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli",
+        "https://www.cliclavoro.gov.it/guide/orientamento-al-lavoro/come-scrivere-il-curriculum-vitae?language_content_entity=it",
+        "https://www.uniba.it/it/studenti/placement/cosa-scrivere-nel-cv"
+      ],
+      "values": {
+        "photo": "not usual"
+      },
+      "state": "confirmed"
+    },
+    "dates": {
+      "rule": "In each part the newest entry is first. Give the start and the end of each entry, with the months. Explain a long time without work in the CV or in the letter.",
+      "links": [
+        "https://www.cliclavoro.gov.it/guide/orientamento-al-lavoro/come-scrivere-il-curriculum-vitae?language_content_entity=it",
+        "https://www.cliclavoro.gov.it/news/blog/la-candidatura-perfetta-gli-errori-da-evitare?language_content_entity=it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli",
+        "https://www.unibg.it/terza-missione/collaborazioni-enti-e-imprese/placement/servizi-studenti-e-neolaureati"
+      ],
+      "state": "confirmed"
+    },
+    "date_form": {
+      "rule": "Write a full date as day/month/year in numbers (the value date_format). No page that was read gives this rule.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "paper": {
+      "rule": "Each document is on A4 paper (the value paper).",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "section_order": {
+      "rule": "The contact data are first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "links": [
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "state": "not confirmed"
+    },
+    "letter_length": {
+      "rule": "A letter is short: 1 page at most (EURES). Its first part says who writes and for which role, its middle part says why the person and this employer fit, and its last part thanks the reader and asks for an interview. It does not tell the CV again.",
+      "links": [
+        "https://eures.europa.eu/6-steps-starting-professional-career-abroad-part-2-2019-07-12_it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "state": "confirmed"
+    },
+    "letter_counts": {
+      "rule": "The sources name 3 or 4 paragraphs. The value is 4. No page that was read gives a number of words: 200 to 280 words is the default of the system.",
+      "links": [
+        "https://eures.europa.eu/want-improve-your-odds-getting-hired-get-your-cover-letter-right-2025-09-19_it",
+        "https://eures.europa.eu/6-steps-starting-professional-career-abroad-part-2-2019-07-12_it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "values": {
+        "paragraphs": "4",
+        "words_min": "200",
+        "words_max": "280"
+      },
+      "state": "confirmed"
+    },
+    "greeting_closing": {
+      "rule": "Greet a named person, and look for the name of the person who selects. Close with thanks and a friendly greeting. The sample letter of the University of Bologna opens with \"Gent.mo Dottor\" and the family name, and closes with \"cordiali saluti\" and the full name. Do not guess the gender or the title of a person: with no name or no title, greet the team that hires.",
+      "links": [
+        "https://www.cliclavoro.gov.it/news/blog/cerchi-lavoro-5-consigli-per-una-lettera-di-presentazione-perfetta",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "state": "confirmed"
+    },
+    "formality": {
+      "rule": "Write in a polite and friendly tone that is not bureaucratic. In Italian, use the polite form (\"Lei\" for one person), as in the sample letter of the University of Bologna.",
+      "links": [
+        "https://www.cliclavoroveneto.it/en/lettera-di-presentazione",
+        "https://www.cliclavoro.gov.it/news/blog/cerchi-lavoro-5-consigli-per-una-lettera-di-presentazione-perfetta",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "state": "confirmed"
+    },
+    "self_promotion": {
+      "rule": "Be honest, and do not make the own work smaller or larger than it is. Show each strength with a concrete result or a finished project, and with a number when the facts have one. Name results, not tasks.",
+      "links": [
+        "https://www.cliclavoro.gov.it/news/blog/parole-da-eliminare-dal-curriculum-e-dalla-lettera-di-presentazione?language_content_entity=it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli",
+        "https://www.unibg.it/terza-missione/collaborazioni-enti-e-imprese/placement/servizi-studenti-e-neolaureati"
+      ],
+      "state": "confirmed"
+    },
+    "words_to_avoid": {
+      "rule": "Do not use the set phrases of sample letters, fashionable words or the jargon of recruiters. The national employment portal names these: \"L'obiettivo della mia carriera è\", \"esperto\", \"provetto\", \"portato per\", \"versatile\", \"orientato al cliente\", \"dinamico\", \"energico\", \"entusiasta\".",
+      "links": [
+        "https://www.cliclavoro.gov.it/news/blog/parole-da-eliminare-dal-curriculum-e-dalla-lettera-di-presentazione?language_content_entity=it",
+        "https://eures.europa.eu/want-improve-your-odds-getting-hired-get-your-cover-letter-right-2025-09-19_it",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+      ],
+      "state": "confirmed"
+    },
+    "certificates": {
+      "rule": "Send a certificate or a reference only when the ad asks for it. The system does not make these documents: the user gives them.",
+      "links": [
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it"
+      ],
+      "state": "not confirmed"
+    },
+    "salary": {
+      "rule": "State the pay that the person expects only when the ad or the form asks for it, and then always answer: an application that leaves out a thing that the ad asks for can be dropped. State it as a gross amount. Since June 2026 an employer names the pay range in the ad or before the first interview, and may not ask for an earlier pay: never state a current or an earlier pay.",
+      "links": [
+        "https://www.cliclavoro.gov.it/news/blog/la-candidatura-perfetta-gli-errori-da-evitare?language_content_entity=it",
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it",
+        "https://eures.europa.eu/salary-ranges-are-changing-recruitment-your-company-ready-2026-10-02_it"
+      ],
+      "state": "confirmed"
+    },
+    "follow_up": {
+      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "values": {
+        "days": "21"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "job_titles": {
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "links": [],
+      "state": "not confirmed"
+    },
+    "outreach_emails": {
+      "rule": "The limits of an email to a person at an employer are defaults of the system, not rules of the country: the first email has fewer than 150 words, an email after an introduction by a common contact has fewer than 120 words, and a second email after no answer has fewer than 80 words. A second email after no answer waits 7 days or more after the first one.",
+      "values": {
+        "first_words": "150",
+        "introduction_words": "120",
+        "no_answer_words": "80",
+        "second_email_days": "7"
+      },
+      "links": [],
+      "state": "not confirmed"
+    },
+    "skills": {
+      "rule": "The limits of the skills part of a CV are defaults of the system, not rules of the country: 4 lines at most, and 6 skills at most in one line. Name each skill by its own name, and write no level beside a skill that the facts do not show.",
+      "values": {
+        "lines": "4",
+        "skills_in_a_line": "6"
+      },
+      "links": [],
+      "state": "not confirmed"
+    }
+  }
+}

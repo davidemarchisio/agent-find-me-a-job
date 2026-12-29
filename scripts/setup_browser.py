@@ -16,7 +16,22 @@ The job browser is the form browser: the browser in which the form of an applica
                                      is in the form browser: save the ID, record that the agent fills the
                                      forms, and close the tab. Exit 1: the tab is not there, so this is
                                      another browser, and nothing is saved.
-  setup_browser.py by-hand           record "forms by hand": the extension gave no answer
+  setup_browser.py by-hand           record "forms by hand": the extension gave no answer, and the port way
+                                     failed its test (scripts/form_port.py test)
+  setup_browser.py own ID [SECONDS]  the form browser is the browser that the user uses, with its extension.
+                                     The first line is the address of a page of this computer. The command
+                                     waits (120 s, or SECONDS) until the browser with this device ID opens
+                                     it: run it in the background, and open the address with the tools of
+                                     the extension. Then the ID is saved, and "own browser" is recorded.
+                                     No profile is made and no file of the profile of the user is read.
+  setup_browser.py helper            one line: the login helper is on, off, or not asked
+  setup_browser.py helper PROGRAM VAULT   turn the login helper on: save the command-line program of the
+                                     password manager and the name of the vault with the logins of the portals
+  setup_browser.py helper none       turn the login helper off: the user signs in to each portal
+  setup_browser.py helper-test       prove one time that the helper types a login: it opens a page of this
+                                     computer in the form browser, and the helper makes the test item in the
+                                     vault and types its login there. One line. Exit 1: the line names the
+                                     one step that repairs it. No password is printed, asked or saved.
 
 The marker tab: the extension of the agent program opens the marker address in one browser. The form
 browser lists its tabs on its own port. The browser whose tab is in that list is the form browser.
@@ -25,26 +40,47 @@ The marker address is a page of the port of the form browser on this computer: n
 Exit 1: a value is missing, the browser does not answer, or the marker tab is not there. Exit 2: the call is wrong.
 Test: python3 scripts/test_setup_browser.py
 """
+import http.server
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 sys.dont_write_bytecode = True
 import settings  # noqa: E402
+import setup_state  # noqa: E402
 import system  # noqa: E402
 
 PROGRAM, PROFILE, PORT = (system.KEYS[name] for name in ("form_program", "form_profile", "form_port"))
 DEVICE, FORMS = "computer.device_id", "computer.forms"
-BROWSER, BY_HAND = settings.FORMS
+BROWSER, BY_HAND, OWN, PORT_WAY = settings.FORMS
 HOST = "127.0.0.1"
 MARKER = "marker="  # the marker address ends with this word and one random value
 BY_HAND_TEXT = ("recorded: forms by hand. The application command prepares the answers and the files, "
                 "and you fill the form. /setup browser tries the extension again.")
+# The login helper (scripts/fill_login.js) is on when both values are saved. "none" is the answer of a user who wants none.
+MANAGER, VAULT, NONE = "computer.tools.password_manager", "computer.tools.password_vault", "none"
+HELPER = os.path.join(settings.ROOT, "scripts", "fill_login.js")
+TEST_ITEM = "agent-find-me-a-job test login"  # the item that the test makes in the vault, one time
+TEST_PAGE = (b'<!doctype html><title>Test page</title><form method="post" action="/"><input type="email" name="email">'
+             b'<input type="password" name="p1"><input type="password" name="p2">'
+             b'<button type="submit">Create account</button></form>')
+# The one step that repairs a failed test, for each code of the helper.
+REPAIRS = {
+    "no-playwright": "Install the package of the helper after the yes of the user: npm install --no-save playwright",
+    "pass-login": "The user writes the access token of the agent into the file pass-token of the folder {secrets}",
+    "pass-item": "Check the name of the vault and the rights of the token in the password manager",
+    "pass-create": "Check the name of the vault and the rights of the token in the password manager",
+    "no-browser": "Start the job browser: scripts/form_browser.sh",
+}
 
 
 class BrowserError(Exception):
@@ -64,28 +100,29 @@ def value(key):
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # a page of this computer goes through no proxy
 
 
-def windows_ask(address):
+def windows_ask(address, method="GET"):
     """The text of a page, asked on Windows. None: no answer.
 
     A browser of Windows listens on the loopback of Windows. WSL reaches it only in some network modes,
     so the request program of Windows asks in its place.
     """
     try:
-        done = subprocess.run(["curl.exe", "-s", "--max-time", "3", address], capture_output=True,
+        done = subprocess.run(["curl.exe", "-s", "-X", method, "--max-time", "3", address], capture_output=True,
                               text=True, timeout=10, stdin=subprocess.DEVNULL, cwd=os.sep)
     except (OSError, subprocess.SubprocessError):
         return None
     return None if done.returncode else done.stdout
 
 
-def ask(port, page, windows_ask=windows_ask):
+def ask(port, page, windows_ask=windows_ask, method="GET"):
     """The answer of the browser at this port to one page of its own, as JSON or text. None: no answer."""
     address = f"http://{HOST}:{port}/json/{page}"
     try:
-        with LOCAL.open(address, timeout=3) as reply:
+        with LOCAL.open(urllib.request.Request(address, method=method), timeout=3) as reply:
             text = reply.read().decode("utf-8", "replace")
     except (OSError, urllib.error.URLError, ValueError):
-        text = windows_ask(address) if system.is_windows(value(PROGRAM) or "") else None
+        ask_windows = windows_ask if method == "GET" else lambda address: windows_ask(address, method)
+        text = ask_windows(address) if system.is_windows(value(PROGRAM) or "") else None
     if text is None:
         return None
     try:
@@ -115,14 +152,17 @@ def defaults():
     # the login helper needs both values (scripts/fill_login.js): with one of them it is off
     helper = {key: value("computer.tools." + key) for key in ("password_manager", "password_vault")}
     missing = [key for key in helper if not helper[key]]
+    half = len(missing) == 1 and helper_state() != "off"  # "none" is an answer, not a missing value
     portals = ("the login helper types the login" if not missing else "you sign in yourself, in the job browser"
-               + (f" (the login helper is off: computer.tools.{missing[0]} is not set)" if len(missing) == 1 else ""))
+               + (f" (the login helper is off: computer.tools.{missing[0]} is not set)" if half else ""))
     send = value("profile.email.send") != "off"  # with no value, the email of an application is sent
     return [
         f"the tracker: {'a local CSV file' if storage == 'csv' else storage}",
         "the portals: " + portals,
-        "the emails: " + ("sent with your mail connection" if send else "prepared and not sent"),
-        "the timer: this step offers the scheduled tracker update, and it is on after your ok",
+        "the emails: " + ("sent with your mail connection. With no mail connection I prepare each email, and you send it" if send else "prepared and not sent"),
+        "the timer: " + ("this step offers the scheduled tracker update, and it is on after your ok"
+                         if setup_state.tested("tracker-timer") else
+                         "the scheduled tracker update is not a part of setup yet. /setup timer turns it on"),
     ]
 
 
@@ -208,10 +248,153 @@ def device(found, address):
     return [f"saved: {DEVICE}, {FORMS}", "The extension answers in the job browser: the agent fills the forms there."]
 
 
+class _OwnPage(http.server.BaseHTTPRequestHandler):
+    """The page that the browser of the user opens: the server sees that the marker came."""
+
+    def do_GET(self):  # noqa: N802 - the name is the interface
+        self.server.seen = self.server.seen or self.path.endswith(self.server.marker)
+        body = b"<!doctype html><title>Setup</title><p>The extension answers. You can close this tab.</p>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def own(found, wait=120, say=print):
+    """The form browser is the browser that the user uses, with its extension. The lines for the screen.
+
+    The command says the address of a page of this computer and waits. The agent opens that address with the
+    tools of the extension in the browser with this device ID. When the page was opened, the extension
+    answers: the device ID is saved. No profile is made, nothing is installed, and no file of the profile
+    of the user is read.
+    """
+    if not found or any(sign.isspace() for sign in found):
+        raise BrowserError("give the device ID of the connected browser, as the extension printed it")
+    server = http.server.HTTPServer((HOST, 0), _OwnPage)
+    server.marker, server.seen, server.timeout = MARKER + secrets.token_hex(8), False, 1
+    try:
+        # The name localhost, so that a browser of Windows reaches a page of WSL.
+        say(f"http://localhost:{server.server_address[1]}/?{server.marker}")
+        end = time.monotonic() + wait
+        while not server.seen and time.monotonic() < end:
+            server.handle_request()
+    finally:
+        server.server_close()
+    if not server.seen:
+        raise BrowserError(f"no browser opened the page in {wait} s: the extension gave no answer. Nothing is saved")
+    settings.set(DEVICE, found)
+    settings.set(FORMS, OWN)
+    return [f"saved: {DEVICE}, {FORMS}",
+            "The extension answers in your own browser: the agent fills the forms there. Nothing was installed.",
+            "Your logins in that browser stay yours. No script reads a cookie or a password of it, and no reader "
+            "of a job source uses it.",
+            "The login helper needs a browser with a port of its own: it does not work in your own browser."]
+
+
+def helper_state():
+    """on: both values are saved. off: the user answered "none". Else: not asked."""
+    manager, vault = value(MANAGER), value(VAULT)
+    return "off" if manager == NONE else "on" if manager and vault else "not asked"
+
+
+def helper(program=None, vault=None, which=shutil.which):
+    """The state of the login helper, or the save of the answer of the user. The lines for the screen."""
+    if program is None:
+        return [f"the login helper: {helper_state()}"]
+    if program == NONE and vault is None:
+        settings.set(MANAGER, NONE)
+        settings.clear(VAULT)
+        return ["the login helper: off. You sign in to each portal yourself, in the job browser, and a new account "
+                "on a portal is a step of yours.",
+                "To turn it on at a later time, type /setup helper"]
+    if not vault or not vault.strip() or not (which(program) or os.path.isfile(program)):
+        raise BrowserError("the program of the password manager is not found on this computer: the user installs it, "
+                           "or gives its full path. Nothing is saved")
+    settings.set(MANAGER, program)
+    settings.set(VAULT, vault)
+    return [f"saved: {MANAGER}, {VAULT}", "the login helper: on",
+            f"The user writes the access token of the agent into the file pass-token of the folder {settings.path('secrets')}, "
+            "never into the chat. Only the user can read that file.",
+            "Then prove it one time: python3 scripts/setup_browser.py helper-test"]
+
+
+class _TestPage(http.server.BaseHTTPRequestHandler):
+    """The page of the test: a sign-up form. The server keeps only whether a password came, never the password."""
+
+    def reply(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):  # noqa: N802 - the name is the interface
+        self.reply(TEST_PAGE)
+
+    def do_POST(self):  # noqa: N802
+        sent = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace"))
+        self.server.typed = bool(sent.get("p1")) and sent.get("p1") == sent.get("p2")
+        self.reply(b"<!doctype html><title>Done</title><h1>Welcome</h1>")
+
+    def log_message(self, *args):
+        pass
+
+
+def helper_test(run=subprocess.run, which=shutil.which):
+    """Prove that the helper types a login into a page of this computer. The one line for the screen."""
+    if helper_state() != "on":
+        raise BrowserError("the login helper is not on: run first: python3 scripts/setup_browser.py helper PROGRAM VAULT")
+    if value(FORMS) == OWN:
+        raise BrowserError("the login helper needs a job browser with a port of its own: it does not work in your own "
+                           "browser, where you are signed in already. /setup browser changes the browser")
+    saved = port()
+    if not which("node"):
+        raise BrowserError("the login helper: the test failed. Node.js is not installed: the user installs it")
+    server = http.server.ThreadingHTTPServer((HOST, 0), _TestPage)
+    server.typed = False
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    # The name localhost, so that a browser of Windows reaches a page of WSL.
+    address = f"http://localhost:{server.server_address[1]}/"
+    command = ["node", HELPER, "--create", TEST_ITEM, "--url", address, "--email", "test@localhost"]
+    if value("profile.apply.accounts") == "off":  # the test page is a page of this computer, and the user asked for the test
+        command += ["--yes", "localhost"]
+    try:
+        ask(saved, "new?" + address, method="PUT")
+        try:
+            said = run(command, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            said = "failed: error"
+    finally:
+        tabs = ask(saved, "list")
+        for tab in tabs if isinstance(tabs, list) else []:
+            if isinstance(tab, dict) and str(tab.get("url", "")).startswith(address):
+                ask(saved, f"close/{tab.get('id')}")
+        server.shutdown()
+        server.server_close()
+        thread.join()
+    if said == "ok" and server.typed:
+        return ["the login helper: tested. It typed a login of the password manager into a page of this computer."]
+    code = "the page got no password" if said == "ok" else said.removeprefix("failed: ") or "no answer"
+    repair = REPAIRS.get(code.split(" ")[0], "The head of scripts/fill_login.js explains the code").format(
+        secrets=settings.path("secrets"))
+    raise BrowserError(f"the login helper: the test failed ({code}). {repair}. Then run the test again")
+
+
 def main(args):
     command, rest = (args[0], args[1:]) if args else ("", [])
     try:
-        if command == "defaults" and not rest:
+        if command == "helper" and len(rest) in (0, 2) or command == "helper" and rest == [NONE]:
+            lines = helper(*rest)
+        elif command == "helper-test" and not rest:
+            lines = helper_test()
+        elif command == "own" and len(rest) in (1, 2) and rest[-1:] != [""] and (len(rest) == 1 or rest[1].isdigit()):
+            lines = own(rest[0], *(int(n) for n in rest[1:]), say=lambda line: print(line, flush=True))
+        elif command == "defaults" and not rest:
             lines = defaults()
         elif command == "look" and not rest:
             lines = look()
@@ -238,4 +421,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

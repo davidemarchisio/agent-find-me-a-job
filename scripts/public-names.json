@@ -787,6 +787,30 @@
       "kind": "job source",
       "values": ["jobs.priorygroup.com"],
       "link": "https://jobs.priorygroup.com/"
+    },
+    {
+      "name": "EURES, the European job mobility portal",
+      "kind": "reference",
+      "values": ["eures.europa.eu", "europa.eu"],
+      "link": "https://eures.europa.eu/"
+    },
+    {
+      "name": "Cliclavoro, the employment portal of the Italian ministry of labour",
+      "kind": "reference",
+      "values": ["www.cliclavoro.gov", "www.cliclavoro.gov.it", "cliclavoro.gov.it"],
+      "link": "https://www.cliclavoro.gov.it/"
+    },
+    {
+      "name": "Jobicy",
+      "kind": "job source",
+      "values": ["jobicy.com"],
+      "link": "https://jobicy.com/"
+    },
+    {
+      "name": "Remote OK",
+      "kind": "job source",
+      "values": ["remoteok.com"],
+      "link": "https://remoteok.com/"
     }
   ]
 }

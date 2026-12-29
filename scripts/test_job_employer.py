@@ -119,6 +119,26 @@ class JobData(Case):
                                         "company": "Beispiel Logistik AG"}])
 
 
+class SearchByWord(Case):
+    SEARCH = "http://employer-one/search?q={q}"
+
+    def test_a_page_source_with_a_search_word_asks_one_page_for_each_title_of_the_user(self):
+        page = {"kind": "list", "link": r"/job/\d+$", "pause": 0}
+        markdown = {"http://employer-one/search?q=Lagerleiter": rows(1, 2),
+                    "http://employer-one/search?q=Leiter%20Logistik": rows(2, 3, title="Leiter Logistik")}
+        lines, _, browser = read([site(self.SEARCH, page)], markdown=markdown, words=WORDS,
+                                 titles=["Lagerleiter", "Leiter Logistik"])
+        self.assertEqual(browser.calls, list(markdown))  # one page for each title, the title in the address
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 3)])  # a job of two titles is one job
+        self.assertEqual([job["url"] for job in jobs(lines)], [JOB % 1, JOB % 2, JOB % 3])
+
+    def test_a_search_word_in_the_address_and_no_title_of_the_user_fails_with_its_cause_and_no_request(self):
+        lines, net, browser = read([site(self.SEARCH, {"kind": "list", "link": r"/job/\d+$"})], titles=[])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "failed", 0)])
+        self.assertIn("{q}", lines[0]["error"])
+        self.assertEqual((net.opened(), browser.calls), ([], []))
+
+
 class ListKind(Case):
     def test_a_list_gives_the_rows_of_a_table_the_first_link_of_a_job_and_no_other_link(self):
         table = ("| [Lagerleiter (m/w/d)](http://employer-one/70011-lagerleiter/job.html) | Musterstadt | 2030-06-02 |\n"
@@ -175,6 +195,13 @@ class ListKind(Case):
         self.assertEqual((statuses(lines), len(browser.calls)), ([("Musterlager GmbH", "truncated", 2)], 2))
         lines, _, _ = read([site(LIST, {**LIST_PAGE, "max_ads": 1})], {}, {LIST.replace("{n}", "1"): rows(1, 2)})
         self.assertEqual(statuses(lines), [("Musterlager GmbH", "truncated", 1)])
+        self.assertEqual(lines[0]["error"], job_employer.CUT)  # the status "truncated" has its cause
+
+    def test_a_title_with_tags_of_the_page_is_plain_text(self):
+        page = ld(title="<h2>Lagerleiter<br>Standort Nord</h2>", jobLocation={"address": "Muster&shy;stadt <b>Nord</b>"})
+        lines, _, _ = read([site(LIST, LIST_PAGE)], {JOB % 1: (200, page)}, {LIST.replace("{n}", "1"): rows(1)}, words=WORDS)
+        self.assertEqual(jobs(lines)[0]["title"], "Lagerleiter Standort Nord")
+        self.assertNotIn("<", jobs(lines)[0]["location"])
 
     def test_a_page_that_shows_fewer_jobs_than_it_names_is_read_one_more_time(self):
         texts = iter(["7 - 12 of 300+\n" + rows(1, 2, 3, 4), "7 - 12 of 300+\n" + rows(1, 2, 3, 4, 5, 6)])

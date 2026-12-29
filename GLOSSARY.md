@@ -20,6 +20,14 @@ _Not_: test user, demo
 The file `my/profile.json`: the contact data, the targets, the limits and the preferences of the user.
 _Not_: settings, config
 
+**Contact data**:
+The values of the user that the header of the CV and of the letter shows: the name, the email, the phone, the city with the country, and the optional lines (a LinkedIn address, a GitHub address, a website, other lines). The street and the postcode show only when the rule of the region asks for the full address. They are in the profile, below `person`, and `my/identity.tex` is made from them.
+_Not_: personal details, header data
+
+**Line below the name**:
+One short line that the header shows below the name. The profile holds a default (`profile.person.tagline`). Each application gets its own line, written for its ad from the facts.
+_Not_: headline, slogan, subtitle
+
 **Fact**:
 One confirmed statement about the career of the user, with its origin, in `my/facts.md`. A statement that is not there and not in `my/sections/` is not known.
 _Not_: claim, detail
@@ -58,6 +66,22 @@ _Not_: permission, whitelist
 One call of a script to the model, through `scripts/model_call.py`. It runs with no settings and with no tool but the ones that the caller names.
 _Not_: request, prompt run
 
+**Token**:
+A piece of text of about four letters. The use of a Claude plan and each limit of the agents are counted in tokens.
+_Not_: credit, word
+
+**Context**:
+The text that an agent can keep in mind in one session. A session that is full loses the oldest part.
+_Not_: memory, history
+
+**Helper**:
+A second agent (a subagent) that a session starts for one long task. It works in a context of its own and gives back a short result. Its tokens count.
+_Not_: worker, assistant
+
+**Guard of the personal folder**:
+The git repo of its own inside `my/`. With it, no git command of the outer folder takes a file of the user.
+_Not_: backup, lock
+
 **Token record**:
 The file of the logs folder with one line for each model call of a script. The search agents in a browser are not in it: their tokens are counted in the folder of their search.
 _Not_: usage log, cost file
@@ -71,6 +95,10 @@ One release commit. Its name is its date, and `CHANGELOG.md` has one entry for i
 _Not_: release number, build
 
 ## Region
+
+**Script (of a language)**:
+The letters in which a language is written, for example Latin or Cyrillic. This version works only with languages in Latin letters. In each other place, a script is a tool.
+_Not_: alphabet, font
 
 **Region pack**:
 The conventions and the job sources of one country, in `my/region/<pack>/`. The shared data of the packs is in `regions/`.
@@ -178,6 +206,14 @@ _Not_: rubric, short profile
 The file `my/search/title-list.json`: the unusual job titles that mean a target role of the user.
 _Not_: aliases, synonyms
 
+**Score**:
+A number from 0 to 100 that says how well a job fits the user. The scoring rules give it.
+_Not_: rating, grade
+
+**Flag**:
+A short warning beside a job or a fact, for example a pay below the lowest pay. A flag drops nothing by itself.
+_Not_: error, tag
+
 **Hard requirement**:
 A requirement of an ad that is a formal or legal barrier that the user cannot meet, such as a licence of a regulated trade. A role with one is dropped and not scored.
 _Not_: knockout, must-have
@@ -197,12 +233,28 @@ The way that the ad names for an application: a form, an email, or another way. 
 _Not_: route, method
 
 **Form browser**:
-The browser in which the form of an application is filled. It has a profile of its own, and `scripts/form_browser.sh` starts it.
+The browser in which the form of an application is filled. It is the browser that the user uses, with its extension, or a browser with a profile of its own that `scripts/form_browser.sh` starts. The user chooses in setup. With no extension, the agent fills a form in the browser with a profile of its own through its debugging port (`scripts/form_port.py`).
 _Not_: job browser, apply browser
 
 **Forms by hand**:
 The fallback way of an application, when no form browser answers: the system prepares the answers and the files, and the user fills the form. The answers are in `my/applications/<folder>/form-answers.md`. In each other case the agent fills the form of the employer in the form browser.
 _Not_: manual mode, offline mode
+
+**Answer file**:
+The file with the answers for one form, in the folder of its application below `my/applications/`. The user can copy the answers into the form.
+_Not_: cheat sheet, form data
+
+**Local test form**:
+A form on a page of this computer (`scripts/test-form.html`). The trial fills it, and it sends nothing.
+_Not_: demo form, sandbox
+
+**Portal**:
+A site of an employer where a person needs an account to apply.
+_Not_: job board, source
+
+**Vault**:
+A folder of logins in a password manager. The login helper reads the logins of the portals from one vault.
+_Not_: safe, password list
 
 **Form answer**:
 One answer of the user for a question of a form, saved in the profile under a name. `scripts/apply_form.py` reads it. Setup asks one time for the answers that many forms want. An answer that the profile does not hold is never guessed: the field stays empty when the form does not require it, and a required field blocks the job card with that one question.

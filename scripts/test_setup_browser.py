@@ -14,10 +14,12 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -43,6 +45,15 @@ class Tabs(http.server.BaseHTTPRequestHandler):
             body = b"Target is closing"
         else:
             body = json.dumps(tabs if page[0] == "list" else {"Browser": "test"}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_PUT(self):  # noqa: N802 - a new tab: the address comes after the question mark
+        self.server.opened = getattr(self.server, "opened", 0) + 1
+        self.server.tabs.append({"id": f"new{self.server.opened}", "url": self.path.split("?", 1)[1]})
+        body = json.dumps(self.server.tabs[-1]).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -93,8 +104,11 @@ class DefaultsTest(Case):
         self.assertEqual(self.command("defaults"), 0)
         lines = self.out.splitlines()
         self.assertEqual(len(lines), 4)
-        for word in ("CSV", "you sign in yourself", "sent with your mail connection", "this step offers the scheduled tracker update"):
+        for word in ("CSV", "you sign in yourself", "sent with your mail connection. With no mail connection I prepare each email",
+                     "the scheduled tracker update is not a part of setup yet. /setup timer turns it on"):
             self.assertIn(word, self.out)
+        with unittest.mock.patch.object(setup_state, "tested", lambda part: "2030-01-01"):  # after its one run on a real mailbox
+            self.assertIn("this step offers the scheduled tracker update", setup_browser.defaults()[3])
         self.assertEqual(os.listdir(self.my), [])  # a default is not written
 
     def test_a_changed_value_is_shown_as_it_is(self):
@@ -301,12 +315,190 @@ class ByHandTest(Case):
             self.assertEqual(self.command(*args), 2)
 
 
+class OwnTest(Case):
+    """The browser that the user already uses, with the extension: no new profile and no install."""
+
+    def own(self, device=DEVICE, visit=True, wait=5):
+        """Run the command as a session does: it prints the address, and the extension opens it in the browser."""
+        said = []
+
+        def say(address):
+            said.append(address)
+            if visit:
+                threading.Thread(target=lambda: setup_browser.LOCAL.open(
+                    address.replace("localhost", setup_browser.HOST), timeout=5).read(), daemon=True).start()
+        return setup_browser.own(device, wait=wait, say=say), said
+
+    def test_the_browser_that_asks_for_the_page_of_this_computer_is_saved_as_the_form_browser(self):
+        lines, said = self.own()
+        self.assertRegex(said[0], r"^http://localhost:\d+/\?marker=\w+$")
+        self.assertEqual(lines[1], "The extension answers in your own browser: the agent fills the forms there. Nothing was installed.")
+        self.assertEqual((self.saved(setup_browser.DEVICE), self.saved(setup_browser.FORMS)), (DEVICE, setup_browser.OWN))
+        # No profile is made and none is saved: the profile stays the profile of the user, and no script reads it.
+        self.assertIsNone(self.saved(setup_browser.PROFILE))
+        self.assertEqual(os.listdir(self.my), ["computer.json"])
+        self.assertIn("No script reads a cookie or a password", "\n".join(lines))
+
+    def test_the_accounts_step_is_done_with_the_own_browser(self):
+        settings.set("profile.alerts.reader", "off")
+        self.own()
+        self.assertEqual(dict((step, state) for step, state, _, _ in setup_state.steps())["accounts"], "done")
+
+    def test_a_page_that_no_browser_asks_for_saves_nothing(self):
+        with self.assertRaises(setup_browser.BrowserError) as error:
+            self.own(visit=False, wait=1)
+        self.assertIn("Nothing is saved", str(error.exception))
+        self.assertIsNone(self.saved(setup_browser.DEVICE))
+        self.assertEqual(self.command("own", "an id", "5"), 1)  # a device ID holds no space
+        self.assertEqual(self.command("own"), 2)
+
+    def test_the_start_script_of_the_form_browser_starts_nothing_for_the_own_browser(self):
+        settings.set(setup_browser.FORMS, setup_browser.OWN)  # no program, no port and no profile are saved
+        done = subprocess.run([os.path.join(ROOT, "scripts", "form_browser.sh")], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, env={**os.environ, settings.VARIABLE: self.my})
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+
+    def test_no_reader_of_a_job_source_knows_the_form_browser_or_its_profile(self):
+        # The profile of the user is for the forms only: a reader uses no login and no cookie.
+        folder = os.path.join(ROOT, "optional", "restricted-sources")
+        readers = [os.path.join(ROOT, "scripts", name) for name in os.listdir(os.path.join(ROOT, "scripts"))
+                   if name.startswith(("job_", "fetch_", "robots", "sources", "source_works", "browser.sh", "page_decode"))
+                   and not name.startswith("test_")]
+        readers += [os.path.join(folder, name) for name in (os.listdir(folder) if os.path.isdir(folder) else ())
+                    if name.endswith(".py") and not name.startswith("test_")]
+        self.assertGreater(len(readers), 20)
+        for place in readers:
+            with open(place, encoding="utf-8") as f:
+                text = f.read()
+            for word in ("form_browser", "device_id", "computer.forms"):
+                self.assertNotIn(word, text, os.path.basename(place))
+
+
+class HelperTest(Case):
+    """The question for the password manager: the two values, "none", and one test on a page of this computer."""
+
+    def program(self):
+        place = os.path.join(self.my, "manager")
+        with open(place, "w", encoding="utf-8") as f:
+            f.write("")
+        return place
+
+    def test_with_no_answer_the_helper_is_not_asked_and_none_turns_it_off(self):
+        self.assertEqual(self.command("helper"), 0)
+        self.assertEqual(self.out, "the login helper: not asked\n")
+        self.assertEqual(self.command("helper", "none"), 0)
+        # The plain words of what follows: the user signs in, and a new account is a step of the user.
+        for words in ("the login helper: off", "You sign in to each portal yourself", "a new account on a portal is a step of yours",
+                      "type /setup helper"):
+            self.assertIn(words, self.out)
+        self.assertEqual(self.command("helper"), 0)
+        self.assertEqual(self.out, "the login helper: off\n")
+        self.assertIn("you sign in yourself", setup_browser.defaults()[1])
+        self.assertNotIn("is not set", setup_browser.defaults()[1])
+
+    def test_an_answer_saves_both_values_and_the_state_shows_the_helper_as_on(self):
+        self.assertEqual(self.command("helper", self.program(), "Portals"), 0)
+        self.assertEqual((self.saved(setup_browser.MANAGER), self.saved(setup_browser.VAULT)), (self.program(), "Portals"))
+        # The token is a file of the user: the output names its place, and no command takes a token or a password.
+        for words in ("the login helper: on", "pass-token", "never into the chat", "helper-test"):
+            self.assertIn(words, self.out)
+        self.assertEqual(self.command("helper"), 0)
+        self.assertEqual(self.out, "the login helper: on\n")
+        self.assertEqual(setup_browser.defaults()[1], "the portals: the login helper types the login")
+        self.assertEqual(self.command("helper", "none"), 0)  # the same command turns it off after setup
+        self.assertIsNone(self.saved(setup_browser.VAULT))
+
+    def test_a_program_that_is_not_on_this_computer_saves_nothing(self):
+        self.assertEqual(self.command("helper", "no-such-program-of-the-test", "Portals"), 1)
+        self.assertIn("is not found on this computer", self.out)
+        self.assertIsNone(self.saved(setup_browser.MANAGER))
+
+    def typed(self, answer):
+        """A stand-in for the helper: it sends the form of the test page as a browser does, then prints the answer."""
+        def run(command, **more):
+            self.calls.append(command)
+            address = command[command.index("--url") + 1]
+            if answer == "ok":
+                with setup_browser.LOCAL.open(address.replace("localhost", setup_browser.HOST),
+                                              data=b"email=a&p1=typed&p2=typed", timeout=5):
+                    pass
+            return unittest.mock.Mock(stdout="ok\n" if answer == "ok" else f"failed: {answer}\n")
+        self.calls = []
+        return run
+
+    def test_the_test_types_a_login_into_a_page_of_this_computer_and_says_one_line(self):
+        server = self.browser()
+        self.command("helper", self.program(), "Portals")
+        lines = setup_browser.helper_test(run=self.typed("ok"), which=lambda name: name)
+        self.assertEqual(lines, ["the login helper: tested. It typed a login of the password manager into a page of this computer."])
+        command = self.calls[0]
+        self.assertEqual(command[2:4], ["--create", setup_browser.TEST_ITEM])
+        self.assertRegex(command[command.index("--url") + 1], r"^http://localhost:\d+/$")
+        self.assertNotIn("--yes", command)
+        self.assertEqual(server.tabs, [])  # the tab of the test page was opened and is closed again
+        self.assertEqual(server.opened, 1)
+        settings.set("profile.apply.accounts", "off")  # the test page is a page of this computer: the answer is the yes
+        setup_browser.helper_test(run=self.typed("ok"), which=lambda name: name)
+        self.assertEqual(self.calls[0][-2:], ["--yes", "localhost"])
+
+    def test_a_failed_test_names_the_one_step_that_repairs_it(self):
+        self.browser()
+        self.command("helper", self.program(), "Portals")
+        for code, step in (("pass-login", "pass-token"), ("no-playwright", "npm install --no-save playwright"),
+                           ("pass-create (item created)", "the name of the vault"), ("captcha", "The head of scripts/fill_login.js")):
+            with self.assertRaises(setup_browser.BrowserError) as error:
+                setup_browser.helper_test(run=self.typed(code), which=lambda name: name)
+            self.assertIn(step, str(error.exception))
+            self.assertEqual(str(error.exception).count("\n"), 0)
+        with self.assertRaises(setup_browser.BrowserError) as error:
+            setup_browser.helper_test(run=self.typed("ok"), which=lambda name: None)
+        self.assertIn("Node.js", str(error.exception))
+
+    def test_the_test_needs_the_answer_and_the_job_browser(self):
+        self.assertEqual(self.command("helper-test"), 1)
+        self.assertIn("the login helper is not on", self.out)
+        self.command("helper", self.program(), "Portals")
+        settings.set(setup_browser.PORT, str(FOURTH))
+        self.assertEqual(self.command("helper-test"), 1)
+        self.assertIn("scripts/form_browser.sh", self.out)
+
+
 class CommandFileTest(unittest.TestCase):
+    def test_the_accounts_step_offers_the_browser_of_the_user_first_and_that_way_needs_no_install(self):
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            step = f.read().split("## /setup accounts")[1].split("\n## /setup forms")[0]
+        part = step.split("3. **The job browser: one question.**")[1].split("\n4. **")[0]
+        self.assertEqual(part.count("?"), 1)
+        for words in ("(your browser:", "there is nothing to install / new:", "offer it first",
+                      "python3 scripts/setup_browser.py own ID", "no script reads a cookie",
+                      "python3 scripts/setup_browser.py look"):
+            self.assertIn(words, part)
+        self.assertLess(part.index("your browser"), part.index("setup_browser.py look"))
+
+    def test_the_install_text_names_the_browser_of_the_forms_and_the_way_to_change_it(self):
+        with open(os.path.join(ROOT, "docs/install.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("python3 scripts/settings.py get computer.forms", text)
+        self.assertIn("computer.profiles.form_browser", text)
+        self.assertIn("type `/setup browser`: it asks the question again", text)
+
+    def test_the_accounts_step_asks_yes_or_no_for_the_login_helper_before_the_vault_and_takes_no_secret(self):
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            step = f.read().split("## /setup accounts")[1].split("\n## /setup forms")[0]
+        part = step.split("**The login helper.**")[1].split("\nThe step is done")[0]
+        self.assertEqual(part.count("?"), 2)  # yes or no first, and the name of the vault only after a yes
+        for words in ("(yes / no: I sign in myself)", "python3 scripts/setup_browser.py helper none", "python3 scripts/setup_browser.py helper pass-cli VAULT",
+                      "python3 scripts/setup_browser.py helper-test", "never ask for a password, a key or a token in the chat"):
+            self.assertIn(words, part)
+        # The docs name the one command that turns the helper on or off after setup.
+        with open(os.path.join(ROOT, "docs", "when-a-step-fails.md"), encoding="utf-8") as f:
+            self.assertIn("python3 scripts/setup_browser.py helper", f.read())
+
     def test_the_accounts_step_names_each_command_of_the_tool(self):
-        with open(os.path.join(ROOT, ".claude", "commands", "setup.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
             text = f.read()
         step = text.split("## /setup accounts")[1].split("\n## /setup forms")[0]
-        for command in ("defaults", "look", "list", "use", "marker", "device", "by-hand"):
+        for command in ("defaults", "look", "list", "use", "marker", "device", "by-hand", "helper"):
             self.assertIn(f"python3 scripts/setup_browser.py {command}", step)
         self.assertIn("scripts/form_browser.sh", step)
         self.assertIn("/setup browser", step)

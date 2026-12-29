@@ -38,6 +38,13 @@ usage = {{"input_tokens": 11, "output_tokens": 7, "cache_read_input_tokens": 5}}
 print(json.dumps({{"result": "the answer", "is_error": prompt == "error", "subtype": "planted",
                   "usage": usage, "total_cost_usd": 0.5}}))
 '''
+OTHER = '''#!{python}
+import json, os, sys
+seen = {{"env": dict(os.environ), "args": sys.argv[1:], "prompt": sys.stdin.read(), "files": os.listdir(".")}}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json"), "w") as f:
+    json.dump(seen, f)
+print("ok")
+'''
 
 
 class ModelCallTest(unittest.TestCase):
@@ -176,6 +183,89 @@ class ModelCallTest(unittest.TestCase):
         failed = subprocess.run([sys.executable, "-B", os.path.join(ROOT, MODULE)],
                                 input="exit", capture_output=True, text=True)
         self.assertEqual((failed.returncode, failed.stdout), (1, ""))
+
+    def other_program(self):
+        """The user set a second program: a stand-in that prints its answer as text and reports no tokens."""
+        program = os.path.join(self.folder.name, "other-agent")
+        with open(program, "w", encoding="utf-8") as f:
+            f.write(OTHER.format(python=sys.executable))
+        os.chmod(program, os.stat(program).st_mode | stat.S_IXUSR)
+        self.assertIn("answered (1 word(s)); it reports no token count", model_call.set_program(
+            "other-agent", ["run", "--model", "{model}"], ["run", "--shell", "--model", "{model}"]))
+
+    def test_the_program_and_its_arguments_come_from_the_settings_and_claude_is_the_default(self):
+        self.assertEqual((model_call.program(), model_call.other()), ("claude", False))
+        self.assertIn("the model program claude answered (2 word(s)); its tokens are counted", model_call.set_program())
+        self.other_program()
+        self.assertEqual((model_call.program(), model_call.other()), ("other-agent", True))
+        answer, usage = model_call.ask("the prompt", system="the system text", tools="", source="scoring")
+        seen = self.seen()
+        self.assertEqual((answer, usage["measured"], sum(usage[key] for key in model_call.KEYS)), ("ok", False, 0))
+        self.assertEqual(seen["args"], ["run", "--model", settings.DEFAULTS["computer.models.default"]])
+        self.assertEqual((seen["prompt"], seen["files"]), ("the system text\n\nthe prompt", []))
+        self.assertNotIn("AFMAJ_PLANTED", seen["env"])  # the same filter: no value, no key and no token of the user
+        self.assertFalse(model_call.NEVER & set(seen["env"]))
+        self.assertNotIn("planted-key", seen["env"].values())
+        with open(os.path.join(self.my, "logs", model_call.RECORD), encoding="utf-8") as f:
+            row = json.loads(f.read().splitlines()[-1])
+        self.assertEqual((row["source"], row["measured"], row["input_tokens"]), ("scoring", False, 0))
+
+    def test_the_command_saves_two_lists_as_json_and_a_failed_test_call_leaves_the_old_program(self):
+        def command(*args):
+            return subprocess.run([sys.executable, "-B", os.path.join(ROOT, MODULE), "program", *args], capture_output=True, text=True)
+
+        def saved():
+            return [settings._value(settings._load("computer"), name.split(".")[1:])
+                    for name in (model_call.PROGRAM, model_call.ARGUMENTS, model_call.AGENT_ARGUMENTS)]
+        broken = command("no-such-agent", '["run"]', '["run", "--shell"]')  # the first program of the user, and it fails
+        self.assertEqual((broken.returncode, broken.stdout, saved()), (1, "", [None, None, None]))
+        self.other_program()
+        done = command("other-agent", '["run", "--fast", "{model}"]', '["run", "--shell", "a, b"]')
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertIn("the model program other-agent answered (1 word(s))", done.stdout)
+        self.assertEqual(self.seen()["args"], ["run", "--fast", settings.DEFAULTS["computer.models.default"]])
+        good = ["other-agent", ["run", "--fast", "{model}"], ["run", "--shell", "a, b"]]
+        self.assertEqual(saved(), good)
+        for args in (("no-such-agent", '["x"]', '["y"]'),  # cannot be started
+                     ("false", '["x"]'),  # starts, and gives no answer
+                     ("other-agent", '["x"', '["y"]')):  # the list is no JSON
+            failed = command(*args)
+            self.assertEqual((failed.returncode, failed.stdout, saved()), (1, "", good), args)
+            self.assertIn("The program and the arguments from before this command are saved again", failed.stderr, args)
+        self.assertNotIn("saved again", command("other-agent", '["run"]').stderr)
+        self.assertEqual(saved(), ["other-agent", ["run"], good[2]])
+
+    def test_a_scoring_call_a_title_list_call_and_a_search_agent_run_with_the_second_program(self):
+        import job_agent_sources  # here: only this test needs the three callers
+        import job_aliases
+        import job_scorer
+        self.other_program()
+        self.assertEqual(job_scorer._ask("the rules", "the ad", "small-model")[0], "ok")
+        self.assertEqual(self.seen()["args"], ["run", "--model", "small-model"])
+        self.assertEqual(job_aliases.model_ask("the titles"), "ok")
+        log = os.path.join(self.folder.name, "agent_tokens.jsonl")
+        quiet = mock.Mock(return_value=mock.Mock(returncode=0, stdout="", stderr=""))
+        text = job_agent_sources.claude_agent("agent task", 9555, None, log, run=quiet, source="agent:x", ceiling=10)
+        self.assertEqual(text, "ok")  # each line that the program printed
+        seen = self.seen()
+        self.assertEqual(seen["args"], ["run", "--shell", "--model", settings.DEFAULTS["computer.models.default"]])
+        self.assertNotIn("Bash", " ".join(seen["args"]))  # no list of tools of the default program is passed
+        self.assertFalse(model_call.NEVER & set(seen["env"]))
+        with open(log, encoding="utf-8") as f:
+            row = json.loads(f.read().splitlines()[-1])
+        self.assertEqual((row["source"], row["measured"]), ("agent:x", False))
+
+    def test_the_second_program_needs_its_arguments_and_gets_no_call_with_the_connections_of_the_account(self):
+        settings.set(model_call.PROGRAM, "other-agent")
+        with self.assertRaisesRegex(model_call.ModelCallError, "computer.models.arguments"):
+            model_call.ask("the prompt")
+        with self.assertRaisesRegex(model_call.ModelCallError, "needs the program claude"):
+            model_call.ask("the prompt", connections=True)
+        with self.assertRaisesRegex(model_call.ModelCallError, "needs the program claude"):
+            model_call.first_event()
+        failed = subprocess.run([sys.executable, "-B", os.path.join(ROOT, MODULE), "program"], capture_output=True, text=True)
+        self.assertEqual((failed.returncode, failed.stdout), (1, ""))
+        self.assertIn("the model program gave no answer", failed.stderr)
 
     def test_one_function_only_starts_a_model_call(self):
         listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT,

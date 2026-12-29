@@ -35,7 +35,7 @@ Read the ad of the application and collect:
 - The subject. When the ad names a subject or a reference number, use it as the ad writes it. In each other case: the title of the role as the ad writes it.
 - The language of the ad, as a code of two small letters, for example `en` or `de`.
 - The employer and the role, both exactly as the row of the tracker holds them (`python3 scripts/tracker.py list`).
-- The attachments: the files of the folder of the application that the ad asks for. Without a list in the ad: `cv.pdf` and `cover-letter.pdf`. A file that is not in the folder cannot be attached. When the ad asks for a certificate or a reference, get its path with `python3 scripts/documents.py pick FILE...` and copy that file into the folder first.
+- The attachments: the files of the folder of the application that the ad asks for. Without a list in the ad: `cv.pdf` and `cover-letter.pdf`. Name these two plain files: the tool copies each one to a name with the person, the employer and the role, and it attaches the copy. A file that is not in the folder cannot be attached. When the ad asks for a certificate or a reference, get its path with `python3 scripts/documents.py pick FILE...` and copy that file into the folder first.
 
 Write the text of the email in the language of the ad: a greeting, and two or three sentences that name the role and the attached documents. Take each fact from the letter of the folder. Write no sign-off and no name: the tool adds them from the profile.
 

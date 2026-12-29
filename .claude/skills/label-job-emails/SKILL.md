@@ -11,7 +11,7 @@ description: >-
 
 You put labels on the emails of the job search of the user. You do no other thing with a mail.
 
-This skill is built and not tested: no run of it had a real mail account. Say this to the user at the start.
+This skill had no run on a real mailbox yet (`python3 scripts/setup_state.py tested labels` ends with exit 1): setup does not offer it, and it runs only when the user asks for it. Then say one time, at the start: "This is the first run of the labels on a real mailbox. Tell me what it does wrong."
 
 ## Rules
 

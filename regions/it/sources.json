@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "about": "The source pack for Italy. Setup copies it to the personal folder and tests it there. A setup run on 2026-12-28 found the three sources and read their terms: each status holds the quoted sentence, its link and the date. The file holds no test of a source: the tests of that run were made with the titles of one user, and a title of a user is no part of a pack. So the state of this file is \"by hand only\" with 0 working sources, until setup tests each source on the computer of the user, with the titles of the user. The three sources are job APIs for work in Italy and for remote work that a person in Italy can take. The pack holds no career board of one employer: setup looks for those, for the titles of the user. The readers of the five large job sites are no entries of this file: setup writes them into the sources file of the user.",
+  "state": {
+    "country": "IT",
+    "date": "2026-12-28",
+    "working": "0",
+    "state": "by hand only"
+  },
+  "sources": [
+    {
+      "reader": "api",
+      "name": "freehire.me",
+      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=it&open_within_days={days}&description_format=html&limit=100&offset={n}",
+      "country": "IT",
+      "feed": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{apply_url}",
+        "company": "company",
+        "location": "location",
+        "posted": "posted_at",
+        "text": "description",
+        "first": 0,
+        "step": 100,
+        "max_pages": 2,
+        "ignored": [
+          "meta.ignored_params",
+          "meta.ignored_values"
+        ]
+      },
+      "note": "Tech jobs from the career boards of employers: jobs in Italy, also remote jobs that are open to Italy. Personal and non-commercial use only.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
+          "link": "https://freehire.me/llms.txt",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Himalayas",
+      "address": "https://himalayas.app/jobs/api/search?q={q}&country=IT&sort=recent",
+      "country": "IT",
+      "feed": {
+        "kind": "json",
+        "rows": "jobs",
+        "title": "title",
+        "link": "{guid}",
+        "company": "companyName",
+        "location": "locationRestrictions",
+        "countries": "locationRestrictions",
+        "posted": "pubDate",
+        "deadline": "expiryDate",
+        "text": "description"
+      },
+      "note": "Remote jobs that a person in Italy can take: the newest 20 for each title.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "No API key is required. Every endpoint works without one, so you can start right away.",
+          "link": "https://himalayas.app/api.md",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Jobicy",
+      "address": "https://jobicy.com/api/jobs?count=100&geo=italy&tag={q}",
+      "country": "IT",
+      "feed": {
+        "kind": "json",
+        "rows": "jobs",
+        "title": "jobTitle",
+        "link": "{url}",
+        "company": "companyName",
+        "location": "jobGeo",
+        "posted": "pubDate",
+        "deadline": "expiryDate",
+        "text": "jobDescription"
+      },
+      "note": "Remote jobs for Italy. The service asks for one read in an hour at the most.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "You may use Jobicy listings in your own products (the start of the sentence: it goes on, and says that no permission must be asked for)",
+          "link": "https://github.com/Jobicy/remote-jobs-api",
+          "read": "2026-12-28"
+        }
+      }
+    }
+  ]
+}

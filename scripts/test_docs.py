@@ -70,7 +70,7 @@ def not_named(text):
 
 def setup_parts():
     """The words that the setup command takes after its name."""
-    return set(re.findall(r"/setup ([a-z]+)", read(".claude/commands/setup.md")))
+    return set(re.findall(r"/setup ([a-z]+)", read(".claude/setup-text.md")))
 
 
 def not_there(text, optional=None):
@@ -191,6 +191,33 @@ class InstallForAgents(unittest.TestCase):
                 "`python3 scripts/settings.py set KEY VALUE` `python3 scripts/setup_check.py`")
         self.assertEqual(unknown_commands(text), ["python3 scripts/setup_state.py nosuch",
                                                   "python3 scripts/setup_state.py changed STEP --nosuch"])
+
+    def test_the_docs_name_the_client_forms_of_the_library_and_setup_changes_a_personal_file_with_its_tool_only(self):
+        self.assertIn("that library presents itself as the phone app of the site", read("docs/limits-cost-privacy.md"))
+        rule = next(line for line in read(".claude/setup-text.md").splitlines() if line.startswith("9. **Setup changes"))
+        self.assertIn("is changed with that tool only, never with a command of your own", rule)
+        self.assertIn("`python3 scripts/setup_sources.py add` again with the same address", rule)
+
+    def test_the_release_names_the_practice_run_and_the_states_hold_the_day_of_the_last_run(self):
+        release = read("docs/developer.md").split("## The release")[1].split("\n## ")[0]
+        self.assertIn("the practice run of setup", release)
+        self.assertIn("`practice-run.md`", release)
+        self.assertIn("`practice-run-answers.md`", release)
+        states = read("docs/states.md").split("### The practice run of setup")[1].split("\n### ")[0]
+        self.assertRegex(states, r"\| The last run \| \d{4}-\d{2}-\d{2} \|")
+        self.assertRegex(states, r"\| Open faults of the run \| \d+ \|")
+        day = re.search(r"\| The last run \| (\S+) \|", states).group(1)
+        count = re.search(r"\| Open faults of the run \| (\d+) \|", states).group(1)
+        if count != "0":  # a release with an open fault of the last run says so in its entry
+            self.assertIn(f"The last practice run, on {day}, has {count} open faults.",
+                          read("CHANGELOG.md").split("\n## ")[1])
+        procedure = read("docs/practice-run.md")
+        for needed in ("scripts/scratch_copy.py make", "scripts/scratch_copy.py remove", "practice-run-answers.md",
+                       "no email, no form, no application", "a country with no shipped pack"):
+            self.assertIn(needed, procedure.replace("A country with no shipped pack", "a country with no shipped pack"))
+        answers = read("docs/practice-run-answers.md")
+        self.assertIn("NO ANSWER IN THE SCRIPT:", answers)
+        self.assertIn("Never invent an answer", answers)
 
 
 if __name__ == "__main__":

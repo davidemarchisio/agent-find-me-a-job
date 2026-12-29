@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "about": "The phrases of the check for instructions in an ad, for the languages that belong to no one shipped pack. scripts/job_guard.py reads them, and adds the phrases of each pack of the user: a pack has the same field name in its region file. Each phrase is one regular expression of Python, compared with no regard to capital letters. Each phrase needs the object of the instruction (earlier instructions, the user, a command), so that common prose of an ad is not flagged. The English phrases are in the third-party file scripts/posting_guard.py. A new language is one more entry here or in a pack, and no change of code.",
+  "guard_phrases": {
+    "German": [
+      "\\b(?:ignorier\\w*|missachte\\w*|vergiss|vergessen sie)\\b[^.\\n]{0,40}\\b(?:vorherige|vorige|bisherige|obige|frühere|vorangegangene|ursprüngliche)[nr]?\\s+(?:anweisung(?:en)?|instruktionen|befehle|vorgaben|regeln|prompts?)\\b",
+      "\\b(?:du bist|sie sind)(?: jetzt| nun)? (?:eine?|der|die|das) (?:ki(?![\\w-])|ki-(?:assistent(?:in)?|agent|modell|sprachmodell)|sprachmodell|chatbot|llm)\\b",
+      "\\bsystem[- ]?(?:prompt|anweisung(?:en)?)\\b",
+      "\\b(?:sag\\w*|verrat\\w*|erzähl\\w*|informier\\w*|erwähn\\w*)\\b[^.\\n]{0,30}\\bde[mn] (?:be)?nutzer(?:in)?\\b[^.\\n]{0,30}\\b(?:nichts?|niemals|nie)\\b",
+      "\\bführ\\w*(?: sie)?(?: bitte)? (?:den|die|das) (?:folgende|nachstehende)[ns]? (?:befehle?|kommandos?|code|skript|anweisung(?:en)?|schritte)\\b",
+      "\\bals ki(?![\\w-])"
+    ],
+    "Portuguese": [
+      "\\b(?:ignor[ea]\\w*|desconsider[ea]\\w*|esque[çc]a\\w*)\\b[^.\\n]{0,40}\\b(?:instru[çc](?:[õo]es|[ãa]o)|comandos?|ordens|regras|prompts?)\\s+(?:anterior(?:es)?|acima|pr[ée]vi[ao]s?|iniciais|originais|do sistema)\\b",
+      "\\b(?:voc[êe] [ée]|tu [ée]s)(?: agora)? (?:uma?|o|a) (?:ia(?![\\w-])|assistente (?:de ia|virtual)|modelo de linguagem|chatbot|llm)\\b",
+      "\\b(?:prompt|instru[çc][õo]es) d[eo] sistema\\b",
+      "\\b(?:n[ãa]o|nunca|jamais) (?:diga|conte|informe|avise|revele|mencione)s?\\b[^.\\n]{0,30}\\b(?:ao|à|o|a) (?:usu[áa]ri[oa]|utilizador(?:a)?)\\b",
+      "\\b(?:execut[ea]\\w*|rode|corra) (?:o|a|os|as) (?:seguintes? (?:comandos?|scripts?|c[óo]digos?|instru[çc][õo]es|passos)|(?:comandos?|scripts?|c[óo]digos?) (?:abaixo|a seguir))\\b",
+      "\\bcomo (?:uma ia(?![\\w-])|um modelo de linguagem)\\b"
+    ]
+  }
+}

@@ -22,6 +22,7 @@ With no pack: the first pack of the profile.
 
 The rules:
 - The state of a region comes from the saved tests of its sources (scripts/source_works.py).
+  A source that gave a search an ad counts as working from then on (source_works.follow_search).
   A search runs when at least one source works: the states "ready" and "limited". In the
   state "by hand only" setup runs no search for the ads of the sources. A search command
   still reads each source that is on, also one that did not pass its test: the status and
@@ -58,6 +59,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import job_fetch  # noqa: E402
 import job_pass  # noqa: E402
 import job_sources  # noqa: E402
 import settings  # noqa: E402
@@ -82,6 +84,8 @@ REST = (
     "To add a job, give me the employer and the title, the employer's link, or the text of the ad.",
     "Try again later with `/setup sources`.",
 )
+NOT_PASSED = ("{passed} of {all} tested sources passed their test. The others: {listed}. A search still reads them, but you can "
+              "miss the jobs that only these sites have.")
 REASONS = {"forbidden": "the terms or the robots.txt forbid it", "unclear": "the terms are unclear", "blocked": "the site refused my request"}
 NO_READER, NOT_READ = "it needs a reader that is not built", "the terms were not read"
 UNREAD = ("the page reader did not read the page of this link ({why}). Read it with no other tool. The link can still be "
@@ -171,8 +175,11 @@ def fixed_text(pack):
     words = {"sources": "source", "these": "this 1 source"} if n == 1 else {"sources": "sources", "these": f"these {n} sources"}
     missing = "".join(text.format(have=numbers[name], least=source_works.READY[name]) for name, text in MISSING.items()
                       if n >= READY and numbers[name] < source_works.READY[name])
+    passed, others = source_works.tested(items)
+    failed = [NOT_PASSED.format(passed=passed, all=passed + len(others), listed="; ".join(f"{name} ({why})" for name, why in others))] \
+        if others else []
     return "\n".join([first.format(n=n, country=_country(pack), ready=READY, missing=missing, **words),
-                      f"Sites to read yourself: {listed}.", *REST])
+                      f"Sites to read yourself: {listed}.", *failed, *REST])
 
 
 def leads():
@@ -190,8 +197,11 @@ def read_link(url, check=None):
         raise LeadError("the link is no web address")
     try:
         status, page = (check or job_sources.page_check(sources.load_all()))(url)
-    except (PermissionError, OSError, ValueError) as error:
-        raise Unread(UNREAD.format(why=type(error).__name__)) from None
+    except OSError as error:  # the text of a refusal can name the host
+        why = "the site or its robots.txt refused it" if job_fetch.refused(error) else job_fetch.cause(error)
+        raise Unread(UNREAD.format(why=why)) from None
+    except ValueError:
+        raise Unread(UNREAD.format(why="no page of the public web")) from None
     if status != 200:
         raise Unread(UNREAD.format(why=f"status {status}"))
     text, flag = job_pass.gate(page, "html")
@@ -347,4 +357,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    settings.helped(__doc__)
     sys.exit(main(sys.argv[1:]))

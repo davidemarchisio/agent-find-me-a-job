@@ -89,11 +89,13 @@ Each refusal of `python3 scripts/apply_email.py` ends with exit 3.
 
 ## The login helper
 
+Setup asks one time for the password manager and its vault. After setup, `/setup helper` asks again. One command turns the helper on or off: `python3 scripts/setup_browser.py helper PROGRAM VAULT` turns it on, with the command-line program of the password manager and the name of the vault, and `python3 scripts/setup_browser.py helper none` turns it off. `python3 scripts/setup_browser.py helper-test` proves on a page of this computer that the helper types a login. You write the access token of the agent into a file that only you can read: no command takes a password or a token.
+
 `node scripts/fill_login.js` prints one line: `ok`, or `failed:` and a code. The first lines of the file explain each code. The codes that need a step of yours:
 
 | Code | The one step |
 |---|---|
-| `no-manager` | The computer file names no password manager: sign in by hand |
+| `no-manager` | The login helper is off: sign in by hand, or turn it on with `python3 scripts/setup_browser.py helper PROGRAM VAULT` |
 | `ask-user` | You switched the new accounts off (`profile.apply.accounts`): a new account needs your yes for this site |
 | `captcha`, `code` | Solve the captcha or type the emailed code yourself, then the helper runs again |
 | `still-on-login` | The login failed. Sign in by hand |

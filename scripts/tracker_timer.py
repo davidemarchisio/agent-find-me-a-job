@@ -242,7 +242,7 @@ def run(ask=model_call.ask, first_event=model_call.first_event, call=subprocess.
 
 
 def main(args):
-    parser = argparse.ArgumentParser(description="The scheduled tracker update.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     turn_on = sub.add_parser("on", help="write the two units and start the timer")
     turn_on.add_argument("--day", required=True, type=str.lower, help="a day of the week, in English")

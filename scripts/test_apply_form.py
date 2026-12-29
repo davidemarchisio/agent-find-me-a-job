@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
 import apply_form  # noqa: E402
 import settings  # noqa: E402
+import setup_state  # noqa: E402
 
 PERSON = os.path.join(ROOT, "examples", "person-de")
 FOLDER = "beispiel-logistik-lagerleiter"
@@ -116,18 +117,97 @@ class AnswerTest(PersonCase):
         for key in ("gender", "disability"):
             self.assertNotIn(key, apply_form.SENSITIVE)
             self.assertEqual(self.run_main("answer", key)[0], apply_form.STOP)  # the example person saved none
-            settings.set(f"profile.form_answers.{key}", "prefer not to say")
+            self.run_main("remember", key, "prefer not to say", f"What do I choose in the field {key} of a form?")
             code, out, _ = self.run_main("answer", key)
             self.assertEqual((code, json.loads(out)), (0, {key: "prefer not to say"}))
 
     def test_remember_saves_an_answer_and_then_the_form_goes_on(self):
-        self.assertEqual(self.run_main("remember", "shift_work", "ja")[0], 0)
-        self.assertEqual(self.profile()["form_answers"]["shift_work"], "ja")
+        self.assertEqual(self.run_main("remember", "shift_work", "Ich arbeite auch in Schichten", "Do you work in shifts?")[0], 0)
+        self.assertEqual(self.profile()["form_answers"]["shift_work"], "Ich arbeite auch in Schichten")
         code, out, _ = self.run_main("answer", "shift_work")
-        self.assertEqual((code, json.loads(out)), (0, {"shift_work": "ja"}))
+        self.assertEqual((code, json.loads(out)), (0, {"shift_work": "Ich arbeite auch in Schichten"}))
+
+    def test_a_web_address_of_the_profile_is_a_contact_value_and_a_missing_one_is_named(self):
+        code, out, err = self.run_main("answer", "linkedin", "github")
+        self.assertEqual(code, apply_form.STOP)
+        self.assertEqual(json.loads(out), {"linkedin": self.profile()["person"]["linkedin"]})
+        self.assertIn("unknown answer: github", err)
+        self.assertEqual(self.run_main("remember", "github", "github.com/max-mustermann-example", "Your GitHub address?")[0], 2)  # the profile holds it
+        settings.set("profile.person.github", "github.com/max-mustermann-example")
+        code, out, _ = self.run_main("answer", "github")
+        self.assertEqual((code, json.loads(out)), (0, {"github": "github.com/max-mustermann-example"}))
+
+    def test_the_save_of_an_answer_needs_its_question_and_the_list_prints_both(self):
+        for args in (["remember", "shift_work", "I work in shifts too"], ["remember", "shift_work", "I work in shifts too", " "]):
+            self.assertEqual(self.run_main(*args)[0], 2)
+        self.assertNotIn("shift_work", self.profile()["form_answers"])
+        self.assertEqual(self.run_main("remember", "shift_work", "I work in shifts too", "Do you work in shifts?")[0], 0)
+        code, out, _ = self.run_main("answer")  # no key: the list
+        self.assertEqual(code, 0)
+        listed = {entry["key"]: entry for entry in json.loads(out)}
+        self.assertEqual(listed["shift_work"], {"key": "shift_work", "question": "Do you work in shifts?",
+                                                "answer": "I work in shifts too"})
+        self.assertEqual(set(listed), set(self.profile()["form_answers"]))
+        self.assertTrue(all(entry.get("question") for entry in listed.values()))  # the example person: each answer has its question
+
+    def test_a_yes_or_a_no_alone_is_refused_and_a_sentence_with_the_subject_is_saved(self):
+        ask = "Do you need a visa or a work permit to work in Germany?"
+        for bare in ("No", "no.", "yes", "Nein", "sim", " NO "):
+            with self.subTest(bare=bare):
+                code, _, err = self.run_main("remember", "permit_answer", bare, ask)
+                self.assertEqual(code, 2)
+                self.assertIn("a full sentence that holds the subject", err)
+        self.assertNotIn("permit_answer", self.profile()["form_answers"])
+        self.assertEqual(self.run_main("remember", "permit_answer", "I need no work permit for Germany", ask)[0], 0)
+
+    def test_an_old_answer_with_no_question_is_marked_confirm_and_no_form_uses_it_before_the_user_says_what_it_means(self):
+        # A profile from before the questions were kept: the one word "No" for the field of the right to work.
+        profile = self.profile()
+        profile["form_answers"]["work_permit"] = "No"
+        del profile["form_questions"]["work_permit"]
+        with open(os.path.join(self.my, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump(profile, f)
+        listed = {entry["key"]: entry for entry in json.loads(self.run_main("answer")[1])}
+        self.assertEqual(listed["work_permit"], {"key": "work_permit", "answer": "No", "state": "confirm"})
+        code, out, err = self.run_main("answer", "name", "work_permit")
+        self.assertEqual(code, apply_form.STOP)
+        self.assertEqual(list(json.loads(out)), ["name"])  # the form does not get the old answer
+        self.assertIn("unknown answer: work_permit (saved with no question: the user says first what it means", err)
+        self.make_application()
+        _, place, _ = self.run_main("by-hand", FOLDER)
+        with open(place.strip(), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("## Confirm first", text)
+        self.assertIn("- work_permit: No\n", text.split("## Confirm first")[1])
+        self.assertNotIn("work_permit", text.split("## Confirm first")[0])
+        # The user says one time what it means: the answer is saved as a sentence with its question, and the form uses it.
+        self.assertEqual(self.run_main("remember", "work_permit", "I need no work permit for Germany",
+                                       "Do you need a visa or a work permit to work in Germany?")[0], 0)
+        code, out, _ = self.run_main("answer", "work_permit")
+        self.assertEqual((code, json.loads(out)), (0, {"work_permit": "I need no work permit for Germany"}))
+
+    def test_a_field_for_the_right_to_work_gets_the_saved_answer_and_is_named_when_none_is_saved(self):
+        # The test form has the field; the forms step of setup saves its answer, and the list prints it.
+        self.assertIn("right_to_work", text_fields())
+        self.assertIn("right_to_work", setup_state.FORM_ANSWERS)
+        saved = self.profile()["form_answers"]["right_to_work"]
+        code, out, _ = self.run_main("answer", "right_to_work")
+        self.assertEqual((code, json.loads(out)), (0, {"right_to_work": saved}))
+        self.assertIn("right_to_work", [entry["key"] for entry in json.loads(self.run_main("answer")[1])])
+        # With no saved answer the field is named: the application command asks the user, and guesses nothing.
+        settings.clear("profile.form_answers.right_to_work")
+        code, out, err = self.run_main("answer", "name", "right_to_work")
+        self.assertEqual((code, list(json.loads(out))), (apply_form.STOP, ["name"]))
+        self.assertIn("unknown answer: right_to_work (the profile holds no answer)", err)
+        with open(os.path.join(ROOT, ".claude", "commands", "apply.md"), encoding="utf-8") as f:
+            self.assertIn("A field that asks for the right to work, for a visa or for a work permit gets the saved answer "
+                          "`right_to_work`", f.read())
+
+    def make_application(self):
+        os.makedirs(os.path.join(self.my, "applications", FOLDER), exist_ok=True)
 
     def test_remember_does_not_change_a_contact_value(self):
-        self.assertEqual(self.run_main("remember", "email", "other@other.example")[0], 2)
+        self.assertEqual(self.run_main("remember", "email", "other@other.example", "Your email address?")[0], 2)
         with open(os.path.join(PERSON, "profile.json"), encoding="utf-8") as f:
             self.assertEqual(self.profile(), json.load(f))
 
@@ -135,14 +215,14 @@ class AnswerTest(PersonCase):
         before = self.profile()
         for key in ("password", "portal_password", "token", "api_key", "login_code", "pin", "key"):
             with self.subTest(key=key):
-                code, _, err = self.run_main("remember", key, "x")
+                code, _, err = self.run_main("remember", key, "x", "What is it?")
                 self.assertEqual(code, 2)
                 self.assertIn("never saved", err)
         self.assertEqual(self.profile(), before)
-        self.assertEqual(self.run_main("remember", "shipping_experience", "ja")[0], 0)
+        self.assertEqual(self.run_main("remember", "shipping_experience", "drei Jahre im Versand", "How much shipping experience do you have?")[0], 0)
 
     def test_a_name_that_is_no_key_and_a_wrong_command_are_refused(self):
-        for args in (["answer"], ["answer", "Name"], ["answer", "a.b"], ["answer", "../x"], ["remember", "a"],
+        for args in (["answer", "Name"], ["answer", "a.b"], ["answer", "../x"], ["remember", "a"],
                      ["by-hand"], ["by-hand", FOLDER, "A"], ["page", "x"], ["fill"], []):
             with self.subTest(args=args):
                 self.assertEqual(self.run_main(*args)[0], 2)
@@ -172,6 +252,21 @@ class ByHandTest(PersonCase):
         self.assertNotIn("No answer is saved", text)
         with open(os.path.join(PERSON, "applications", FOLDER, apply_form.ANSWER_FILE), encoding="utf-8") as f:
             self.assertEqual(text, f.read())
+        # with the copies that an employer gets in the folder, the file names them and not the plain files
+        with open(os.path.join(self.my, "applications", FOLDER, "CV_Max_Mustermann_Beispiel_Lagerleiter.pdf"), "wb"):
+            pass
+        self.run_main("by-hand", FOLDER, *text_fields())
+        with open(target, encoding="utf-8") as f:
+            files = f.read().split("## Files to upload\n")[1]
+        self.assertIn("- CV_Max_Mustermann_Beispiel_Lagerleiter.pdf\n", files)
+        self.assertNotIn("- cv.pdf", files)
+        self.assertIn("- cover-letter.pdf\n", files)  # a plain file with no copy stays in the list
+        os.remove(os.path.join(self.my, "applications", FOLDER, "CV_Max_Mustermann_Beispiel_Lagerleiter.pdf"))
+        with open(os.path.join(self.my, "applications", FOLDER, "zeugnis.pdf"), "wb"):
+            pass
+        self.run_main("by-hand", FOLDER, *text_fields())
+        with open(target, encoding="utf-8") as f:  # another PDF in the folder removes no document from the list
+            self.assertIn("- cover-letter.pdf\n- cv.pdf\n- zeugnis.pdf\n", f.read())
 
     def test_the_answer_file_names_each_field_with_no_saved_answer(self):
         _, out, _ = self.run_main("by-hand", FOLDER, "name", "shift_work", "health")
@@ -315,7 +410,37 @@ class CommandTest(unittest.TestCase):
 
     def test_the_command_runs_only_commands_of_the_form_script_that_exist(self):
         used = set(re.findall(r"scripts/apply_form\.py ([\w-]+)", self.read()))
-        self.assertEqual(used, {"answer", "remember", "by-hand", "page"})
+        self.assertEqual(used, {"answer", "remember", "by-hand", "page", "fields"})
+
+    def test_the_word_test_with_no_form_browser_is_a_case_of_its_own_and_the_trial_of_setup_names_it(self):
+        text = self.read()
+        case = text.split("**With `test`, and no form browser.**")[1].split("\n\n")[0]
+        for words in ("python3 scripts/apply_form.py by-hand", "No form is filled, and nothing is submitted or sent",
+                      "Do not do step 9", "go to step 10"):
+            self.assertIn(words, case)
+        self.assertLess(text.index("## Step 7B"), text.index("**With `test`, and no form browser.**"))
+        self.assertIn("With `test`: run `python3 scripts/apply_form.py fields`", text)  # no file of the system is read for the names
+        self.assertNotIn("the names of the inputs in `scripts/test-form.html`", text)
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            trial = f.read().split("\n## /setup trial\n")[1].split("\n## /setup timer")[0]
+        self.assertIn('the case "With `test`, and no form browser" of its step 7B', trial)
+
+    def test_one_command_names_the_fields_of_the_test_form(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(apply_form.main(["fields"]), 0)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "answers: " + " ".join(text_fields()),
+            "files: cv cover_letter",
+            "boxes, never ticked in a test: privacy_declaration"])
+
+    def test_the_command_matches_a_field_by_the_question_of_the_answer_not_only_by_its_key(self):
+        text = self.read()
+        for words in ("run `python3 scripts/apply_form.py answer` to see them", "Match a field of the form by the question, not only by the name",
+                      'An answer with the state "confirm" has no question: no form uses it',
+                      'remember <name> "<answer>" "<the question of the field, in plain words>"',
+                      "Save a yes or a no as a full sentence that holds the subject"):
+            self.assertIn(words, text)
 
     def test_the_command_holds_no_fixed_answer(self):
         text = self.read()

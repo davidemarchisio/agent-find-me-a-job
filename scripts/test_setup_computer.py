@@ -27,7 +27,7 @@ import setup_check  # noqa: E402
 import setup_computer  # noqa: E402
 import setup_state  # noqa: E402
 
-COMMAND_FILE = os.path.join(ROOT, ".claude", "commands", "setup.md")
+COMMAND_FILE = os.path.join(ROOT, ".claude", "setup-text.md")
 ALWAYS = ("jq", "pandoc", "pdfinfo", "playwright", "agent-browser", "crwl", "tmux", "node", "chktex", "latexmk")
 HOOK_FILES = (".githooks/commit-msg", ".githooks/pre-commit", ".githooks/pre-push", "scripts/check_files.py",
               "scripts/scan.py", "scripts/scan-exceptions.json", "scripts/public-names.json",
@@ -150,7 +150,7 @@ class Look(Case):
         with mock.patch.object(shutil, "which", lambda name, path=None: "x" if name == "apt-get" else None):
             text = "\n".join(setup_computer.look(no_admin=True))
         self.assertNotIn("sudo", text)
-        self.assertNotIn("approval 1", text)
+        self.assertIn("approval 1, the admin line: not needed", text)
         self.assertIn("install-tl", text)
         self.assertIn("collection-langgerman", text)
 
@@ -208,10 +208,39 @@ class Install(Case):
         self.assertEqual(len(ran), 5)
         self.assertFalse([argv for argv in ran if set(argv) & set(setup_computer.ADMIN_WORDS)])
 
+    def test_the_raw_output_of_an_installer_goes_to_the_log_and_a_warning_is_one_line(self):
+        def noisy(argv, stdout, **more):
+            stdout.write(b"Collecting a package\n" * 500)
+            if argv[-1:] == ["install"]:  # the browser of the page reader, on a system with no library for it
+                stdout.write(b"Host validation warning:\n    Host system is missing dependencies to run browsers.\n"
+                             b"    at validateDependencies (index.js:1)\n")
+            return subprocess.CompletedProcess(argv, 0)
+        self.programs("crwl", "agent-browser")
+        lines, failed = setup_computer.install(run=noisy)
+        self.assertEqual(failed, 0)
+        self.assertEqual(lines, [
+            "installed: crwl",
+            "  a warning of the installer: Host system is missing dependencies to run browsers.",
+            "installed: agent-browser",
+            "  a warning of the installer: Host system is missing dependencies to run browsers.",
+            "A warning stops nothing now: the test of the search browser shows if the installs work. The whole output is in "
+            "the file install.log of the folder my/logs/"])
+        with open(os.path.join(settings.path("logs"), "install.log"), "rb") as f:
+            self.assertGreater(len(f.read()), 1000)
+
+    def test_the_output_of_a_real_command_does_not_reach_the_screen(self):
+        listed = setup_computer._data("dependencies.json")
+        listed["user"] = [{"program": "no-such-program", "when": "always", "commands": ["echo RAW; echo RAW >&2"]}]
+        with mock.patch.object(setup_computer, "_data", lambda name: listed):
+            self.assertEqual(setup_computer.install(), (["installed: no-such-program"], 0))
+        with open(os.path.join(settings.path("logs"), "install.log"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count("RAW\n"), 2)
+
     def test_a_failed_install_is_named_and_the_others_go_on(self):
         self.programs("crwl", "agent-browser")
         lines, failed = setup_computer.install(run=lambda argv, **more: subprocess.CompletedProcess(argv, argv[0] == "npm"))
-        self.assertEqual((lines, failed), (["installed: crwl", "FAILED: agent-browser"], 1))
+        self.assertEqual((lines, failed), (["installed: crwl", "FAILED: agent-browser. The whole output is in the "
+                                            "file install.log of the folder my/logs/"], 1))
         with mock.patch.object(subprocess, "run", lambda argv, **more: subprocess.CompletedProcess(argv, 1)):
             self.assertEqual(self.run_command("install"), 1)
         self.assertIn("FAILED: crwl", self.out)
@@ -391,6 +420,38 @@ class Backup(Case):
             self.assertEqual(self.run_command("backup", folder), 1, folder)
         with self.assertRaises(settings.SettingsError):
             settings.get("computer.backup_folder")
+
+    def test_a_path_in_the_windows_form_is_taken_as_a_path_in_the_linux_form(self):
+        folder = os.path.join(self.top, "copies")
+        os.mkdir(folder)
+        asked = []
+
+        def wslpath(command, **options):  # stands for the program wslpath of WSL
+            asked.append(command)
+            return subprocess.CompletedProcess(command, 0, folder + "\n", "")
+        places = ("D" + ":\\Backups\\jobs", "d" + ":/Backups/jobs")  # joined from parts: no fixed path in a shared file
+        with mock.patch.object(setup_computer.shutil, "which", lambda name: name), \
+                mock.patch.object(setup_computer.subprocess, "run", wslpath):
+            for place in places:
+                self.assertEqual(self.run_command("backup", place), 0, place)
+                self.assertEqual(settings.get("computer.backup_folder"), os.path.realpath(folder))
+            self.assertEqual(self.run_command("backup", folder), 0)  # a path in the Linux form asks no program
+        self.assertEqual(asked, [["wslpath", "-u", place] for place in places])
+        empty = lambda command, **options: subprocess.CompletedProcess(command, 0, "\n", "")  # noqa: E731
+        with mock.patch.object(setup_computer.shutil, "which", lambda name: name), \
+                mock.patch.object(setup_computer.subprocess, "run", empty):
+            self.assertEqual(self.run_command("backup", places[0]), 1)
+            self.assertIn("the program wslpath gave no path", self.out)
+        with mock.patch.object(setup_computer.shutil, "which", lambda name: None):  # no WSL: the message names the form
+            self.assertEqual(self.run_command("backup", places[0]), 1)
+        self.assertIn("the form of Linux", self.out)
+
+    def test_the_setup_text_asks_for_the_backup_folder_and_searches_no_disk(self):
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            part = next(line for line in f if line.startswith("8. **The backup folder.**"))
+        for words in ("Ask one question", "The user names the folder, not you", "Run no command that lists or searches a disk",
+                      "propose no folder", "in the form of Windows", "in the form of Linux"):
+            self.assertIn(words, part)
 
     def test_none_is_saved_with_a_warning(self):
         self.assertEqual(self.run_command("backup", "none"), 0)

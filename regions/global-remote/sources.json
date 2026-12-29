@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "about": "The source pack for remote work: three job boards for remote jobs, each read by its job API. Setup copies the file to the personal folder of a user of this pack. For a user of another pack who named remote work as a place, the sources step adds these sources to the pack of that user. A setup run on 2026-12-28 read the terms of each service: each status holds the quoted sentence, its link and the date. One source has a test of that day: Remote OK, read from Italy with the titles of one user, with 1 ad and the result \"fails\". The addresses of Jobicy and Himalayas were tested on that day with a filter for one country. The addresses of this file have no such filter, and they were not read: these two sources hold no test. So the state of this file is \"by hand only\" with 0 working sources, until setup tests each source on the computer of the user, with the titles of the user.",
+  "state": {
+    "country": "ZZ",
+    "date": "2026-12-28",
+    "working": "0",
+    "state": "by hand only"
+  },
+  "sources": [
+    {
+      "reader": "api",
+      "name": "Remote OK",
+      "address": "https://remoteok.com/api",
+      "country": "ZZ",
+      "feed": {
+        "kind": "json",
+        "title": "position",
+        "link": "{url}",
+        "company": "company",
+        "location": "location",
+        "posted": "date",
+        "text": "description"
+      },
+      "note": "Remote jobs of all countries. The service asks for a link back and for its name as the source.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "API Terms of Service: Please link back (with follow, and without nofollow!) to the URL on Remote OK and mention Remote OK as a source, so we get traffic back from your site.",
+          "link": "https://remoteok.com/api",
+          "read": "2026-12-28"
+        }
+      },
+      "tested": "2026-12-28",
+      "ads": 1,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [
+          "2026-12-22"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Jobicy",
+      "address": "https://jobicy.com/api/jobs?count=100&tag={q}",
+      "country": "ZZ",
+      "feed": {
+        "kind": "json",
+        "rows": "jobs",
+        "title": "jobTitle",
+        "link": "{url}",
+        "company": "companyName",
+        "location": "jobGeo",
+        "posted": "pubDate",
+        "deadline": "expiryDate",
+        "text": "jobDescription"
+      },
+      "note": "Remote jobs of all regions. The service asks for one read in an hour at the most.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "You may use Jobicy listings in your own products (the start of the sentence: it goes on, and says that no permission must be asked for)",
+          "link": "https://github.com/Jobicy/remote-jobs-api",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Himalayas",
+      "address": "https://himalayas.app/jobs/api/search?q={q}&sort=recent",
+      "country": "ZZ",
+      "feed": {
+        "kind": "json",
+        "rows": "jobs",
+        "title": "title",
+        "link": "{guid}",
+        "company": "companyName",
+        "location": "locationRestrictions",
+        "countries": "locationRestrictions",
+        "posted": "pubDate",
+        "deadline": "expiryDate",
+        "text": "description"
+      },
+      "note": "Remote jobs of all countries: the newest 20 for each title.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "No API key is required. Every endpoint works without one, so you can start right away.",
+          "link": "https://himalayas.app/api.md",
+          "read": "2026-12-28"
+        }
+      }
+    }
+  ]
+}

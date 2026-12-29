@@ -18,7 +18,9 @@ STATES = ("tested", "built, not tested", "built, not tested live", "not in this 
 TABLE = "## What works in this version"
 SOURCES = "The five sources whose terms forbid automated reading"
 MUST = (
-    "Claude Code is required",
+    "The scripts need one agent program for their model calls",
+    "The default is Claude Code",
+    "Another program: built, not tested",
     "goes to the model provider",
     "The session logs of Claude Code hold the text of your CV",
     "Share the link, never the folder.",
@@ -106,6 +108,25 @@ class Readme(unittest.TestCase):
     def test_readme_holds_each_sentence_that_it_must(self):
         for words in MUST:
             self.assertIn(words, self.text)
+
+    def test_what_is_sent_with_no_question_is_said_with_the_four_values_that_switch_it_off(self):
+        line = next(line for line in self.text.splitlines() if line.startswith("- **The application command sends an application"))
+        for value in ("profile.apply.submit", "profile.apply.consent", "profile.apply.accounts", "profile.email.send"):
+            self.assertIn(f"`{value}`", line)
+        self.assertIn("on by default", line)
+        for path in ("README.md", "docs/limits-cost-privacy.md"):  # no text promises a question that the command does not ask
+            for words in ("your yes for that one submission", "your yes to that one email",
+                          "Nothing else leaves your computer without your yes"):
+                self.assertNotIn(words, read(path), path)
+
+    def test_the_duty_line_of_himalayas_names_each_pack_that_holds_it(self):
+        line = next(line for line in self.text.splitlines() if line.startswith("- **Himalayas:**"))
+        folder = os.path.join(ROOT, "regions")
+        for pack in sorted(os.listdir(folder)):
+            path = f"regions/{pack}/sources.json"
+            if os.path.isfile(os.path.join(ROOT, path)):
+                holds = "Himalayas" in [item["name"] for item in json.loads(read(path))["sources"]]
+                self.assertEqual(f"`{path}`" in line, holds, path)
 
     def test_no_region_is_called_ready(self):
         for line in self.text.splitlines():

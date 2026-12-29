@@ -85,8 +85,14 @@
   "form_answers": {
     "notice_period": "30 dias",
     "earliest_start": "a combinar",
-    "work_permit": "sim, não preciso de visto",
-    "relocation": "não"
+    "work_permit": "Não preciso de visto nem de autorização de trabalho",
+    "relocation": "Não mudo de cidade por um emprego"
+  },
+  "form_questions": {
+    "notice_period": "What is your notice period?",
+    "earliest_start": "On which day can you start at the earliest?",
+    "work_permit": "Do you need a visa or a work permit to work in the country of the job?",
+    "relocation": "Do you move for a job, and to which places?"
   },
   "chat_language": "Português",
   "document_language": "Português",
