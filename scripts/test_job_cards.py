@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -152,6 +153,17 @@ class Create(Rows):
         job_cards.create_cards(self.db, ranked, NOW, fake)
         self.assertTrue(fake.calls[-1][2].endswith(
             "Blocked by a company spacing limit: send after 20.11.2026. Application 4 in two weeks."))
+
+    def test_a_job_whose_link_no_program_can_open_keeps_its_card_and_the_note_says_that_the_user_opens_it(self):
+        closed, readable = "https://feed.example/go/1", "https://werk.example/jobs/1"
+        for urls, says, first in (([closed], True, closed), ([closed, readable], False, readable)):
+            self.run_sql("delete from jobs")
+            key, fake = self.add("Lagerleiter", urls=json.dumps(urls)), FakeBoard()
+            with mock.patch.object(job_cards.sources, "load_all",
+                                   lambda: [{"address": "https://feed.example/api?q={q}", "feed": {"by_hand": True}}]):
+                job_cards.create_cards(self.db, self.ranked((key, "now")), NOW, fake)
+            note = fake.calls[1][2]
+            self.assertEqual((job_cards.BY_HAND in note, note.split()[1]), (says, first))
 
     def test_the_first_note_says_when_the_company_is_the_name_of_the_job_source(self):
         notes = {}

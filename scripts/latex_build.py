@@ -20,8 +20,10 @@ repo, so an update keeps it. The compile says which own files it used.
 
 The first region pack of the profile sets the paper size, the language, the date format, the
 section order and the page limits: the script gives them to LaTeX as commands, and writes no file.
+A pack that names no language gets the language of the CV of the user (profile.document_language).
 It also says if the header shows the street and the postcode: only when the rule photo_personal_data
-of the pack has the value address = full.
+of the pack has the value address = full. A pack can name the last line of a CV for each language of a CV
+(cv_closing_line), such as the consent to the use of the personal data: the command \\cvclosing prints it.
 
 The checks, after the second run:
 - the page count is a limit: a document with fewer pages passes. The limit is --pages,
@@ -37,7 +39,8 @@ is found before the compile (the name of the file, the page limit, a value of th
 program) leaves each file as it is. Exit 2: the call is wrong.
 
 The name that an employer gets: `named` copies cv.pdf to CV_<person>_<employer>_<role>.pdf and
-cover-letter.pdf to Cover_Letter_<person>_<employer>_<role>.pdf, in the same folder. A part holds only
+cover-letter.pdf to <letter>_<person>_<employer>_<role>.pdf, in the same folder. <letter> is the word for a
+letter in the language of the letter (LETTERS), and Cover_Letter for each other language. A part holds only
 letters and digits, with the sign _ between two words, and 40 characters at most: no sign that a file
 system refuses stays. The plain files stay: the compile and the check of an application use them.
 A compile that passes copies its PDF over each named copy of that document in the folder, and says so:
@@ -67,6 +70,12 @@ SECTIONS = ["summary", "experience", "education", "skills"]  # the order when th
 NO_LIMIT = "999"  # the page limit of a CV when the pack names none
 MISSING = re.compile(r"Missing character: There is no (\S+) ")
 PLAIN = {"cv.pdf": "CV", "cover-letter.pdf": "Cover_Letter"}  # the PDF of a document, and the start of its sent name
+# The start of the sent name of a letter in another language: the name of the language for the package babel.
+LETTERS = {"ngerman": "Anschreiben", "naustrian": "Anschreiben", "nswissgerman": "Anschreiben",
+           "italian": "Lettera_di_presentazione", "french": "Lettre_de_motivation", "spanish": "Carta_de_presentación",
+           "portuguese": "Carta_de_apresentação", "brazilian": "Carta_de_apresentação", "dutch": "Motivatiebrief"}
+STARTS = {"cv.pdf": ("CV",), "cover-letter.pdf": ("Cover_Letter", *sorted(set(LETTERS.values())))}
+OWN_LANGUAGE = re.compile(r"(?m)^[^%\n]*\\newcommand\{\\documentlanguage\}\{([a-z]+)\}")  # the line of the templates
 
 
 USED = []  # the own files of the personal folder that the last compile read, as names below its folder latex
@@ -116,10 +125,17 @@ def sections_of(pack):
     return sections
 
 
+def language_of(pack):
+    """The language of the documents of a region, as babel names it: the value of the pack, or the language of
+    the CV of the user when the pack names none (a setup of an older version saved none for a shipped pack)."""
+    import setup_computer  # here: that file needs this one
+    return _region(pack, "latex_language", None) or (setup_computer.language() or {}).get("babel", "english")
+
+
 def region_commands(pack, today=None):
     """The commands that give LaTeX the values of the region."""
     paper = _region(pack, "paper", "a4")
-    language = _region(pack, "latex_language", "english")
+    language = language_of(pack)
     sections = sections_of(pack)
     date = (today or datetime.date.today()).strftime(_region(pack, "date_format", "%Y-%m-%d"))
     if paper not in settings.PAPERS:
@@ -131,7 +147,11 @@ def region_commands(pack, today=None):
     values = {"regionpaper": paper + "paper", "regionlanguage": language,
               "regionsections": ",".join(sections), "regiondate": escape(date),
               "regionaddress": "full" if asked == "full" else "city"}
-    return "".join(rf"\def\{name}{{{value}}}" for name, value in values.items())
+    closing = _region(pack, "cv_closing_line", {})
+    if not all(WORD.fullmatch(name) and isinstance(line, str) for name, line in closing.items()):
+        raise Problem("the last line of a CV has the name of its language for babel, in small letters, and one text")
+    return "".join(rf"\def\{name}{{{value}}}" for name, value in values.items()) + "".join(
+        rf"\expandafter\def\csname regionclosing-{name}\endcsname{{{escape(line)}}}" for name, line in closing.items())
 
 
 def _fold(text):
@@ -246,16 +266,37 @@ def _safe(text, most=40):
     return "_".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", text)))[:most].strip("_")
 
 
-def names(company, role):
-    """{plain name: the name that an employer gets} for the CV and the letter of one application."""
+def _letter(folder):
+    """The start of the sent name of the letter of an application, in the language of that letter."""
+    try:
+        with open(os.path.join(folder, "cover-letter.tex"), encoding="utf-8") as f:
+            own = OWN_LANGUAGE.search(f.read())
+    except OSError:
+        own = None
+    try:
+        language = own.group(1) if own else language_of(settings.get("profile.regions")[0])
+    except (settings.SettingsError, IndexError):  # no pack yet
+        language = "english"
+    return LETTERS.get(language, PLAIN["cover-letter.pdf"])
+
+
+def names(company, role, folder=None):
+    """{plain name: the name that an employer gets} for the CV and the letter of one application. With the folder of
+    the application, the name of the letter is in the language of the letter."""
     rest = [_safe(settings.get("profile.person.name")), _safe(company), _safe(role)]
-    return {plain: "_".join(part for part in (kind, *rest) if part) + ".pdf" for plain, kind in PLAIN.items()}
+    kinds = {**PLAIN, "cover-letter.pdf": _letter(folder)} if folder else PLAIN
+    return {plain: "_".join(part for part in (kind, *rest) if part) + ".pdf" for plain, kind in kinds.items()}
+
+
+def sent(name, plain):
+    """True when the file name is the name of a copy of this plain PDF for an employer, in each language."""
+    return any(name.startswith(start + "_") for start in STARTS.get(plain, ()))
 
 
 def named(folder, company, role):
     """Copy each plain PDF of the folder of an application to a name with the person, the employer and the
     role. The plain file stays. It gives {plain name: new name} for each PDF that is there."""
-    done = {plain: name for plain, name in names(company, role).items() if os.path.isfile(os.path.join(folder, plain))}
+    done = {plain: name for plain, name in names(company, role, folder).items() if os.path.isfile(os.path.join(folder, plain))}
     for plain, name in done.items():
         shutil.copyfile(os.path.join(folder, plain), os.path.join(folder, name))
     return done
@@ -265,8 +306,7 @@ def again(pdf):
     """After a compile: copy the PDF over each named copy of it in its folder. It gives the names of the copies.
     A document that was corrected after `named` has so no old copy with the name that an employer gets."""
     folder, plain = os.path.split(os.path.abspath(pdf))
-    start = PLAIN.get(plain)
-    copies = sorted(name for name in os.listdir(folder) if name.startswith(start + "_") and name.endswith(".pdf")) if start else []
+    copies = sorted(name for name in os.listdir(folder) if name.endswith(".pdf") and sent(name, plain))
     for name in copies:
         shutil.copyfile(pdf, os.path.join(folder, name))
     return copies

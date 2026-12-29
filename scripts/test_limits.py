@@ -155,6 +155,14 @@ class Tokens(Case):
         settings.set(".".join(("sources", "de", "run", "tokens")), str(15 * M))
         self.assertEqual(self.command("agents"), limits.STOP)
 
+    def test_the_status_before_the_region_step_ends_with_exit_0_and_the_week_starts_on_monday(self):
+        self.person()
+        data = json.loads((self.my / "profile.json").read_text(encoding="utf-8"))
+        data.pop("regions")
+        (self.my / "profile.json").write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.command("status"), 0, self.out)
+        self.assertIn("The week started on 2026-11-09.", self.out)
+
     def test_one_search_gets_no_warning_by_default(self):
         self.person(profile={"limits.daily_search_tokens": None})
         self.assertEqual(limits.daily_warning(400 * M), "")

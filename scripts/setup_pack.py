@@ -35,6 +35,8 @@ The rules:
   copy. A file that is there is kept: no two files are merged. When the shipped conventions are
   newer, `copy` names the topics that differ, and `copy --over` replaces the conventions of the
   user with the shipped ones. The job sources of the user are never replaced.
+- A pack that names no language of the documents (latex_language) gets the language of the CV of the
+  user in its copy, also a copy of an older setup. A value that is there stays.
 - Each change is saved in the copy of the user. No command writes into the folder regions/.
 - Only `notice`, `approve` and `check` work before the yes of the user. At the limit, the commands
   of the screen (rules, sample) do nothing; an answer that the user gave is still saved.
@@ -47,11 +49,13 @@ import datetime
 import io
 import json
 import os
+import re
 import shutil
 import sys
 
 sys.dont_write_bytecode = True
 import settings  # noqa: E402
+import setup_computer  # noqa: E402
 import setup_state  # noqa: E402
 import verify_application  # noqa: E402
 
@@ -61,6 +65,8 @@ LIMITS = ("agents_week_tokens", "daily_search_tokens", "week_tokens", "week_max_
 CV = ("cv_length", "photo_personal_data", "dates", "date_form", "paper", "section_order", "skills")
 LETTER = ("letter_length", "letter_counts", "greeting_closing", "formality", "self_promotion", "words_to_avoid",
           "salary")
+EXAMPLE = ("- an example of a good letter, of an invented person. Take from it the tone, the length of a sentence and the plain "
+           "words. Copy no sentence and no fact of it:")
 ONE_SOURCE = "I found only one source for these rules. I use a careful value until you change it."
 NO_SOURCE = "No page that was read gives these rules. I use a careful value until you change it."
 NOT_AGREED = ("The pages that were read do not agree on these rules, or they give no number. "
@@ -90,6 +96,18 @@ NUMBERS = {
 WORDS = {"photo": {"usual": "a photo is usual", "not usual": "a photo is not usual"},
          "lowest_pay": {"usual": "an ad often states only a lowest pay", "not usual": "no rule about a lowest pay in an ad"},
          "address": {"full": "the header shows the full address", "city": "the header shows the town only"}}
+# A value that the text of a rule names: its plain name on the screen.
+VALUES = {"page_limits.cv": "page limit of the CV", "page_limits.cover-letter": "page limit of the letter", "section_order": "order of the parts", "date_format": "form of a date", "paper": "paper size",
+          "headline_avoid": "list of the short forms", "payments_year": "count of payments in one year"}
+# True: a shipped pack covers the country. The size of the two costly steps, and the cost of the whole setup, from
+# the practice runs (docs/states.md).
+SIZES = {
+    True: ("A rough size, from the practice runs for a country with a ready pack: these two steps used about 400,000 tokens together.",
+           "with no plan, at list prices, the whole setup of such a run would cost about 11 US dollars."),
+    False: ("A rough size, from the practice runs for a country with no ready pack: these two steps used about 600,000 to 2 million "
+            "tokens together.",
+            "with no plan, at list prices, the whole setup of the largest run would cost about 30 to 40 US dollars."),
+}
 USUAL = "usual"  # the value photo of the rule photo_personal_data, where a CV has a photo as a rule
 
 
@@ -182,8 +200,14 @@ def _open():
 
 
 def notice():
+    try:
+        size, cost = SIZES[bool(shipped_pack())]
+    except PackError:
+        size, cost = SIZES[False]
     return [f"the token limit of the agents: {_limit()}",
             f"used by this step: {used()}",
+            f"the size: {size} This is no exact measure, and your run can use more.",
+            f"the cost: {cost}",
             "the notice covers: the region step and the sources step",
             f"approved: {_optional('setup-state.agents_approved', '') or 'no'}"]
 
@@ -209,6 +233,7 @@ def copy(over=False):
     new = _read(_shipped(pack)).get("pack_date", "")
     if not new:
         raise PackError("the shipped pack has no date: region.pack_date")
+    tongue = _optional(f"region.{pack}.latex_language", None)
     for name in settings.PACK_FILES:
         target = settings.path(name, pack)
         if not os.path.exists(_shipped(pack, name)):
@@ -219,6 +244,14 @@ def copy(over=False):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(_shipped(pack, name), target)
         lines.append(f"copied: the file {settings.PACK_FILES[name]} of the shipped pack {pack}")
+    language = f"region.{pack}.latex_language"
+    if not _optional(language, None):  # the shipped pack names none, or the copy is of an older setup
+        babel = tongue or (setup_computer.language() or {}).get("babel")
+        if babel:
+            settings.set(language, babel)
+        else:
+            lines.append("the list has no entry for the language of the CV, so a document gets English dates and hyphenation: "
+                         f"run `python3 scripts/settings.py set {language} NAME`, with the name of the language for babel")
     own = _optional(f"region.{pack}.pack_date", "")
     if own < new:
         lines.append(f"the shipped pack is newer ({new}) than your copy ({own}). These parts differ: "
@@ -242,14 +275,19 @@ def topic_of(name, saved):
 
 
 def numbers(rule):
-    """The values of a rule in plain words, in brackets, or an empty text."""
+    """The values of a rule in plain words, in brackets, or an empty text. A number that the text of the rule holds is left out."""
     parts = [WORDS.get(name, {}).get(value) or f"{value} {NUMBERS.get(name, name.replace('_', ' '))}"
-             for name, value in rule.get("values", {}).items()]
+             for name, value in rule.get("values", {}).items() if not str(value).isdigit() or not re.search(rf"(?<!\d){value}(?!\d)", rule["rule"])]
     return f" ({', '.join(parts)})" if parts else ""
 
 
+def said(rule):
+    """The text of a rule for the screen: a value has a plain name there, not the name of the file."""
+    return re.sub(r"\bthe value ([a-z_.-]*[a-z])", lambda found: "the saved " + VALUES[found[1]] if found[1] in VALUES else found[0], rule)
+
+
 def _shown(topic, rule, mark=True):
-    return f"- {plain(topic)}: {rule['rule']}{numbers(rule)}" + (
+    return f"- {plain(topic)}: {said(rule['rule'])}{numbers(rule)}" + (
         f" Not applied by this version: {rule['not_applied']}" if mark and "not_applied" in rule else "")
 
 
@@ -281,7 +319,8 @@ def rules(which=""):
         value = _optional(f"region.{pack}.{field}", None)
         if value is not None:
             lines.append(f"- the value {field}: {json.dumps(value, ensure_ascii=False)}")
-    return lines
+    letter = _optional(f"region.{pack}.example_letter", []) if which == "letter" else []
+    return lines + ([EXAMPLE, "", "\n\n".join(letter)] if letter else [])
 
 
 def _rule(pack, topic):

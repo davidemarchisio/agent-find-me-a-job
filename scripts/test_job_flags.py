@@ -162,6 +162,32 @@ class Places(ExamplePerson):
                          [False, False, True])
 
 
+class SearchTowns(unittest.TestCase):
+    def towns(self, places, **pack):
+        make_person(self, {"places": places}, add={"city_names": {"Munich": "München"}, **pack})
+        return job_flags.search_towns("de")
+
+    def test_a_search_address_gets_each_town_of_the_user_one_time_with_its_local_name(self):
+        self.assertEqual(self.towns(["Munich", "München", "remote", "Bad Tölz", "Remote EU"]), ["München", "Bad Tölz"])
+
+    def test_with_a_whole_country_or_with_remote_work_only_there_is_no_town(self):
+        for places in (["Munich", "Germany"], ["remote"], ["DACH"], []):
+            self.assertEqual(self.towns(places), [], places)
+
+
+class NotOpened(unittest.TestCase):
+    def test_an_ad_of_an_excluded_level_or_of_another_country_is_not_opened(self):
+        make_person(self, {"places": ["Stuttgart"], "targets.excluded_levels": [0], "targets.titles": ["Lagerleiter", "Mitarbeiter Zoll"],
+                           "targets.levels": [{"level": 0, "words": ["Mitarbeiter", "Helfer"]}, {"level": 2, "words": ["Leiter"]}]})
+        for title, place, closed in (("Helfer Lager (m/w/d)", "Stuttgart", True), ("Leiter Lager", "Lyon, France", True),
+                                     ("Leiter Lager", "Ulm", False),  # a town around a town of the user can fit: the ad says it
+                                     ("Leiter Lager", None, False), ("Fachkraft Lager", "", False),  # no level word, no place
+                                     ("Helfer des Leiter Lager", "", False),  # the highest level counts
+                                     ("Mitarbeiter Zoll", "Stuttgart", False),  # a title that the user wants wins
+                                     ("Mitarbeiterin Lager", "Stuttgart", True), ("Mitarbeiterin Zoll", "Stuttgart", False)):  # in each form
+            self.assertEqual(job_flags.not_opened(title, place), closed, title)
+
+
 class Age(ExamplePerson):
     def test_the_default_is_no_age_limit_and_an_old_ad_stays(self):
         self.assertEqual(settings.DEFAULTS["profile.search.max_ad_days"], 0)

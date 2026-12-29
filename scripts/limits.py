@@ -53,9 +53,8 @@ CHANGE = "To change it: python3 scripts/settings.py set profile.limits.{} NUMBER
 def week(day=None):
     """(the first day, the day after the last day) of the week of day, by the first weekday of the pack."""
     day = day or dt.date.today()
-    pack = settings.get("profile.regions")[0]
-    try:
-        name = settings.get(f"region.{pack}.week_start")
+    try:  # before the region step there is no pack: the week starts on Monday
+        name = settings.get(f"region.{settings.get('profile.regions')[0]}.week_start")
     except settings.SettingsError as error:
         if not str(error).startswith("missing:"):
             raise
@@ -99,7 +98,13 @@ def setup_tokens(day=None):
     scripts/setup_sources.py), when the run started in the week."""
     first, end = week(day)
     total = 0
-    for pack in settings.get("profile.regions"):
+    try:
+        packs = settings.get("profile.regions")
+    except settings.SettingsError as error:
+        if not str(error).startswith("missing:"):
+            raise
+        return 0  # before the region step no agent of setup ran
+    for pack in packs:
         for step in ("region", "sources"):
             try:
                 run = settings.get(f"{step}.{pack}.run")

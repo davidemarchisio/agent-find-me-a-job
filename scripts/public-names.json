@@ -795,10 +795,94 @@
       "link": "https://eures.europa.eu/"
     },
     {
+      "name": "Arbeiterkammer Wien",
+      "kind": "reference",
+      "values": ["wien.arbeiterkammer.at"],
+      "link": "https://wien.arbeiterkammer.at/"
+    },
+    {
+      "name": "Presidência da República (Brazil)",
+      "kind": "reference",
+      "values": ["www.planalto.gov", "www.planalto.gov.br"],
+      "link": "https://www.planalto.gov.br/"
+    },
+    {
+      "name": "Portal Contábeis",
+      "kind": "reference",
+      "values": ["www.contabeis.com", "www.contabeis.com.br"],
+      "link": "https://www.contabeis.com.br/"
+    },
+    {
+      "name": "WageIndicator",
+      "kind": "reference",
+      "values": ["wageindicator.org"],
+      "link": "https://wageindicator.org/"
+    },
+    {
+      "name": "Montepio",
+      "kind": "reference",
+      "values": ["www.montepio.org"],
+      "link": "https://www.montepio.org/"
+    },
+    {
       "name": "Cliclavoro, the employment portal of the Italian ministry of labour",
       "kind": "reference",
       "values": ["www.cliclavoro.gov", "www.cliclavoro.gov.it", "cliclavoro.gov.it"],
       "link": "https://www.cliclavoro.gov.it/"
+    },
+    {
+      "name": "Adecco",
+      "kind": "job source",
+      "values": ["www.adecco.com", "adecco.com"],
+      "link": "https://www.adecco.com/it-it"
+    },
+    {
+      "name": "Hays",
+      "kind": "job source",
+      "values": ["www.hays.com", "hays.com"],
+      "link": "https://www.hays.com/it-IT"
+    },
+    {
+      "name": "Orienta",
+      "kind": "job source",
+      "values": ["www.orienta.net", "orienta.net"],
+      "link": "https://www.orienta.net/"
+    },
+    {
+      "name": "TrovoLavoro",
+      "kind": "job source",
+      "values": ["offerte.trovolavoro.com", "trovolavoro.com"],
+      "link": "https://trovolavoro.com/"
+    },
+    {
+      "name": "inPA, the Italian portal of the jobs in the public sector",
+      "kind": "job source",
+      "values": ["www.inpa.gov", "www.inpa.gov.it", "inpa.gov.it"],
+      "link": "https://www.inpa.gov.it/"
+    },
+    {
+      "name": "SIISL, the job platform of the Italian ministry of labour",
+      "kind": "job source",
+      "values": ["siisl.lavoro.gov", "siisl.lavoro.gov.it"],
+      "link": "https://siisl.lavoro.gov.it/"
+    },
+    {
+      "name": "Dipartimento della Funzione Pubblica, the Italian department for the public sector",
+      "kind": "reference",
+      "values": ["www.funzionepubblica.gov", "www.funzionepubblica.gov.it"],
+      "link": "https://www.funzionepubblica.gov.it/it/note-legali/"
+    },
+    {
+      "name": "European Youth Portal",
+      "kind": "reference",
+      "values": ["youth.europa.eu"],
+      "link": "https://youth.europa.eu/"
+    },
+    {
+      "name": "Kickresume, a career site",
+      "kind": "reference",
+      "values": ["www.kickresume.com", "kickresume.com"],
+      "link": "https://www.kickresume.com/it/"
     },
     {
       "name": "Jobicy",

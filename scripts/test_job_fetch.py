@@ -290,13 +290,12 @@ class HostsThatAreNotRead(Case):
             self.assertRaises(PermissionError, check.read, url)
         self.assertEqual(net.asked, [])
 
-    def test_the_job_page_of_a_source_that_is_off_is_read_when_its_robots_file_permits(self):
-        """The switch of a source is for its list. The ad page of a lead and the page of a role in the
-        weekly check are read, also when the source has no switch or the user switched it off."""
-        for state, more in (("unclear", {}), ("forbidden", {}), ("forbidden", {"switched_on": False}),
-                            ("allowed", {"switched_on": False})):
+    def test_the_job_page_of_a_source_with_no_switch_is_read_when_its_robots_file_permits(self):
+        """The ad page of a lead and the page of a role in the weekly check are read, also when the source
+        has no switch: only the user closes a site."""
+        for state in ("unclear", "forbidden"):
             robots.SEEN.clear()
-            check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[source("http://board-one/jobs", state, **more)])
+            check, net = checker({**NO_RULES, PAGE: (200, b"x")}, items=[source("http://board-one/jobs", state)])
             self.assertEqual(check(PAGE), (200, "x"))
             self.assertEqual(net.asked, ["http://board-one/robots.txt", PAGE])  # robots.txt decides
 
@@ -353,6 +352,18 @@ class Refusals(Case):
         self.assertEqual(check(PAGE), (429, ""))
         self.assertEqual(check(PAGE), (429, ""))
         self.assertEqual(net.asked, [PAGE, PAGE])
+
+    def test_a_site_that_the_user_switched_off_gets_no_request_for_a_link_of_another_source(self):
+        off = source("http://board-one/jobs", "unclear", switched_on=False)
+        start = "http://employer-nine/go"
+        check, net = checker({**NO_RULES, PAGE: (200, b"x"), "http://employer-nine/robots.txt": (404, b""), start: (302, PAGE.encode())}, items=[off])
+        for url in (PAGE, start):  # the link itself, and a link that leads to the site
+            with self.assertRaises(PermissionError) as told:
+                check(url)
+            self.assertEqual(str(told.exception), job_fetch.SITE_OFF)
+        self.assertEqual([url for url in net.asked if "board-one" in url], [])
+        self.assertEqual(check.asked(PAGE), (200, "x"))  # the user gave the link, or it is the ad of an application
+        self.assertIn("http://board-one/robots.txt", net.asked)  # and its robots.txt is asked
 
     def test_a_redirect_to_a_login_page_is_not_followed_and_its_status_is_given_back(self):
         other = "http://board-one/jobs/2"

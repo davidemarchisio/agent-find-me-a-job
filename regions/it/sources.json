@@ -1,42 +1,177 @@
 {
   "format": 1,
-  "about": "The source pack for Italy. Setup copies it to the personal folder and tests it there. A setup run on 2026-12-28 found the three sources and read their terms: each status holds the quoted sentence, its link and the date. The file holds no test of a source: the tests of that run were made with the titles of one user, and a title of a user is no part of a pack. So the state of this file is \"by hand only\" with 0 working sources, until setup tests each source on the computer of the user, with the titles of the user. The three sources are job APIs for work in Italy and for remote work that a person in Italy can take. The pack holds no career board of one employer: setup looks for those, for the titles of the user. The readers of the five large job sites are no entries of this file: setup writes them into the sources file of the user.",
+  "about": "The source pack for Italy. Setup copies it to the personal folder and tests it again there. Each status holds the deciding sentence, its link and the date of the read. The state, and the test of each source, are those of the test of 2026-12-29, made for an invented person: the title \"Contabile\" for each Italian site (a list with no search by word was also read for \"magazzino\" and \"Product Manager\"), the title \"Product Manager\" for the three job APIs, and all of Italy as the place. The test opened 2 ads of each site at most, so the field \"ads\" is no count of the jobs of a site. They are not the state of a user: with other titles or one town, fewer sources can work. The state counts the sources of this file only. The readers of the five large job sites are no entries of this file: setup writes them into the sources file of the user. A source with the mark \"default\" is a job site that an agent in a browser reads in the weekly search. Setup switches it on by default, and the user can switch it off. Its state stays as this file names it. No agent read one of these sites for this pack. The pack holds no career board of one employer: setup looks for those, for the titles of the user.",
   "state": {
     "country": "IT",
-    "date": "2026-12-28",
-    "working": "0",
-    "state": "by hand only"
+    "date": "2026-12-29",
+    "working": "9",
+    "state": "ready"
+  },
+  "last_test": {
+    "date": "2026-12-29",
+    "titles": "an accountant, and of a product manager for the job APIs",
+    "worked": [
+      "Randstad Italia",
+      "Gi Group",
+      "Manpower Italia",
+      "Synergie Italia",
+      "Orienta",
+      "Lavoropiù",
+      "freehire.me",
+      "Himalayas",
+      "Jobicy"
+    ]
   },
   "sources": [
     {
-      "reader": "api",
-      "name": "freehire.me",
-      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=it&open_within_days={days}&description_format=html&limit=100&offset={n}",
+      "reader": "pages",
+      "name": "Manpower Italia",
+      "address": "https://www.manpower.it/it/all-jobs",
       "country": "IT",
-      "feed": {
-        "kind": "json",
-        "rows": "data",
-        "title": "title",
-        "link": "{apply_url}",
-        "company": "company",
-        "location": "location",
-        "posted": "posted_at",
-        "text": "description",
-        "first": 0,
-        "step": 100,
-        "max_pages": 2,
-        "ignored": [
-          "meta.ignored_params",
-          "meta.ignored_values"
-        ]
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.manpower\\.it/it/annuncio-lavoro/",
+        "reader": "crawl4ai"
       },
-      "note": "Tech jobs from the career boards of employers: jobs in Italy, also remote jobs that are open to Italy. Personal and non-commercial use only.",
+      "note": "A staffing agency. One page lists all its jobs in Italy.",
       "status": {
-        "api": {
+        "pages": {
+          "state": "unclear",
+          "quote": "User-agent: * Allow: / Disallow: /en Disallow:/it-it Disallow: /candidate (The robots.txt permits the list and the ad pages. No page with the terms of the site was found.)",
+          "link": "https://www.manpower.it/robots.txt",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 2,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "",
+          ""
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Synergie Italia",
+      "address": "https://www.synergie-italia.it/sitemap-jobs.xml",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "sitemap",
+        "link": "^https://www\\.synergie-italia\\.it/candidato/offerte-di-lavoro/[^/]+-[0-9]+$"
+      },
+      "note": "A staffing agency. The reader takes the job pages from the sitemap of the site.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "User-agent: * Allow: / Disallow: /*?distance (The robots.txt names the sitemap of the jobs. No page with the terms of the site was found: its footer links privacy pages only.)",
+          "link": "https://www.synergie-italia.it/robots.txt",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 2,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-14",
+          "2026-12-01"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Orienta",
+      "address": "https://www.orienta.net/it/orienta-job/offerte-di-lavoro?page={n}",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.orienta\\.net/it/orienta-job/offerta-di-lavoro/[^/]+/[0-9]+",
+        "first": 1,
+        "max_pages": 5,
+        "reader": "crawl4ai"
+      },
+      "note": "A staffing agency. The reader takes the newest pages of its list.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Disallow: /typo3/ (The robots.txt closes technical paths only, and permits the list and the ad pages. No page with the terms of the site was found: its footer links privacy pages only.)",
+          "link": "https://www.orienta.net/robots.txt",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 1,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-29"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "inPA",
+      "address": "https://www.inpa.gov.it/bandi-e-avvisi/?text={q}&categoriaId=&regioneId=&status=&settoreId=&periodo=&ral=&ente=&page_num=0",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.inpa\\.gov\\.it/bandi-e-avvisi/dettaglio-bando-avviso/\\?concorso_id=",
+        "reader": "crawl4ai"
+      },
+      "note": "The national portal of the jobs in the public sector. A title is the name of a public notice, and the list holds closed notices too. The page of a notice says how to apply. The test of 2026-12-29 failed: its 2 notices fit the title, and neither the list nor the page of a notice gives the place as data. The search still reads the source.",
+      "status": {
+        "pages": {
           "state": "allowed",
-          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
-          "link": "https://freehire.me/llms.txt",
-          "read": "2026-12-28"
+          "quote": "Salvo ove diversamente indicato, i contenuti pubblicati sul presente sito (testi, immagini, fotografie, video, ecc.) sono messi a disposizione con licenza CC-BY 3.0 (The legal notes of the ministry that runs the portal. The robots.txt of the portal permits the list and the pages of the notices.)",
+          "link": "https://www.funzionepubblica.gov.it/it/note-legali/",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 0,
+      "samples": [],
+      "test": {
+        "state": "fails",
+        "list_only": false,
+        "dates": [],
+        "own_titles": false
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "TrovoLavoro",
+      "address": "https://offerte.trovolavoro.com/it/careers/latest_jobs?page={n}",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://offerte\\.trovolavoro\\.com/it/careers/jobad/[0-9]+",
+        "first": 1,
+        "max_pages": 5,
+        "reader": "crawl4ai"
+      },
+      "note": "The job board of the newspaper Corriere della Sera. Not tested: its terms forbid automated reading. Setup switches the source on by default: you can switch it off.",
+      "status": {
+        "pages": {
+          "state": "forbidden",
+          "quote": "Agli Utenti, a titolo esemplificativo e non esaustivo, non è consentito: [...] raccogliere informazioni con sistemi automatizzati",
+          "link": "https://trovolavoro.com/condizioni-generali/",
+          "read": "2026-12-29"
         }
       }
     },
@@ -65,6 +200,21 @@
           "link": "https://himalayas.app/api.md",
           "read": "2026-12-28"
         }
+      },
+      "tested": "2026-12-29",
+      "ads": 5,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-29",
+          "2026-12-24",
+          "2026-12-24",
+          "2026-12-24",
+          "2026-12-23"
+        ],
+        "own_titles": true
       }
     },
     {
@@ -91,6 +241,378 @@
           "link": "https://github.com/Jobicy/remote-jobs-api",
           "read": "2026-12-28"
         }
+      },
+      "tested": "2026-12-29",
+      "ads": 1,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-25"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Adecco Italia",
+      "address": "https://www.adecco.com/it-it/offerte-lavoro",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "A staffing agency. A program of the page makes its list, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "CONDIZIONI D'USO DEL SITO WEB (The page of the terms showed its menu only, and no text of the terms. The robots.txt permits the list.)",
+          "link": "https://www.adecco.com/it-it/terms-of-use",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "CONDIZIONI D'USO DEL SITO WEB (The page of the terms showed its menu only, and no text of the terms. The robots.txt permits the list.)",
+          "link": "https://www.adecco.com/it-it/terms-of-use",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Umana",
+      "address": "https://www.umana.it/per-le-persone/offerte-di-lavoro/",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "A staffing agency. The search by word needs a form, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "È altresì vietato il trasferimento, la copia, la riproduzione, la trasformazione, la pubblicazione, la distribuzione, la memorizzazione o l’estrazione con qualsiasi mezzo, anche automatico, lo sfruttamento economico di parte o di tutto il contenuto di questo Sito senza l’espresso consenso scritto di Umana.",
+          "link": "https://www.umana.it/condizioni-d-uso-del-sito/",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "È altresì vietato il trasferimento, la copia, la riproduzione, la trasformazione, la pubblicazione, la distribuzione, la memorizzazione o l’estrazione con qualsiasi mezzo, anche automatico, lo sfruttamento economico di parte o di tutto il contenuto di questo Sito senza l’espresso consenso scritto di Umana.",
+          "link": "https://www.umana.it/condizioni-d-uso-del-sito/",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "MAW",
+      "address": "https://www.maw.it/offerte-di-lavoro",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "A staffing agency. The links of its list hold no job title, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "utilizzare metodi o dispositivi automatici di estrazione o acquisizione dei dati (quali, per esempio, “data mining” e “robots”);",
+          "link": "https://www.maw.it/termini-e-condizioni",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "utilizzare metodi o dispositivi automatici di estrazione o acquisizione dei dati (quali, per esempio, “data mining” e “robots”);",
+          "link": "https://www.maw.it/termini-e-condizioni",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Hays Italia",
+      "address": "https://www.hays.com/it-IT/ricerca-offerte",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "A recruiter for specialists. The page reader got an empty page for its results, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "forbidden",
+          "quote": "È vietato qualsiasi framing, harvesting, scraping o altra manipolazione del contenuto del Sito.",
+          "link": "https://www.hays.com/it-IT/legal/termini-di-utilizzo",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "forbidden",
+          "quote": "È vietato qualsiasi framing, harvesting, scraping o altra manipolazione del contenuto del Sito.",
+          "link": "https://www.hays.com/it-IT/legal/termini-di-utilizzo",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "HelpLavoro",
+      "address": "https://www.helplavoro.it/",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "A national job board with the ads of many agencies. The search by word needs a form, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "Le offerte di lavoro pubblicate in Helplavoro.it sono unicamente per uso interno delle imprese con posti vacanti. Non è permesso vendere le offerte di lavoro di Helplavoro.it a terzi. (The terms name no automated reading. The robots.txt permits the ad pages for this client name, and closes the whole site to named readers of AI companies.)",
+          "link": "https://www.helplavoro.it/condizioni-utilizzo.html",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "Le offerte di lavoro pubblicate in Helplavoro.it sono unicamente per uso interno delle imprese con posti vacanti. Non è permesso vendere le offerte di lavoro di Helplavoro.it a terzi. (The terms name no automated reading. The robots.txt permits the ad pages for this client name, and closes the whole site to named readers of AI companies.)",
+          "link": "https://www.helplavoro.it/condizioni-utilizzo.html",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "LavoroTurismo",
+      "address": "https://www.lavoroturismo.it/offerte-lavoro",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "The job board for hotels, restaurants and tourism. The link of an ad holds no job title, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "L’Utente si impegna a non riprodurre, duplicare, copiare, vendere, rivendere e comunque a non sfruttare a fini commerciali e, in ogni caso, né a titolo oneroso né gratuito, i Servizi o una qualunque loro parte (The terms name no automated reading. The robots.txt permits the site for this client name, and closes it to named readers of AI companies.)",
+          "link": "https://www.lavoroturismo.it/condizioni-generali-di-servizio-candidati",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "L’Utente si impegna a non riprodurre, duplicare, copiare, vendere, rivendere e comunque a non sfruttare a fini commerciali e, in ogni caso, né a titolo oneroso né gratuito, i Servizi o una qualunque loro parte (The terms name no automated reading. The robots.txt permits the site for this client name, and closes it to named readers of AI companies.)",
+          "link": "https://www.lavoroturismo.it/condizioni-generali-di-servizio-candidati",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "IDO Regione Lombardia",
+      "address": "https://siul.servizirl.it/ido/public/offerte",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "The public employment service of Lombardy only: the ads of its job centres. The list has no link for an ad, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "Esplora le offerte di lavoro pubbliche attive in Regione Lombardia (The public list of the region, with no login. The robots.txt is empty, and no page with the terms was found.)",
+          "link": "https://siul.servizirl.it/ido/public/offerte",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "Esplora le offerte di lavoro pubbliche attive in Regione Lombardia (The public list of the region, with no login. The robots.txt is empty, and no page with the terms was found.)",
+          "link": "https://siul.servizirl.it/ido/public/offerte",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "browser",
+      "name": "Regione Lazio",
+      "address": "https://www.regione.lazio.it/cittadini/lavoro/offerte-lavoro",
+      "country": "IT",
+      "local": true,
+      "default": true,
+      "note": "The public employment service of Lazio only: the ads of its job centres. The links of its list hold no job title, so an agent in a browser reads this site.",
+      "status": {
+        "browser": {
+          "state": "unclear",
+          "quote": "Salvo quanto altrimenti specificato, il Portale ed i relativi servizi sono destinati ad un uso personale e non commerciale. (The legal notes name no automated reading of the portal. The robots.txt permits the list and the ad pages.)",
+          "link": "https://www.regione.lazio.it/note-legali",
+          "read": "2026-12-29"
+        },
+        "pages": {
+          "state": "unclear",
+          "quote": "Salvo quanto altrimenti specificato, il Portale ed i relativi servizi sono destinati ad un uso personale e non commerciale. (The legal notes name no automated reading of the portal. The robots.txt permits the list and the ad pages.)",
+          "link": "https://www.regione.lazio.it/note-legali",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "api",
+      "name": "Adzuna",
+      "address": "https://api.adzuna.com/v1/api/jobs/it/search",
+      "country": "IT",
+      "feed": {
+        "kind": "adzuna"
+      },
+      "note": "Leads only. The reader is off until its one live test with a key of the user.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Showing our job listings on a publicly accessible job website or app, with Adzuna attribution and our links, without charging users, does not need a commercial licence. Neither does personal job search.",
+          "link": "https://developer.adzuna.com/docs/terms_of_service",
+          "read": "2026-12-29"
+        }
+      }
+    },
+    {
+      "reader": "hand",
+      "name": "SIISL",
+      "address": "https://siisl.lavoro.gov.it/",
+      "country": "IT",
+      "local": true,
+      "note": "The national job platform of the ministry of labour, for the user to read by hand. It needs a login with an account of the state (SPID or CIE), so no reader opens it.",
+      "status": {}
+    },
+    {
+      "reader": "api",
+      "name": "freehire.me",
+      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=it&open_within_days={days}&description_format=html&limit=100&offset={n}",
+      "country": "IT",
+      "feed": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{apply_url}",
+        "by_hand": true,
+        "company": "company",
+        "location": "location",
+        "posted": "posted_at",
+        "text": "description",
+        "first": 0,
+        "step": 100,
+        "max_pages": 2,
+        "ignored": [
+          "meta.ignored_params",
+          "meta.ignored_values"
+        ]
+      },
+      "note": "Tech jobs from the career boards of employers: jobs in Italy, also remote jobs that are open to Italy. Personal and non-commercial use only.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
+          "link": "https://freehire.me/llms.txt",
+          "read": "2026-12-28"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 30,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-25",
+          "2026-12-24",
+          "2026-12-21",
+          "2026-12-20",
+          "2026-12-20"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Randstad Italia",
+      "address": "https://www.randstad.it/offerte-lavoro/q-{q}/",
+      "place_address": "https://www.randstad.it/offerte-lavoro/q-{q}/ci-{place}/",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.randstad\\.it/offerte-lavoro/[^/]+_[^/]+_[0-9a-f-]{36}/?$",
+        "reader": "crawl4ai"
+      },
+      "note": "A staffing agency: jobs of all fields in Italy. The first page of the search for each title.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "User-agent: * Allow: / (The robots.txt permits the search pages by title and the ad pages. The page of the terms names no automated reading.)",
+          "link": "https://www.randstad.it/terms-conditions-page/",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 2,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-11-26",
+          "2026-09-11"
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Gi Group",
+      "address": "https://www.gigroup.it/offerte-lavoro/?job={q}",
+      "place_address": "https://www.gigroup.it/offerte-lavoro/?job={q}&placeOfWork={place}",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.gigroup\\.it/offerte-lavoro-dettaglio/[^/]+/[0-9]+/?$",
+        "reader": "crawl4ai"
+      },
+      "note": "A staffing agency: jobs of all fields in Italy. The first page of the search for each title.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Disallow: /*?*section= (The robots.txt closes some search fields, and permits the search by title and the ad pages. No page with the terms of the site was found: its footer links privacy pages only.)",
+          "link": "https://www.gigroup.it/robots.txt",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 2,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "",
+          ""
+        ],
+        "own_titles": true
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "Lavoropiù",
+      "address": "https://www.lavoropiu.it/offerte-di-lavoro/?category={q}&dst=25",
+      "place_address": "https://www.lavoropiu.it/offerte-di-lavoro/?category={q}&city={place}&dst=25",
+      "country": "IT",
+      "local": true,
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.lavoropiu\\.it/offerta/[^/]+-[0-9]+/?$",
+        "reader": "crawl4ai"
+      },
+      "note": "A staffing agency: jobs of all fields, most of them in the north and the centre of Italy. The first page of the search for each title.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "E' fatto, pertanto, divieto di copiare, modificare, caricare, scaricare, trasmettere, pubblicare, o distribuire per se stessi o per terzi per scopi commerciali se non dietro autorizzazione scritta di Lavoropiù. (The ban is for commercial purposes. The terms name no automated reading, and the robots.txt permits each path.)",
+          "link": "https://www.lavoropiu.it/wp-content/uploads/2024/05/Disclaimer.pdf",
+          "read": "2026-12-29"
+        }
+      },
+      "tested": "2026-12-29",
+      "ads": 2,
+      "samples": [],
+      "test": {
+        "state": "works",
+        "list_only": false,
+        "dates": [
+          "2026-12-29",
+          "2026-12-29"
+        ],
+        "own_titles": true
       }
     }
   ]

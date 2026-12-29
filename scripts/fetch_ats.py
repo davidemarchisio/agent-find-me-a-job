@@ -8,8 +8,10 @@ Python:  run(pack, since=None, all_titles=False)   the same lines as dicts; a jo
 For each board the command prints one status line as JSON
     {"source", "status", "jobs", "error"}
 and then one line for each job: {"source", "title", "url", "location", "posted"}.
+A board that was read has "all" in its status line too: the number of its jobs before the title filter.
 "posted" is YYYY-MM-DD, or "" when the board gives no date. --since keeps the jobs of that
-day and later, and each job with no date. One board that fails never stops the others.
+day and later, and each job with no date. "old" in the status line is the number of the jobs that
+fit by their title and are older. One board that fails never stops the others.
 
 The status of a board:
     ok          it was read
@@ -61,7 +63,9 @@ The rules:
 - The title filter: profile.targets.title_words and profile.targets.skip_words. A title is
   kept when it holds one of the title words (or the list is empty) and no skip word. A word
   is found in each place of the title, with no difference of case. A word in capital
-  letters only is found as a whole word in capital letters. --all-titles turns it off.
+  letters only is found as a whole word in capital letters. A title that the user removed in
+  setup (profile.targets.unwanted_titles) drops a job as whole words only, and a target title
+  or a title of the title list in the same job title wins: see unwanted(). --all-titles turns the filter off.
 
 Test: python3 scripts/test_fetch_ats.py
 """
@@ -78,6 +82,7 @@ import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import job_fetch  # noqa: E402
+import job_levels  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
@@ -148,6 +153,17 @@ def rfc_day(text):
         return email.utils.parsedate_to_datetime(text).date().isoformat()
     except (TypeError, ValueError):
         return ""
+
+
+def in_time(job, since, today=None):
+    """True for an ad of the day since or later, an ad with no date, and an older ad whose closing date has not passed."""
+    return not since or not job.get("posted") or job["posted"] >= since \
+        or (job.get("deadline") or "") >= (today or dt.date.today().isoformat())
+
+
+def too_old(count):
+    """The part of a status line for the ads that fit by their title and that in_time left out."""
+    return {"old": count} if count else {}
 
 
 def in_place(countries, wanted):
@@ -317,8 +333,35 @@ def _holds(title, words):
                for word in words)
 
 
+def unwanted(title, titles, gone):
+    """True when a title of the list gone names the job. Only whole words count, so "Leiter Logistik" does not drop
+    "Lagerleiter Logistik". At one place of the title the longest title counts, and a target title that is left wins."""
+    if not gone:
+        return False
+    text, found = f" {job_levels.fold(title)} ", set()
+    for name in sorted({job_levels.fold(name) for name in [*titles, *gone]} - {""}, key=lambda name: (-len(name), name)):
+        if f" {name} " in text:
+            text = text.replace(f" {name} ", " | ")
+            found.add(name)
+    return bool(found) and not found & {job_levels.fold(name) for name in titles}
+
+
 def on_track(title, words, skip):
-    return (not words or _holds(title or "", words)) and not _holds(title or "", skip)
+    title, gone = title or "", _optional("profile.targets.unwanted_titles", [])
+    skip = [word for word in skip if word not in gone]  # a profile of an older version holds the unwanted titles here too
+    return (not words or _holds(title, words)) and not _holds(title, skip) and not (gone and unwanted(
+        title, [*_optional("profile.targets.titles", []), *_near(gone)], gone))
+
+
+def _near(gone):
+    """The titles of the title list of the user: a removed title takes none of them away."""
+    try:
+        with open(settings.path("titles"), encoding="utf-8") as f:
+            found = [title for titles in json.load(f)["tracks"].values() for title in titles]
+    except FileNotFoundError:
+        return []
+    named = {job_levels.fold(title) for title in gone}
+    return [title for title in found if job_levels.fold(title) not in named]
 
 
 def read(items, countries=(), names=(), posted=None, words=(), skip=(), since=None, all_titles=False,
@@ -362,9 +405,10 @@ def read(items, countries=(), names=(), posted=None, words=(), skip=(), since=No
         except Exception as error:  # one dead board must not stop the others
             yield line("failed", error=f"{type(error).__name__}: {error}")
             continue
-        roles = [r for r in roles if (not since or not r["posted"] or r["posted"] >= since)
-                 and (all_titles or on_track(r["title"], words, skip))]
-        yield line("truncated" if truncated else "ok", len(roles))
+        given = len(roles)
+        fits = [r for r in roles if all_titles or on_track(r["title"], words, skip)]
+        roles = [r for r in fits if in_time(r, since)]
+        yield {**line("truncated" if truncated else "ok", len(roles)), "all": given, **too_old(len(fits) - len(roles))}
         for role in roles:
             yield {"source": name, **role}
 

@@ -7,6 +7,16 @@
     "working": "4",
     "state": "ready"
   },
+  "last_test": {
+    "date": "2026-12-26",
+    "titles": "a warehouse manager",
+    "worked": [
+      "Bundesagentur für Arbeit",
+      "Glassdoor",
+      "Indeed",
+      "LinkedIn"
+    ]
+  },
   "sources": [
     {
       "reader": "pages",
@@ -22,7 +32,7 @@
       },
       "status": {
         "pages": {
-          "state": "allowed",
+          "state": "unclear",
           "quote": "Stellenanzeigen.de stehen sämtliche Urheber- und sonstige Schutzrechte bzw. die Nutzungsrechte an den Seiten des Portals, inklusive Layout, Software und bestimmten Inhalten zu. (The terms of the site name no automated reading. Its robots.txt permits the list pages and the ad pages.)",
           "link": "https://www.stellenanzeigen.de/ueber-uns/agb/",
           "read": "2026-12-24"
@@ -37,31 +47,6 @@
         "dates": [
           ""
         ],
-        "own_titles": false
-      }
-    },
-    {
-      "reader": "pages",
-      "name": "stellenmarkt.de",
-      "address": "https://www.stellenmarkt.de/",
-      "country": "DE",
-      "local": true,
-      "note": "The site has no list of all ads: its lists are searches by word in the path of the address. The page reader has no search by word.",
-      "status": {
-        "pages": {
-          "state": "allowed",
-          "quote": "Der Nutzer verpflichtet sich, die Dienste von Stellenmarkt-Online nicht missbräuchlich zu nutzen und rechtswidrige Handlungen zu unterlassen. (The terms of the site name no automated reading. Its robots.txt is empty.)",
-          "link": "https://www.stellenmarkt.de/agb.php",
-          "read": "2026-12-24"
-        }
-      },
-      "tested": "2026-12-26",
-      "ads": 0,
-      "samples": [],
-      "test": {
-        "state": "needs a reader",
-        "list_only": false,
-        "dates": [],
         "own_titles": false
       }
     },
@@ -172,38 +157,6 @@
       }
     },
     {
-      "reader": "api",
-      "name": "freehire.me",
-      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=de&work_mode_remote_anywhere=true&work_mode_remote_regions=eu&open_within_days={days}&description_format=html&limit=100&offset={n}",
-      "country": "DE",
-      "feed": {
-        "kind": "json",
-        "rows": "data",
-        "title": "title",
-        "link": "{url}",
-        "company": "company",
-        "location": "location",
-        "posted": "posted_at",
-        "text": "description",
-        "first": 0,
-        "step": 100,
-        "max_pages": 10,
-        "ignored": [
-          "meta.ignored_params",
-          "meta.ignored_values"
-        ]
-      },
-      "note": "Tech jobs from the career boards of employers, with the full ad text: one search for each of your titles, for jobs in Germany and for remote jobs in the EU. The service asks a reader to use this interface and not its pages. Without a plan the interface is for personal and non-commercial use.",
-      "status": {
-        "api": {
-          "state": "allowed",
-          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
-          "link": "https://freehire.me/llms.txt",
-          "read": "2026-12-28"
-        }
-      }
-    },
-    {
       "reader": "browser",
       "name": "StepStone",
       "address": "https://www.stepstone.de/",
@@ -235,13 +188,13 @@
       "note": "The terms that were read are the terms for candidates. The status for the reader type pages is for the ad page of a job that the agent found.",
       "status": {
         "browser": {
-          "state": "allowed",
+          "state": "unclear",
           "quote": "Likewise, users are prohibited from any action that is likely to impair the smooth operation of the platform, in particular to overload JOIN’s systems. (The terms for candidates name no automated reading. The robots.txt of the site closes only the paths /*/lp/.)",
           "link": "https://join.com/en/candidate-terms",
           "read": "2026-12-28"
         },
         "pages": {
-          "state": "allowed",
+          "state": "unclear",
           "quote": "Likewise, users are prohibited from any action that is likely to impair the smooth operation of the platform, in particular to overload JOIN’s systems. (The terms for candidates name no automated reading. The robots.txt of the site closes only the paths /*/lp/.)",
           "link": "https://join.com/en/candidate-terms",
           "read": "2026-12-28"
@@ -365,6 +318,7 @@
       "reader": "api",
       "ats": "personio",
       "name": "Hermann Müller Elektrogrosshandel",
+      "field": "wholesale of electrical goods",
       "address": "https://eghm.jobs.personio.de/xml",
       "country": "DE",
       "local": true,
@@ -390,6 +344,7 @@
       "reader": "api",
       "ats": "personio",
       "name": "Herweck",
+      "field": "wholesale of IT and phone products",
       "address": "https://herweckag.jobs.personio.de/xml",
       "country": "DE",
       "local": true,
@@ -415,6 +370,7 @@
       "reader": "api",
       "ats": "personio",
       "name": "Gustavo Gusto",
+      "field": "frozen pizza",
       "address": "https://gustavogusto.jobs.personio.de/xml",
       "country": "DE",
       "local": true,
@@ -440,6 +396,7 @@
       "reader": "api",
       "ats": "personio",
       "name": "EurimPharm",
+      "field": "import and wholesale of medicines",
       "address": "https://eurimgroup.jobs.personio.de/xml",
       "country": "DE",
       "local": true,
@@ -469,6 +426,7 @@
       "reader": "api",
       "ats": "personio",
       "name": "PlanET Biogastechnik",
+      "field": "biogas plants",
       "address": "https://planet-biogastechnik-gmbh.jobs.personio.de/xml",
       "country": "DE",
       "local": true,
@@ -494,6 +452,7 @@
       "reader": "api",
       "ats": "teamtailor",
       "name": "AniCura Deutschland",
+      "field": "animal clinics",
       "address": "https://anicurade.teamtailor.com/jobs.rss",
       "country": "DE",
       "local": true,
@@ -519,6 +478,7 @@
       "reader": "api",
       "ats": "teamtailor",
       "name": "Tunstall Germany",
+      "field": "care alarm systems",
       "address": "https://tunstallgermany.teamtailor.com/jobs.rss",
       "country": "DE",
       "local": true,
@@ -548,6 +508,61 @@
       "local": true,
       "note": "The search of the agency, for the user to read by hand. No request goes to this address, so no status was read for it. The reader of the optional part reads the search interface of the agency: its entry is a file of that part, not an entry of this file.",
       "status": {}
+    },
+    {
+      "reader": "api",
+      "name": "freehire.me",
+      "address": "https://freehire.me/api/v1/agent/jobs/search?q={q}&countries=de&work_mode_remote_anywhere=true&work_mode_remote_regions=eu&open_within_days={days}&description_format=html&limit=100&offset={n}",
+      "country": "DE",
+      "feed": {
+        "kind": "json",
+        "rows": "data",
+        "title": "title",
+        "link": "{apply_url}",
+        "by_hand": true,
+        "company": "company",
+        "location": "location",
+        "posted": "posted_at",
+        "text": "description",
+        "first": 0,
+        "step": 100,
+        "max_pages": 10,
+        "ignored": [
+          "meta.ignored_params",
+          "meta.ignored_values"
+        ]
+      },
+      "note": "Tech jobs from the career boards of employers, with the full ad text: one search for each of your titles, for jobs in Germany and for remote jobs in the EU. The service asks a reader to use this interface and not its pages. Without a plan the interface is for personal and non-commercial use.",
+      "status": {
+        "api": {
+          "state": "allowed",
+          "quote": "Plans and use: without a plan, the API is free for personal and non-commercial use (no key, no account).",
+          "link": "https://freehire.me/llms.txt",
+          "read": "2026-12-28"
+        }
+      }
+    },
+    {
+      "reader": "pages",
+      "name": "stellenmarkt.de",
+      "address": "https://www.stellenmarkt.de/search?keyword={q}&region=",
+      "place_address": "https://www.stellenmarkt.de/search?keyword={q}&region={place}",
+      "page": {
+        "kind": "list",
+        "link": "^https://www\\.stellenmarkt\\.de/anzeige[0-9]+\\.html",
+        "reader": "crawl4ai"
+      },
+      "country": "DE",
+      "local": true,
+      "note": "A job board for all fields. The first page of the search for each title and each town. Read on 2026-12-29 for one title in Berlin: 7 ads, and the two that were opened gave the full text. Not tested for the titles of the example person.",
+      "status": {
+        "pages": {
+          "state": "unclear",
+          "quote": "Der Nutzer verpflichtet sich, die Dienste von Stellenmarkt-Online nicht missbräuchlich zu nutzen und rechtswidrige Handlungen zu unterlassen. (The terms of the site name no automated reading. Its robots.txt is empty.)",
+          "link": "https://www.stellenmarkt.de/agb.php",
+          "read": "2026-12-24"
+        }
+      }
     }
   ]
 }

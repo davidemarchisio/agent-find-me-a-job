@@ -45,6 +45,8 @@ REPEATS = {
     "start": ("computer", "cv", "region"), "cv": ("targets", "forms"), "region": ("sources",),
     "targets": ("sources",), "sources": ("trial",), "accounts": ("trial",),
 }
+CHECK_ENDED = "setup-state.score_check_ended"
+RUNS = "runs"  # the value of CHECK_ENDED from the start of a run of the sources step to its end
 # The parts of each step that a file shows. A name with a dot is a field of the settings, {pack} is the
 # first pack of the user. Another name is a path name of settings.py: the file or the folder is there.
 PARTS = {
@@ -61,7 +63,9 @@ PARTS = {
     "region": ("setup-state.agents_approved", "profile.regions", "region.{pack}.pack_date", "region.{pack}.rules",
                "setup-state.region_accepted"),
     "targets": ("profile.targets.titles", "titles", "scoring-rules"),
-    "sources": ("sources.{pack}.state", "sources.{pack}.run.ended"),  # a run of the user ended, also one with no source
+    # A run of the user ended, also one with no source. The score check and the job cards come after it: `done sources`
+    # saves their day, also when the check stays open, and a new run replaces it with RUNS (scripts/setup_sources.py start).
+    "sources": ("sources.{pack}.state", "sources.{pack}.run.ended", CHECK_ENDED),
     # The answer to the question for the job mail (on or off), then: the agent fills the forms in the form
     # browser, or "forms by hand". The step is not done while the question was not asked.
     "accounts": ("profile.alerts.reader", "computer.forms"),
@@ -110,9 +114,10 @@ def _kept(part):
                 answers.get(name) not in settings.EMPTY for name in FORM_ANSWERS if name != "travel")
         if "{pack}" in part:
             part = part.format(pack=settings.get("profile.regions")[0])
-        return settings.get(part) not in settings.EMPTY
+        return settings.get(part) not in (*settings.EMPTY, RUNS)
     except (settings.SettingsError, IndexError):
-        return False
+        # A setup of an older version saved no day for the score check. The trial comes after it.
+        return part == CHECK_ENDED and _kept("setup-state.trial.limits")
 
 
 def _marks():
@@ -156,7 +161,12 @@ def tested(part):
 
 
 def since():
-    """The time when setup started: the first record of the personal folder. None when there is none."""
+    """The time when setup started: the message of the user that started it, or with no such value the first record of
+    the personal folder. None when there is none."""
+    try:
+        return settings.get("setup-state.started")
+    except settings.SettingsError:
+        pass
     first = _git("log", "--reverse", "--format=%cI").stdout.split() if os.path.exists(_repo()) else []
     return first[0] if first else None
 
@@ -196,6 +206,14 @@ def measure(step, logs=None):
     return now - at
 
 
+def token_sum():
+    """The one sum of the measured tokens of all steps, or None when no step was measured."""
+    try:
+        return sum(map(int, settings.get("setup-state.tokens").values())) or None
+    except settings.SettingsError:
+        return None
+
+
 def token_lines():
     """The lines of the last screen: the tokens of each measured step, and one line for all steps with no measure."""
     try:
@@ -208,6 +226,7 @@ def token_lines():
     return ["Tokens of each step, measured by the system (input, output and cache writes; a text that is read "
             "again from the cache is not counted):",
             *(f"  - {step}: {grouped(kept[step])}" for step in STEPS if step in kept),
+            f"  - the sum: {grouped(token_sum())}",
             *([f"  - not measured, the step ended before the system measured: {left}"] if left else [])]
 
 
@@ -301,6 +320,8 @@ def main(args):
                 for label, parts in (("kept", kept), ("missing", missing)):
                     if parts and state != "not started":
                         print(f"  {label}: {', '.join(parts)}")
+                if step == "sources" and missing == [CHECK_ENDED]:
+                    print("  what is left: the screen of the sources, the score check and the job cards. Do not run the start command again")
                 if step == "accounts" and "computer.forms" in kept:
                     print(f"  the forms: {WAYS[settings.get('computer.forms')]}")
             again = [step for step, state, _, _ in found if state == REPEAT]
@@ -316,6 +337,8 @@ def main(args):
                 settings.set(f"setup-state.steps.{rest[0]}", LATER)
             else:
                 settings.clear(f"setup-state.steps.{rest[0]}")
+                if rest[0] == "sources":
+                    settings.set(CHECK_ENDED, datetime.date.today().isoformat())
             print(f"{rest[0]}: {OPEN if command == 'later' else 'the mark is removed'}")
             used = measure(rest[0])
             print(f"tokens of this step since the last measure: {NOT_MEASURED if used is None else used}")

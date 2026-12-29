@@ -8,10 +8,12 @@ with robots.fetch(url, covered(...)).
 Python:   load(pack)                        the sources of a pack; SourcesError when the file has a problem
           problems(items)                   the problems of the form: field names, never a value
           on(status), allowed_access(status), expired(status), shown(status)
-          switch(source, reader, value)     the switch of the user for one reader type
+          switch(source, reader, value)     the switch of the user for one source, with each reader type of it
+          switched_off(source)              True when the user switched the source off
           not_read(items)                   the list: (host, reader type), one entry for each pair
           may_open(items, url, reader)      False when the host is on the list for this reader type
-          page_open(items, url)             True when the page reader may ask for the page of one job on the host
+          user_off(items, url)              True when the user switched the site of the address off
+          page_open(items, url, asked)      True when the page reader may ask for the page of one job on the host
           off(items, url)                   True when no reader type may open the host
           load_all()                        the sources of each pack of the user
           restricted(url)                   True for a host of one of the five sources
@@ -36,9 +38,13 @@ The file is <personal folder>/region/<pack>/sources.json. Setup writes it. One s
      "feed": {"kind": "json", ...},      only for a feed or a job API; it needs "name" (scripts/job_sources.py)
      "local": true,                      only for a source of the country; with no mark it is global
      "links_page": "https://...",         only for a website with a search by word: a page of the site with a link of that search
+     "place_address": "https://...",      only for a source with a search by place: the address with {place}, on the same host
      "platform": "...",                  only when sources on other hosts are one platform: they count as one
      "test": {"state": "works", ...},    the result of the test "a source works" (scripts/source_works.py)
      "default": true,                    only for a source of a shared pack that setup switches on by default
+     "field": "...",                     only for an employer of a shared pack: what the employer does
+     "no_fit": "...",                    only for an employer of a shared pack that does not fit the direction of the user:
+                                         the sign of the titles for which this holds (setup_sources.py fit). It gets no test
      "note": "...",                      only when the user must know more: what the source is for, a duty
      "status": {"pages": {"state": "forbidden",
                           "quote": "the deciding sentence, quoted",
@@ -54,7 +60,9 @@ The rules:
   off ("switched_on": false, shown as "allowed, switched off by the user"). Unclear and forbidden
   have a switch, and they are on only with the switch on. Setup writes the switch on for each
   source that it finds, with the mark "by_default" (the third group below), and the user can
-  switch each reader type of each source off and on by itself. The switch never changes the
+  switch each source off and on. One switch counts for the whole source: "off" closes each reader
+  type of it, and "on" opens the same ones again. A saved file where only one reader type is off
+  counts as off for the whole source. The switch never changes the
   state: "on by default" and "switched on by the user" never become "allowed". Blocked is off and
   has no switch. A reader type with no status is off and has no switch: setup reads the terms first.
 - One group is on by default: the readers of the five sources of RESTRICTED. Setup writes their
@@ -89,9 +97,11 @@ The rules:
 - The list is for what a search reads as a list: a feed, an API, a board, a list page. The
   page of one job is another case (page_open): the page reader asks for the ad page of a
   lead and for the page of a role in the weekly check on each host, also on the host of a
-  source that is off or that has a status for another reader type only. Two cases stay
-  closed: a host of one of the five sources follows the list for the reader type pages, and
-  a host that is blocked for pages gets no request. robots.txt decides after that.
+  source that has no reader or that has a status for another reader type only. Three cases
+  stay closed: a host of one of the five sources follows the list for the reader type pages,
+  a host that is blocked for pages gets no request, and a site that the user switched off
+  gets no request for a page that is only a link of another source. A link that the user
+  gives and the ad page of an application are open on such a site. robots.txt decides after that.
 - The list knows hosts and reader types. Which pages of an open host a reader reads (a search,
   a list page, one job page) is a rule of that reader.
 """
@@ -107,7 +117,9 @@ READERS = ("api", "pages", "browser", "alert", "connector", "hand")
 STATES = ("allowed", "unclear", "forbidden", "blocked")
 SWITCH = ("unclear", "forbidden")  # the states that the user can switch on
 TESTS = ("works", "fails", "needs a reader")  # the states of the test of a source
-OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default", "links_page")
+UNTESTED = ("adzuna",)  # the kinds of a feed whose reader never ran against the real service: it is off
+OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default", "links_page",
+            "field", "no_fit", "place_address")
 VALID_DAYS = 90
 RESTRICTED = ("linkedin", "indeed", "glassdoor", "xing", "arbeitsagentur")  # a part of the host name, between two dots
 NEVER_SAMPLED = ("linkedin",)  # of RESTRICTED: no agent in a browser reads the whole job list of such a site
@@ -176,18 +188,48 @@ def shown(status, today=None):
     return ", ".join(words)
 
 
+def no_reader(source):
+    """True for a source with no working reader: its test says so, or its reader is off in the system (UNTESTED).
+    It gets no request, so it is on no list of the sites that a search reads."""
+    test, feed = source.get("test"), source.get("feed")
+    return (isinstance(test, dict) and test.get("state") == "needs a reader") or (
+        isinstance(feed, dict) and feed.get("kind") in UNTESTED)
+
+
+def switched_off(source):
+    """True when the user switched this source off. Only the user writes the value false, and it counts for
+    the whole source: an older version saved it for one reader type and left the others on."""
+    return any(isinstance(status, dict) and status.get("switched_on") is False for status in source.get("status", {}).values())
+
+
+def _all_off(source):
+    """Switch each reader type of the source that is on to off."""
+    for status in source["status"].values():
+        if on(status):
+            status["switched_on"] = False
+            status.pop("by_default", None)
+
+
 def switch(source, reader, value):
-    """Set the switch of the user for one reader type of one source. The state stays."""
-    status = source.get("status", {}).get(_reader(reader))
+    """Set the switch of the user for one source. "off" switches off each reader type that is on. "on"
+    switches on the named reader type and each one that was switched off. The states stay."""
+    statuses = source.get("status", {})
+    status = statuses.get(_reader(reader))
     if not isinstance(status, dict):
         raise SourcesError("this reader type has no status: no switch")
-    if status.get("state") == "allowed":  # on with no switch: only the "off" of the user is saved
-        status.pop("switched_on", None) if value else status.update(switched_on=False)
-        return
-    if status.get("state") not in SWITCH:
+    if status.get("state") not in ("allowed", *SWITCH):
         raise SourcesError("this state has no switch")
-    status["switched_on"] = bool(value)
-    status.pop("by_default", None)  # from here on the switch is the act of the user
+    if not value:
+        _all_off(source)
+        status["switched_on"] = False
+        return
+    for one in statuses.values():
+        if one is status or one.get("switched_on") is False:
+            if one["state"] == "allowed":  # on with no switch: only the "off" of the user is saved
+                one.pop("switched_on", None)
+            else:
+                one["switched_on"] = True
+                one.pop("by_default", None)  # from here on the switch is the act of the user
 
 
 def _hosts(items):
@@ -235,19 +277,36 @@ def may_open(items, url, reader):
     return not any(r == reader and host.endswith("." + h) for h, r in not_read(items))
 
 
-def page_open(items, url):
+def user_off(items, url):
+    """True when the user switched the site of this address off. A source on exactly this host decides for
+    it, else a source on a host above it. A host with one more source that is on (two employers on
+    one host) is not off."""
+    hosts = {}
+    for source in items:
+        hosts.setdefault(_host(source.get("address")), []).append(source)
+    host = _host(url) or ""
+    near = [hosts[host]] if host in hosts else [found for h, found in hosts.items() if h and host.endswith("." + h)]
+    return any(any(map(switched_off, found))
+               and not any(on(status) for source in found if not switched_off(source) for status in source.get("status", {}).values())
+               for found in near)
+
+
+def page_open(items, url, asked=False):
     """True when the page reader may ask for the page of one job on this host: the ad page of a lead,
-    and the page of a role in the weekly check. The switch of a source decides what a search reads as
-    a list, and it closes no job page: so a lead of a source that is read by its API, by an agent in a
-    browser or by an alert email gets its ad text, and a role of a source that is off now is still
-    checked. Two cases are closed: a host of one of the five sources follows may_open() for the reader
-    type pages, and a host that is blocked for pages (or a name below it) gets no request. robots.txt
-    is asked after this by the page reader."""
+    and the page of a role in the weekly check. What a search reads as a list closes no job page: so a
+    lead of a source that is read by its API, by an agent in a browser or by an alert email gets its ad
+    text, and so does a lead on the host of a source that has no reader. Three cases are closed: a host
+    of one of the five sources follows may_open() for the reader type pages, a host that is blocked for
+    pages (or a name below it) gets no request, and a site that the user switched off gets none for a
+    page that is only a link of another source. asked: the user gave the link, or it is the ad of an
+    application: the switch of the user does not close it. robots.txt is asked after this by the page reader."""
     host = _host(url)
     if not host:
         return False
     if restricted(url):
         return may_open(items, url, "pages")
+    if not asked and user_off(items, url):
+        return False
     return not any((host == h or host.endswith("." + h))
                    and any(isinstance(s, dict) and s.get("state") == "blocked" for s in readers["pages"])
                    for h, readers in _hosts(items).items())
@@ -289,6 +348,8 @@ def _feed(feed):
     if not isinstance(feed, dict):
         return False
     if feed.get("kind") == "json":
+        if "by_hand" in feed and feed["by_hand"] is not True:
+            return False
         return all(isinstance(feed.get(f), str) and feed[f] for f in ("link", "title"))
     if feed.get("kind") == "rss":
         return (all(f not in feed or _expression(feed[f]) for f in ("company", "location", "deadline"))
@@ -353,6 +414,9 @@ def problems(items):
             "test": _test,
             "default": lambda v: v is True,
             "links_page": _host,
+            "field": lambda v: isinstance(v, str) and v.strip(),
+            "no_fit": lambda v: isinstance(v, str) and v.strip(),
+            "place_address": lambda v: "{place}" in str(v) and _host(v) and _host(v) == _host(source.get("address")),
         }
         for field, good in checks.items():
             if field not in source:
@@ -377,7 +441,21 @@ def load(pack):
         raise SourcesError(str(error)) from None
     if problems(items):
         raise SourcesError(f"the status file has a problem: run sources.py check {pack}")
+    for source in items:
+        if switched_off(source):  # a file of an older version can hold one status that is off beside one that is on
+            _all_off(source)
     return items
+
+
+def by_hand(urls):
+    """True when a program can open no address of a job, because each one is a link of a feed with the mark "by_hand":
+    robots.txt forbids it, and the user opens the page."""
+    try:
+        entries = load_all()
+    except SourcesError:
+        return False
+    marked = {_host(entry["address"]) for entry in entries if isinstance(entry.get("feed"), dict) and "by_hand" in entry["feed"]}
+    return bool(urls) and marked.issuperset(map(_host, urls))
 
 
 def load_all():

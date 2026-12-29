@@ -4,6 +4,9 @@
 Commands:
   setup_targets.py propose         check the proposal (JSON on standard input) and keep it as a proposal
   setup_targets.py show            the proposal, for the screen
+  setup_targets.py remove TITLE [TITLE...]   the user does not want these titles: take them out of the proposal
+  setup_targets.py search TITLE [TITLE...]   a search asks for these titles too: add them to the titles of the
+                                   proposal. With each of the two, the number of each level stays as it is
   setup_targets.py accept [--over] after the "ok" of the user: save the titles, the levels and the tracks in
                                    the profile, and make the title list. --over: after the "ok" for an edited file
   setup_targets.py exclude LEVEL,LEVEL|none   save the levels that the user takes no job of, by their numbers in
@@ -26,14 +29,46 @@ A level is a number, and a higher number is more senior. The words are in the la
 The part unwanted_titles is optional. A title, a title word and a level word are in the language of the
 ads. The line of a track is in the chat language of the user, as the scoring rules are: the user reads both.
 
+One full proposal, with invented values:
+  {"titles": ["Lagerleiter",
+              "Teamleiter Lager"],
+   "title_words": ["Lager", "Logistik"],
+   "levels": [{"level": 0, "words": ["Helfer"]},
+              {"level": 1, "words": ["Teamleiter"]},
+              {"level": 2, "words": ["Lagerleiter"]}],
+   "tracks": {"Lagerleitung": "The lead of a warehouse, with staff", "Teamleitung": "The lead of one shift or team"},
+   "title_list": {"Lagerleitung": ["Lagerleiter", "Lagerleitung"],
+                  "Teamleitung": ["Teamleiter Lager", "Teamleitung Logistik"]},
+   "unwanted_titles": ["Lagerhelfer"]}
+
+How a title is compared, with no difference between small and capital letters:
+- A title word fits a part of a word: "Lager" keeps the ad "Lagerist". A title word in capital letters
+  only, such as "IT", fits a whole word.
+- An unwanted title fits whole words: "Leiter Logistik" drops the ad "Leiter Logistik (m/w/d)", and it
+  keeps "Lagerleiter Logistik". A target title or a title of the title list in the title of the ad wins.
+- A level word fits whole words, also in its plural, its female form and a short form: "addetto" finds "addetti" and
+  "addetto/a", "Mitarbeiter" finds "Mitarbeiterin". The screen shows one form of a word. The highest level word of a title counts. A title with no level word has
+  level 0, and an excluded level does not drop it.
+How many days a search looks back: the daily search 3 days, the weekly search 8 days. The first search of
+the user looks back 30 days (profile.search.first_days). In setup it is a daily search. An older ad stays
+when it names a closing date that has not passed. The test of a source in the sources step has no first day: an address with
+{days} gets 30.
+
 The rules:
 - `propose` writes the proposal file only. The profile and the title list change with `accept`:
   in setup, the user reads the titles and the title list on one screen.
 - Each target title holds one of the title words, so no reader drops a title that the user wants. A title of
   the title list that holds none of them is added to the title words as it is.
-- `accept` saves the titles that the user does not want (profile.targets.unwanted_titles) and adds them
-  to the skip words of the title filter (profile.targets.skip_words). A title of an older accept leaves
-  the skip words. No target title holds an unwanted title.
+- `accept` saves the titles that the user does not want (profile.targets.unwanted_titles). The title filter
+  drops an ad with such a title: it compares whole words, and a target title or a title of the title list in the title of the ad wins
+  (scripts/fetch_ats.py, unwanted()). No target title is an unwanted title. `propose` takes an unwanted title
+  out of the title words and the title list: no list of the screen shows it as a wanted one.
+- A removal takes this one title only: no other title that holds its words, and no word of a title level.
+  `remove` and `propose` name the similar titles that stay.
+- A title of the title list is never of a lower level than the lowest target title of its track. `propose` leaves
+  such a title out and names it. A title with no level word stays.
+- A search by title asks a job site for the target titles only. `show` names each title of the title list that no
+  search asks for, so that the user can add it with `search`.
 - `accept` saves the senior level (profile.targets.senior_level): the highest level of a title that the
   user wants, not the highest level of the list. It prints the level, and the user is asked nothing.
 - The scoring rules are text with these parts: "## The person", "## High fit", "## Medium fit",
@@ -55,6 +90,7 @@ import sys
 sys.dont_write_bytecode = True
 import fetch_ats  # noqa: E402
 import job_aliases  # noqa: E402
+import job_flags  # noqa: E402
 import job_levels  # noqa: E402
 import job_scorer  # noqa: E402
 import settings  # noqa: E402
@@ -129,13 +165,32 @@ def checked(data):
     if not isinstance(lists, dict) or sorted(lists) != sorted(tracks):
         raise TargetsError("the part title_list of the proposal does not hold each track of the part tracks, and no other")
     unwanted = _texts(data["unwanted_titles"], "unwanted_titles") if data.get("unwanted_titles") else []
-    if any(job_levels.fold(gone) in job_levels.fold(title) for gone in unwanted for title in titles):
-        raise TargetsError("the part unwanted_titles of the proposal: a target title holds one of these titles, "
-                           "so the title filter drops the ads of a title that the user wants")
-    lists = {name: _texts(lists[name], "title_list") for name in tracks}
-    alone = [title for found in lists.values() for title in found if not fetch_ats.on_track(title, words, [])]
+    kept = lambda texts: [text for text in texts if job_levels.fold(text) not in named]  # noqa: E731
+    named = {job_levels.fold(title) for title in unwanted}
+    if any(job_levels.fold(title) in named for title in titles):
+        raise TargetsError("the part unwanted_titles of the proposal: one of these titles is a target title too")
+    # A title that the user removed is no title and no title word: the title filter drops its ads. A level word stays.
+    words = kept(words)
+    lists = {name: kept(_texts(lists[name], "title_list")) for name in tracks}
+    if not all(lists.values()):
+        raise TargetsError("the part unwanted_titles of the proposal: a track of the part title_list "
+                           "holds no other title. Give it a title that the user wants, or leave the track out")
+    alone = [title for found in (titles, *lists.values()) for title in found if not fetch_ats._holds(title, words)]
     return {"titles": titles, "title_words": words + list(dict.fromkeys(alone)), "levels": levels, "unwanted_titles": unwanted,
             "tracks": {name: text.strip() for name, text in tracks.items()}, "title_list": lists}
+
+
+def _lower(data):
+    """{track: its titles that name a lower level than the lowest target title of the track}. A track that repeats no
+    target title is compared with the lowest of all target titles, and it keeps its titles when each one is lower."""
+    def level(title):
+        return max((entry["level"] for entry in data["levels"] for word in entry["words"] if job_levels.named(word, title)), default=None)
+    asked, out = {job_levels.fold(title) for title in data["titles"]}, {}
+    for track, titles in data["title_list"].items():
+        floor = min(level(title) or 0 for title in [title for title in titles if job_levels.fold(title) in asked] or data["titles"])
+        low = [title for title in titles if job_levels.fold(title) not in asked and level(title) is not None and level(title) < floor]
+        out[track] = low if len(low) < len(titles) else []
+    return out
 
 
 def propose(text):
@@ -144,9 +199,56 @@ def propose(text):
     except ValueError:
         raise TargetsError("the proposal is not JSON") from None
     data = checked(given)
+    lower = _lower(data)
+    named = list(dict.fromkeys(title for titles in lower.values() for title in titles))
+    if named:
+        data = checked({**given, "title_list": {name: [title for title in titles if title not in lower[name]]
+                                                for name, titles in data["title_list"].items()}})
     os.makedirs(os.path.dirname(proposal_path()), exist_ok=True)
     job_aliases._dump(job_aliases.Path(proposal_path()), data)
-    return data, len(data["title_words"]) - len(given["title_words"])
+    return data, len(data["title_words"]) - len(given["title_words"]), [
+        *([f"Left out of the title list, because they name a lower level than their track: {', '.join(named)}. "
+           "`search \"<title>\"` adds one that the user asks for"] if named else []), *_effects(data)]
+
+
+def _all(data):
+    """Each title and each word of the lists of a proposal, one time."""
+    return list(dict.fromkeys([*data["titles"], *data["title_words"], *(word for entry in data["levels"] for word in entry["words"]),
+                               *(title for found in data["title_list"].values() for title in found)]))
+
+
+def _effects(data):
+    """The line for the user about the unwanted titles: the similar titles that stay."""
+    gone = [job_levels.fold(title) for title in data["unwanted_titles"]]
+    left = list(dict.fromkeys([*data["titles"], *data["title_words"], *(title for found in data["title_list"].values() for title in found)]))
+    # similar: the title holds the first four letters of each longer word of the unwanted title
+    starts = [parts for parts in ([word[:4] for word in title.split() if len(word) > 3] for title in gone) if parts]
+    similar = [title for title in left if any(all(start in job_levels.fold(title) for start in parts) for parts in starts)]
+    return [f"Similar titles stay: {', '.join(similar)}. Name one of them to remove it too"] if similar else []
+
+
+def edit(command, names):
+    """Remove titles from the waiting proposal, or add titles that a search asks for. Nothing else changes: each
+    other title and each word of a level stays."""
+    before, named = _proposal(), {job_levels.fold(name) for name in names}
+    if "" in named:
+        raise TargetsError("a title is empty")
+    others = lambda texts: [text for text in texts if job_levels.fold(text) not in named]  # noqa: E731
+    data = {**before, "titles": others(before["titles"]), "unwanted_titles": others(before["unwanted_titles"])}
+    if command == "remove":
+        known = {job_levels.fold(title) for title in _all(before)}
+        strange = [name for name in names if job_levels.fold(name) not in known]
+        if strange:
+            raise TargetsError(f"not removed, no list of the proposal holds this title: {', '.join(strange)}")
+        if not data["titles"]:
+            raise TargetsError("not removed: no title is left that a search asks for. Add one first with `search`")
+        data["unwanted_titles"] += names
+    else:
+        data["titles"] += names
+        data["title_words"] = before["title_words"] + [name for name in names if not fetch_ats._holds(name, before["title_words"])]
+    data = checked(data)
+    job_aliases._dump(job_aliases.Path(proposal_path()), data)
+    return _effects(data) if command == "remove" else []
 
 
 def _proposal():
@@ -160,7 +262,12 @@ def _proposal():
 def show():
     data = _proposal()
     lines = [f"titles: {', '.join(data['titles'])}", f"title words (one of these words in the title of an ad is enough): {', '.join(data['title_words'])}", "title levels:"]
-    lines += [f"- {entry['level']}: {', '.join(entry['words'])}" for entry in sorted(data["levels"], key=lambda e: e["level"])]
+    lines += [f"- {entry['level']}: {', '.join(job_levels.short(entry['words']))}" for entry in sorted(data["levels"], key=lambda e: e["level"])]
+    asked = {job_levels.fold(title) for title in data["titles"]}
+    left = list(dict.fromkeys(title for found in data["title_list"].values() for title in found if job_levels.fold(title) not in asked))
+    if left:
+        lines.insert(1, f"near titles that no search by title asks for: {', '.join(left)}. An ad with such a title is kept when "
+                        "a search for one of the titles above finds it. Name a title of this line to search for it too")
     for track, text in data["tracks"].items():
         lines += [f"track {track}: {text}", f"- {', '.join(data['title_list'][track])}"]
     return lines + ([f"titles that you do not want: {', '.join(data['unwanted_titles'])}"] if data["unwanted_titles"] else [])
@@ -184,10 +291,10 @@ def accept(over=False, now=None):
     settings.clear("profile.targets.tracks")  # a track of an older accept does not stay
     for track, text in data["tracks"].items():
         settings.set(f"profile.targets.tracks.{track}", text)
-    # The titles that the user removed: the title filter of each reader drops them with the skip words. A title
-    # of an older accept leaves the skip words, and a word that another work saved there stays.
+    # A profile of an older version holds the unwanted titles in the skip words too: they leave that list, because
+    # a skip word is also found in a part of a word. A word that another work saved there stays.
     old, new = _optional("profile.targets.unwanted_titles"), data["unwanted_titles"]
-    skip = [word for word in _optional("profile.targets.skip_words") if word not in old and word not in new] + new
+    skip = [word for word in _optional("profile.targets.skip_words") if word not in old and word not in new]
     for name, value in (("unwanted_titles", new), ("skip_words", skip)):
         settings.set(f"profile.targets.{name}", value) if value else settings.clear(f"profile.targets.{name}")
     # A senior role is a role at the highest level of a title that the user wants, not at the highest level of the list.
@@ -202,7 +309,7 @@ def accept(over=False, now=None):
 
 def excluded_line():
     """The excluded levels with their words, in one line for the user."""
-    out = [f"{entry['level']} ({', '.join(entry['words'])})" for entry in sorted(job_levels._list(), key=lambda e: e["level"])
+    out = [f"{entry['level']} ({', '.join(job_levels.short(entry['words']))})" for entry in sorted(job_levels._list(), key=lambda e: e["level"])
            if entry["level"] in job_levels.excluded_levels()]
     return f"excluded levels: {', '.join(out)}. A job of such a level gets no job card" if out else "excluded levels: none"
 
@@ -233,8 +340,9 @@ def pay(answer):
     for name, value in (("amount", amount), ("currency", currency.upper()), ("period", period)):
         settings.set(f"{FLOOR}.{name}", value)
     _record("the lowest pay is saved")
-    return (f"saved: {FLOOR}. Say to the user: a pay that an ad states for one month counts "
-            f"{job_scorer.payments_year()} times for one year, by the rule of the region")
+    count, meaning = job_scorer.payments()
+    return (f"saved: {FLOOR}. Say to the user: a pay that an ad states for one month counts {count} times for one year. "
+            f"{meaning.rstrip('.')}. An ad that names its own number of payments counts with that number")
 
 
 def _accepted():
@@ -293,13 +401,17 @@ def main(args, stdin=None):
         return 0
     try:
         if command == "propose" and not rest:
-            data, added = propose((stdin or sys.stdin).read())
+            data, added, effects = propose((stdin or sys.stdin).read())
             print(f"kept as a proposal: {len(data['titles'])} titles, {len(data['levels'])} title levels, "
                   f"{len(data['tracks'])} tracks. Nothing is saved before `accept`")
             if added > 0:
                 print(f"{added} titles of the title list held none of the title words: each one is a title word now")
+            print("".join(line + "\n" for line in effects), end="")
         elif command == "show" and not rest:
             print("\n".join(show()))
+        elif command in ("remove", "search") and rest:
+            effects = edit(command, rest)
+            print("\n".join([*show(), *effects]))
         elif command == "accept" and rest in ([], ["--over"]):
             senior = accept(over=bool(rest))
             print("accepted the titles: the profile holds the titles, the title words, the title levels and the tracks, "
@@ -309,7 +421,8 @@ def main(args, stdin=None):
         elif command == "exclude" and len(rest) == 1 and re.fullmatch(r"none|\d+(,\d+)*", rest[0]):
             print(exclude(rest[0]))
         elif command == "places" and not rest:
-            print(f"places: {', '.join(settings.get('profile.places'))}. A job whose ad names another place gets no job card, "
+            wider = job_flags._towns() and "The towns around a town of yours count too. " or ""
+            print(f"places: {', '.join(settings.get('profile.places'))}. {wider}A job that its ad ties to a place outside them gets no job card, "
                   "and a job that its source lists for another country is not read")
         elif command == "pay" and (rest == ["skip"] or len(rest) == 3):
             print(pay(rest))

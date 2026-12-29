@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -107,6 +108,17 @@ class Start(Case):
         for args in ((), ("start", "a", "b", "c"), ("rule", PACK), ("no-such-command",)):
             self.assertEqual(self.run_tool(*args).returncode, 2, args)
 
+    def test_the_help_holds_one_full_rule_and_the_names_of_the_values_of_each_topic(self):
+        head = builder.__doc__
+        rule = json.loads(head.split("letter_counts JSON\n")[1].split("\n\n")[0])
+        names = {topic: list(entry["values"]) for topic, entry in builder.defaults()["rules"].items() if entry.get("values")}
+        self.assertEqual(sorted(rule["values"]), sorted(names["letter_counts"]))
+        for name, value in rule["values"].items():
+            settings.rule_value(name, value)
+        lines = head.split("takes no value:\n")[1].split("\nThe topics of COUNTED: ")
+        self.assertEqual({line.split()[0]: line.split(None, 1)[1].split(", ") for line in lines[0].splitlines()}, names)
+        self.assertEqual(lines[1].split(".\n")[0], ", ".join(builder.COUNTED))
+
     def test_a_name_that_is_no_pack_is_refused(self):
         self.assertEqual(self.run_tool("start", "../north").returncode, 1)
 
@@ -121,6 +133,49 @@ class Fetch(Case):
         self.assertEqual(builder.fetch(PACK, SCHOOL, check=check), (200, "The text."))
         self.assertEqual(check.asked, [SCHOOL])
         self.assertEqual(builder.read_links(PACK), {SCHOOL})
+
+    def test_pages_of_different_sites_are_read_at_the_same_time_and_those_of_one_site_one_after_the_other(self):
+        builder.start(PACK, "NO", TODAY)
+        met, busy = threading.Barrier(2, timeout=10), []
+
+        def read(url, *more):
+            site = url.split("/")[2]
+            self.assertNotIn(site, busy)  # never two requests to one site at the same time
+            busy.append(site)
+            if url in (SERVICE, SCHOOL):
+                met.wait()  # it goes on only when the other site is read at the same time
+            busy.remove(site)
+            if url == EMPLOYER:
+                raise job_fetch.ReadError(job_fetch.NO_ANSWER)
+            return "The advice of " + url
+        check = pages()
+        check.read = read
+        lines, count = builder.fetch_many(PACK, [SERVICE, SCHOOL, SCHOOL_TWO, EMPLOYER], check)
+        self.assertEqual(count, 3)
+        self.assertEqual([line.split(": ")[0] for line in lines], [SERVICE, SCHOOL, SCHOOL_TWO, EMPLOYER])
+        self.assertIn(job_fetch.NO_ANSWER, lines[3])  # one page with no answer stops no other page
+        with open(lines[2].split("in the file ")[1], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "The advice of " + SCHOOL_TWO)
+        self.assertEqual(builder.read_links(PACK), {SERVICE, SCHOOL, SCHOOL_TWO})
+        settings.set(f"region.{PACK}.run.state", "ended")
+        builder.start(PACK, "NO", TODAY)
+        self.assertFalse(os.path.exists(lines[2].split("in the file ")[1]))  # a new run begins with no page
+
+    def test_two_sites_that_refuse_at_the_same_time_are_both_stopped_for_the_run(self):
+        builder.start(PACK, "NO", TODAY)
+        lines, count = builder.fetch_many(PACK, [SERVICE, SCHOOL, SCHOOL_TWO, EMPLOYER], pages(error=job_fetch.Blocked("refused")))
+        self.assertEqual((len(lines), count), (4, 0))
+        self.assertLessEqual({"service-one", "school-one", "employer-one"}, set(settings.get(f"region.{PACK}.run.stopped").split()))
+
+    def test_a_page_of_the_region_has_a_short_time_and_a_command_has_a_most_of_pages(self):
+        builder.start(PACK, "NO", TODAY)
+        seen = []
+        with mock.patch.object(job_fetch, "crawl4ai", lambda url, timeout: seen.append(timeout) or (200, url, "The text.")), \
+                mock.patch.object(job_fetch, "make_check", lambda items, readers: mock.Mock(read=lambda url: readers["crawl4ai"](url)[2])):
+            self.assertEqual(builder.fetch(PACK, SCHOOL), (200, "The text."))
+        self.assertEqual(seen, [builder.PAGE_TIME])
+        self.assertEqual(self.run_tool("fetch", PACK, *[SCHOOL, "university"] * (builder.MANY + 1)).returncode, 2)
+        self.assertEqual(self.run_tool("fetch", PACK, SCHOOL, "university", SERVICE, "jobs").returncode, 1)  # no such kind: nothing is read
 
     def test_the_fetch_gives_the_main_text_of_a_page_only(self):
         page = ("[To the text](https://school-one/a#text)\n* [One](https://school-one/)\n* [Two](https://school-one/2) | "
@@ -213,28 +268,39 @@ class Rule(Case):
 
     def test_two_sources_that_do_not_agree_are_one_question_with_the_two_versions(self):
         self.read(SERVICE, SCHOOL)
-        entry = {"rule": "A CV has one page.", "links": [SERVICE, SCHOOL], "other": "A CV has two pages."}
-        self.assertEqual(builder.rule(PACK, "cv_length", entry), "not confirmed")
-        self.assertEqual(self.rules()["cv_length"], {**entry, "state": "not confirmed"})  # version 1 is used
+        entry = {"rule": "Send no certificate.", "links": [SERVICE, SCHOOL], "other": "Send each certificate."}
+        self.assertEqual(builder.rule(PACK, "certificates", entry), "not confirmed")
+        self.assertEqual(self.rules()["certificates"], {**entry, "state": "not confirmed"})  # version 1 is used
         self.assertEqual(self.problems(), [])
         lines = builder.screen(PACK)
         self.assertEqual(lines[0], builder.TWO_VERSIONS)
         # The rule is shown one time, as its question, with its name in plain words.
-        self.assertEqual(lines[1], "Question 1: The length of a CV. Version 1: A CV has one page. Version 2: A CV has "
-                                   f"two pages. Which one do you want? (1 / 2) Sources: {SERVICE}, {SCHOOL}")
-        self.assertEqual("\n".join(lines).count("A CV has one page."), 1)
+        name = builder.setup_pack.plain("certificates")
+        self.assertEqual(lines[1], f"Question 1: {name}. Version 1: Send no certificate. Version 2: Send each "
+                                   f"certificate. Which one do you want? (1 / 2) Sources: {SERVICE}, {SCHOOL}")
+        self.assertEqual("\n".join(lines).count("Send no certificate."), 1)
         said = self.run_tool("rule", PACK, "paper", json.dumps({"rule": "A4.", "links": [SERVICE, SCHOOL], "other": "Letter."}))
         self.assertIn("two versions are saved, and the user chooses one", said.stdout)
         self.assertEqual(self.run_tool("choose", PACK, "paper", "1").returncode, 0)  # version 1 stays, and the second one goes
         self.assertEqual(self.rules()["paper"], {"rule": "A4.", "links": [SERVICE, SCHOOL], "state": "confirmed"})
-        self.assertEqual(self.run_tool("choose", PACK, "cv_length", "3").returncode, 1)
-        done = self.run_tool("choose", PACK, "The length of a CV", "2")  # the name of the rule as its question shows it
+        self.assertEqual(self.run_tool("choose", PACK, "certificates", "3").returncode, 1)
+        done = self.run_tool("choose", PACK, name, "2")  # the name of the rule as its question shows it
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.rules()["cv_length"], {"rule": "A CV has two pages.", "links": [SERVICE, SCHOOL], "state": "confirmed"})
+        self.assertEqual(self.rules()["certificates"], {"rule": "Send each certificate.", "links": [SERVICE, SCHOOL], "state": "confirmed"})
         self.assertNotIn(builder.TWO_VERSIONS, builder.screen(PACK))
-        self.assertEqual(self.run_tool("choose", PACK, "cv_length", "1").returncode, 1)  # one version is left
+        self.assertEqual(self.run_tool("choose", PACK, "certificates", "1").returncode, 1)  # one version is left
         with self.assertRaises(builder.SetupError):
             builder.rule(PACK, "paper", {"rule": "A4.", "links": [SERVICE, SCHOOL], "other": " "})
+
+    def test_two_counts_that_do_not_agree_are_one_rule_and_no_question(self):
+        self.read(SERVICE, SCHOOL)
+        entry = {"rule": "A CV has 1 to 2 pages.", "links": [SERVICE, SCHOOL], "other": "A CV has 1 to 3 pages."}
+        for topic in ("cv_length", "letter_length", "letter_counts", "skills"):
+            with self.assertRaisesRegex(builder.SetupError, "a document that follows both"):
+                builder.rule(PACK, topic, entry)
+        one = {"rule": "A CV has 1 to 2 pages. One source permits 3.", "links": [SERVICE, SCHOOL]}
+        self.assertEqual(builder.rule(PACK, "cv_length", one), "confirmed")  # the same two sources, with one text
+        self.assertNotIn(builder.TWO_VERSIONS, builder.screen(PACK))
 
     def test_two_links_of_one_host_give_the_careful_default_with_the_mark(self):
         self.read(SCHOOL, SCHOOL_TWO)
@@ -528,7 +594,7 @@ class Defaults(unittest.TestCase):
             self.assertIn(words, new)
         # A conflict that the career of the user decides is no question: the session takes the version that fits
         # and says which one and why. A question stays only for a real choice.
-        for words in ("When the career of the user decides", "say in one sentence which version you took and why",
+        for words in ("When one document can follow both versions", "When the career of the user decides", "say in one sentence which version you took and why",
                       "Ask only when both versions fit this user", "before you show the screen"):
             self.assertIn(words, new)
         # The tool prints a conflict one time, as its question, and each rule with its name in plain words.
@@ -537,7 +603,8 @@ class Defaults(unittest.TestCase):
             self.assertIn(words, new)
         with open(os.path.join(ROOT, ".claude", "commands", "setup-region.md"), encoding="utf-8") as f:
             command = f.read()
-        for words in ("One version holds one rule", "say that group in the text of the version"):
+        for words in ("One version holds one rule", "say that group in the text of the version",
+                      "only when no document can follow both versions", "The four topics of a count take no second version"):
             self.assertIn(words, command)
 
 
@@ -682,7 +749,7 @@ class Screen(Case):
         # No line starts with the name of a topic as the file saves it, and no line gives a value with its name there.
         for line in lines:
             self.assertNotRegex(line, r"^- [a-z]+(_[a-z]+)*:|\([a-z_]+ = ", line)
-        self.assertIn("(4 lines of skills at most, 6 skills at most in one line)", done.stdout)
+        self.assertNotIn("(4 lines of skills at most", done.stdout)  # the text of the rule holds the two numbers
         self.assertEqual(lines[2], builder.NO_SOURCE)
         self.assertTrue(lines[1].endswith(f" Sources: {SCHOOL}, {SCHOOL_TWO}"))  # each rule with its links
         self.assertEqual(len(lines), 3 + len(builder.TOPICS) - 2 + 2)
@@ -724,6 +791,10 @@ class Screen(Case):
         table = builder.defaults()
         self.assertNotEqual(table["values"]["date_format"], "%Y-%m-%d")
         self.assertNotIn("year-month-day", table["rules"]["date_form"]["rule"])
+        for pack, count in (("nl", "12"), ("at", "14")):  # the payments of one year are those of the country
+            builder.start(pack, pack.upper(), today=TODAY)
+            builder.end(pack, today=TODAY)
+            self.assertEqual(settings.get(f"region.{pack}.rules")["salary"]["values"]["payments_year"], count)
         codes = [code for group in table["by_country"]["date_format"].values() for code in group]
         self.assertEqual(len(codes), len(set(codes)))  # a country has one date form
 

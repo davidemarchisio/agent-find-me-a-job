@@ -40,6 +40,7 @@ import board  # noqa: E402
 import limits  # noqa: E402
 import settings  # noqa: E402
 import tracker  # noqa: E402
+import update  # noqa: E402
 
 SESSION = "apply"  # the name of the tmux session
 OPTION = "@afmaj_card"  # the pane of a session holds the number of its card in this option
@@ -122,10 +123,10 @@ def words(card, test=False):
 
 def command(card, test=False):
     """The command line of one session, as one text for tmux."""
-    line = [_tool("claude"), *words(card, test)]
+    variables = [f"{update.NO_LOOK}=1"]
     if os.environ.get(settings.VARIABLE):  # a pane gets the variables of the tmux server, not of this command
-        line = ["env", f"{settings.VARIABLE}={settings.path('my')}", *line]
-    return shlex.join(line)
+        variables.append(f"{settings.VARIABLE}={settings.path('my')}")
+    return shlex.join(["env", *variables, _tool("claude"), *words(card, test)])
 
 
 def choose(ids, cards, running):

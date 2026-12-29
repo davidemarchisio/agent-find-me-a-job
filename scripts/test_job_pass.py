@@ -414,6 +414,16 @@ class Ads(Case):
         self.run_pass([src("s", [lead(jd=None)])], sc, fetch=lambda u: (200, PAGE))
         self.assertEqual((self.rows()[0]["status"], len(sc.seen)), ("open", 1))
 
+    def test_a_link_to_a_site_that_the_user_switched_off_keeps_its_role_and_says_so_and_a_link_of_the_user_is_read(self):
+        def closed(url):
+            raise PermissionError(job_pass.job_fetch.SITE_OFF)
+        closed.asked = lambda url: (200, PAGE)
+        self.run_pass([src("s", [lead(title="Linked", jd=None)]), src(job_pass.HAND, [lead(title="By hand", jd=None)])], FakeScorer(), fetch=closed)
+        rows = {r["title"]: r for r in self.rows()}
+        self.assertEqual((rows["Linked"]["status"], rows["Linked"]["drop_reason"]), ("no_jd", f"ad page not read: {job_pass.job_fetch.SITE_OFF}"))
+        self.assertEqual(json.loads(rows["Linked"]["urls"]), [lead(title="Linked")["url"]])
+        self.assertEqual(rows["By hand"]["status"], "open")
+
     def test_a_lead_with_no_ad_and_no_address_is_no_jd(self):
         self.run_pass([src("s", [lead(jd=None, url=None)])], FakeScorer())
         self.assertEqual(self.rows()[0]["status"], "no_jd")
@@ -903,6 +913,27 @@ class Pay(Case):
             self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["flags"],
                              ['pay: the ad states only a lowest pay, and it is below yours (the ad says: "ab EUR 2.535 im Monat")'])
 
+    def test_an_ad_that_states_its_pay_after_tax_is_kept_with_a_flag(self):
+        for stated in ("1.500 - 1.600 euro netti al mese", "1.600 EUR netto im Monat", "1.600 € netti"):
+            jd = f"Teamleitung Lager. Il lavoro offre {stated}."
+            for wrong in ({"pay_top": 19200}, {}):
+                self.set("delete from jobs")
+                asked = []
+
+                def scorer(jds):  # the first answer drops the job, and it is refused; the one more try scores it
+                    asked.append(len(jds))
+                    hard = {"quote": f"Il lavoro offre {stated}", "why": "the pay is too low", **wrong}
+                    keep = {**answer(), "pay_net": True, "card": {"contact": "", "pay": stated, "relocation": ""}}
+                    return [{"hard_requirement": hard} if len(asked) == 1 else keep for _ in jds]
+                cards = self.run_pass([src("s", [lead(title="Teamleitung Lager", jd=jd)])], scorer)
+                self.assertEqual((titles(cards), asked), (["Teamleitung Lager"], [1, 1]), stated)
+                self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["flags"], [f'{job_pass.NET_PAY} (the ad says: "{stated}")'])
+        for text in ("28.000 EUR und nette Kollegen", "30.000 EUR for a .NET developer", "", None):
+            self.assertFalse(job_pass.job_flags.net_pay(text), text)
+        self.assertEqual(job_pass._pay_flag({"pay_net": True}, "1.600 EUR in mano"), {"flag": job_pass.NET_PAY, "quote": "1.600 EUR in mano"})
+        both = {"quote": "1.900 euro lordi, circa 1.500 euro netti", "why": "the pay is too low", "pay_top": 22800}
+        self.assertIsNone(job_pass.verify({"hard_requirement": both}, f"Lager. {both['quote']}."))  # the pay before tax is judged
+
     def test_a_hard_requirement_with_a_lowest_amount_that_is_no_pay_drops_the_job(self):
         # the user has a lowest pay: an amount after "at least" is a pay only when the sentence speaks of money
         for quote, why in (("at least 1000 hours of SAP experience", "the person never worked with SAP"),
@@ -1079,6 +1110,17 @@ class ExcludedLevel(Case):
         self.assertIn("from the title only", row["drop_reason"])
         self.assertEqual(len(sc.seen), 2)  # the scorer got both ads
 
+    def test_an_ad_with_no_text_of_an_excluded_level_is_not_opened_and_not_saved(self):
+        asked = []
+        def page(url):  # noqa: E306
+            asked.append(url)
+            return 200, "<p>We lead the warehouse team.</p>" * 40
+        found = [lead(title="Schichtleiter Lager", jd=None), lead(title="Lagerleiter", jd=None)]
+        self.run_pass([src("s", found)], FakeScorer(default=95), fetch=page)
+        self.assertEqual((list(self.status()), len(asked)), (["Lagerleiter"], 1))
+        self.run_pass([src(job_pass.HAND, found[:1])], FakeScorer(default=95), fetch=page)  # a job by hand: the user chose it
+        self.assertEqual((sorted(self.status()), len(asked)), (["Lagerleiter", "Schichtleiter Lager"], 2))
+
     def test_the_level_and_the_flags_come_from_the_text_of_the_ad(self):
         # Three ads whose title says one thing and whose text says another one.
         remote, small, big = ("Lagerleiter. Sitz in Kiel. Diese Stelle ist zu 100 Prozent remote.",
@@ -1200,6 +1242,15 @@ class Sweep(Case):
         self.run_pass([src("s", [a, b, {**b, "url": SITE + "two-b"}])], FakeScorer())
         self.swept({SITE + "two-a": (404, ""), SITE + "two-b": (200, "Apply now")})  # the address of a raises
         self.assertEqual([r["status"] for r in self.rows()], ["open", "open"])
+
+    def test_the_sweep_reads_the_page_of_a_job_by_hand_as_a_link_of_the_user(self):
+        self.run_pass([src("s", [lead(title="Linked")]), src(job_pass.HAND, [lead(title="By hand")])], FakeScorer())
+
+        def check(url):
+            raise PermissionError(job_pass.job_fetch.SITE_OFF)
+        check.asked = lambda url: (410, "")
+        job_pass.run_pass(self.db, [], FakeScorer(), set(), NOW, sweep=check, fetch=no_page, limits={})
+        self.assertEqual(self.status(), {"Linked": "open", "By hand": "expired"})
 
     def test_a_closed_word_in_script_data_does_not_count(self):
         leads = [lead(title="Data"), lead(title="Hidden"), lead(title="Shut"), lead(title="Empty"), lead(title="Error")]

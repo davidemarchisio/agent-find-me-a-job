@@ -6,6 +6,8 @@ Python:  check = make_check(items)    items: the sources of the pack, from sourc
          check.read(url)              the text as Markdown through a browser: the local crawl4ai
          check.read(url, "jina")      the same through the outside service: the reader of a list page
          check.allowed(url)           raises when the address must not be read
+         check.asked                  the same reader for a link that the user gave and for the ad of an
+                                      application: a site that the user switched off is open for it
 Command: python3 scripts/job_fetch.py read URL     print the text of one page, as Markdown
          python3 scripts/job_fetch.py status URL   one plain request: print its status and its text
          Exit 3: the address is forbidden or blocked. Each address gets a line in the file
@@ -23,11 +25,12 @@ The rules:
   network or of this computer. The connected address is tested again before the request
   is sent, because a name can give a new address the second time.
 - The page of one job is read on each public host: the ad page of a lead, and the page of a
-  role in the weekly check. The switch of a source closes no job page, so a lead of a source
-  that an API, an agent in a browser or an alert email gave gets its ad text. Two cases are
-  refused (sources.page_open): a host of one of the five sources with no reader that is on
-  for its pages, and a host that is blocked for the reader type pages. No host has an
-  exception in this file.
+  role in the weekly check. A lead of a source that an API, an agent in a browser or an alert
+  email gave gets its ad text. Three cases are refused (sources.page_open): a host of one of
+  the five sources with no reader that is on for its pages, a host that is blocked for the
+  reader type pages, and a site that the user switched off (SITE_OFF). The last one is open
+  for a link that the user gave and for the ad of an application: check.asked, and the
+  commands read and status of this file. No host has an exception in this file.
 - robots.txt is asked through robots.py, for each address. This is the one reader that asks
   it: the readers of the feeds and of the employer boards read a public interface.
 - A redirect is not followed blind: each new address goes through the same three checks.
@@ -94,6 +97,7 @@ TARGET_ERROR = re.compile(r"(?m)^Warning: Target URL returned error (\d{3})\b") 
 PDF = b"%PDF-"  # the first bytes of a PDF
 BY_HAND = "Open it yourself, and give me the text of the part that counts."
 NO_ANSWER = "the site gave no answer in time. Try again later"
+SITE_OFF = "this site is off: you switched it off"
 NO_CONNECTION = "no connection to the site: its name is not known, or the network of this computer is off"
 BOT_CHECK = ("challenge-platform", "px-captcha", "captcha-delivery", "verify you are human",
              "are you a robot", "unusual traffic")
@@ -253,9 +257,9 @@ def _tool():
         return shutil.which("crwl")
 
 
-def crawl4ai(url, run=subprocess.run, tool=None):
+def crawl4ai(url, run=subprocess.run, tool=None, timeout=120):
     """(status, last address, Markdown) through the local browser of crawl4ai. It gets the
-    client name and two wait values, and no other option."""
+    client name and two wait values, and no other option. After `timeout` seconds the read ends with no answer."""
     tool = tool or _tool()
     if not tool:
         raise ReadError("the local page reader is not installed")
@@ -263,7 +267,7 @@ def crawl4ai(url, run=subprocess.run, tool=None):
             "-c", "wait_until=domcontentloaded,delay_before_return_html=3"]
     try:
         env = {name: value for name, value in os.environ.items() if not name.lower().endswith("_proxy")}
-        done = run(argv, capture_output=True, text=True, timeout=120,
+        done = run(argv, capture_output=True, text=True, timeout=timeout,
                    env={**env, "CRAWL4AI_NO_CLOUD_NOTICE": "1"})
         page = json.loads(done.stdout) if not done.returncode else None
         problem = str(page.get("error_message") or "") if page.get("success") is False else ""
@@ -309,14 +313,23 @@ READERS = {"crawl4ai": crawl4ai, "jina": jina}
 
 def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
     """The reader for one run. `resolve` is the early test of the host only: the real
-    request tests the connected address too."""
+    request tests the connected address too. check.asked is the same reader for a page that the user asked for."""
     readers = READERS if readers is None else readers
+    check = _reader(items, get, resolve, readers, False)
+    check.asked = _reader(items, get, resolve, readers, True)
+    check.asked.asked = check.asked
+    return check
+
+
+def _reader(items, get, resolve, readers, asked):
+    """One reader of make_check. asked: the user asked for each page."""
 
     def door(url):
         """The checks that need no request: public, and not closed for the page reader."""
         _public(url, resolve)
-        if not sources.page_open(items, url):
-            raise PermissionError("the page reader does not read this host")
+        if not sources.page_open(items, url, asked):
+            off = not sources.restricted(url) and sources.user_off(items, url)
+            raise PermissionError(SITE_OFF if off else "the page reader does not read this host")
 
     def robots_get(url):
         door(url)
@@ -349,10 +362,10 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
             return status, pdf_text(body)
         return status, page_decode.decode_page(body) if body else ""
 
-    def read(url, name=DEFAULT):
+    def read(url, name=DEFAULT, moved=None):
         """The text of the page as Markdown. The browser follows a redirect by itself, so the
         last address is tested after the read, and its text is dropped when it is refused.
-        A refusal raises Blocked for this one page."""
+        A refusal raises Blocked for this one page. moved: a list that gets the last address when it is another one."""
         reader = readers[name]
         allowed(url)
         try:
@@ -368,6 +381,8 @@ def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
             allowed(last)
         if status != 200:
             raise ReadError(f"the site answered with the status {status}")
+        if last != url and moved is not None:
+            moved.append(last)
         return text
 
     check.allowed, check.read = allowed, read
@@ -388,7 +403,7 @@ def main(args, check=None):
         if not os.environ.get(robots.LOG):  # each address gets a line in the log of the personal folder
             os.makedirs(settings.path("logs"), exist_ok=True)
             os.environ[robots.LOG] = os.path.join(settings.path("logs"), "page-reader.jsonl")
-        check = check or make_check(sources.load_all())
+        check = check or make_check(sources.load_all()).asked
         if args[0] == "read":
             print(check.read(args[1]))
         else:

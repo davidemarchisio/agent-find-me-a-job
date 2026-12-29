@@ -29,7 +29,7 @@ The rules:
   count of the ads that were dropped for the pay, for the place and for the level, and with what the
   user can widen. The check is saved with this open point (NO_AD), and exit 0. A later `ads` begins a
   check when a search kept an ad since.
-- When no search runs for the pack (scripts/setup_limited.py), the check needs 3 jobs added by
+- When no source is on, no search runs (scripts/setup_limited.py), and the check needs 3 jobs added by
   hand. With fewer it is open, and `list` shows no ad.
 - The calibration comes before round 1: the session compares each ad with its score, and corrects
   the scoring rules when a score is wrong. It uses no round.
@@ -40,6 +40,8 @@ The rules:
   point. An open point never stops setup.
 - Round 2 shows the same ads as round 1, with new scores. An ad that the new rules drop stays
   in the list, with its reason in place of a score.
+- A score can be lower than the sum of its parts: a missing special field, a place that is not sure, too much travel or
+  another field caps it. One line below the parts says so, with the sum and the cause.
 - Below an ad stand its reasons. A reason that fits is shown only when it has an origin: the model named
   words of the scoring rules for it, and the scoring rules hold these words
   (scripts/job_scorer.py). The list does not print these words. A reason with no such origin is not shown: the list gives their count.
@@ -127,7 +129,10 @@ def _line(number, row):
                  "It has no place in the order. A search does not try again: python3 scripts/job_rescore.py does")
     else:
         score = f"no score, {row['status']}: {row['drop_reason'] or 'no reason saved'}"
-    return [f"{number}. {score} | {row['title'] or ''} | {row['company'] or ''} | {row['location'] or ''}",
+    site = (row["source"] or "").partition(":")[2] if row["status"] in SCORED else ""  # a job that the user added has none
+    by_hand = row["status"] in SCORED and sources.by_hand(json.loads(row["urls"] or "[]"))
+    return [f"{number}. {score} | {row['title'] or ''} | {row['company'] or ''} | {row['location'] or ''}"
+            + (f" | from {site}" if site else "") + (" | the user opens this ad by hand" if by_hand else ""),
             *(f"   {line}" for line in _why(row))]
 
 
@@ -154,7 +159,29 @@ def _why(row):
     """The five parts of a score, as one line, each part with no sentence of the ad with its mark. The reasons of the
     model are the lines of _reasons."""
     parts = [f"{NAMES[name]} {number} of {job_pass.CAPS[name]}" + (f" ({mark})" if mark else "") for name, number, _, mark in _parts(row)]
-    return ["points: " + ", ".join(parts)] if parts else []
+    return ["points: " + ", ".join(parts), *_capped(row)] if parts else []
+
+
+def _capped(row):
+    """One sentence for a score that is lower than the sum of its parts (job_pass._write_score), with each cause that is saved."""
+    parts = [row["p_" + name] for name in job_pass.CAPS]
+    if row["fit"] is None or None in parts or sum(parts) <= row["fit"]:
+        return []
+    try:
+        saved = json.loads(row["fit_reasons"] or "{}")
+    except ValueError:
+        saved = {}
+    said = lambda name: [t for t in saved.get(name) or [] if isinstance(t, str)] if isinstance(saved, dict) else []  # noqa: E731
+    if job_pass.FAR_GAP in said("gaps"):
+        why = ["the core of this job is outside your field"]
+    else:
+        why = [f"the ad requires {what} and your CV does not show it" for what in
+               (gap[len(job_pass.MISSING):].split(" (the ad says: ")[0] for gap in said("gaps") if gap.startswith(job_pass.MISSING))]
+        why += [words for start, words in ((job_pass.NOT_SURE, "it is not sure that the place is one of yours"),
+                                           (job_pass.TRAVEL, "the ad asks for more travel than you take"))
+                if any(flag.startswith(start) for flag in said("flags"))]
+    return [f"{sum(parts)} points, but {row['fit']}% is the most" + (f", because {', and because '.join(why)}" if why else
+                                                                     ": a rule of the score holds, and its cause is not saved")]
 
 
 def _reasons(row, rules):
@@ -226,6 +253,7 @@ def in_full(number, row, rules):
     out = _line(number, row)[:1]
     out += [f'   {name} {points}, the ad says: "{said}"' if said else f"   {name} {points}: {mark}"
             for name, points, said, mark in _parts(row)]
+    out += [f"   {line}" for line in _capped(row)]
     out += _reasons(row, rules)
     if row["flag"]:
         out.append(f"   the check for instructions: {row['flag']}")

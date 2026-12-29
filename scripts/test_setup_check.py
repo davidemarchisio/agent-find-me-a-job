@@ -61,6 +61,12 @@ class Case(unittest.TestCase):
         self.out = out.getvalue()
         return code
 
+    def needs_a_reader(self):
+        """One source of the first pack gets the state "needs a reader": no shipped source has it for ever."""
+        found = settings.get(f"sources.{PACK}.sources")
+        found[0]["test"] = {"date": "2026-01-01", "state": "needs a reader"}
+        settings.set(f"sources.{PACK}.sources", found)
+
     def passing(self):
         """The parts of the check that depend on this computer, each with a good answer."""
         for name, value in (("guard", lambda: []), ("not_covered", lambda: [])):
@@ -172,13 +178,15 @@ class Points(Case):
         self.assertNotIn("not enough job sources", self.out)
 
     def test_a_score_check_that_waits_for_jobs_added_by_hand_is_an_open_point(self):
-        self.check()  # the example person has no working source, so no search runs, and no job added by hand
+        with mock.patch.object(setup_check.setup_limited, "sources_on", lambda pack: 0):
+            self.check()  # no source is on, so no search runs, and no job was added by hand
         self.assertIn("  - the score check is open (0 of 3), pack de: add a job by hand", self.out)
         with mock.patch.object(setup_check.setup_limited, "score_point", lambda pack: None):
             self.check()
         self.assertNotIn("the score check is open", self.out)
 
     def test_a_source_that_needs_a_reader_is_a_request_for_the_next_version(self):
+        self.needs_a_reader()
         self.check()
         needing = [source for source in settings.get(f"sources.{PACK}.sources")
                    if (source.get("test") or {}).get("state") == "needs a reader"]
@@ -222,7 +230,8 @@ class SecondPack(Case):
             self.assertIn(f"not enough job sources yet (0 of 3), pack {pack}: run /setup sources", self.out)
 
     def test_each_pack_has_its_point_for_a_score_check_by_hand(self):
-        self.check()
+        with mock.patch.object(setup_check.setup_limited, "sources_on", lambda pack: 0):
+            self.check()
         for pack in (PACK, self.SECOND):
             self.assertIn(f"  - the score check is open (0 of 3), pack {pack}: add a job by hand", self.out)
         with mock.patch.object(setup_check.setup_limited, "score_point", lambda pack: None if pack == PACK else "the point of " + pack):
@@ -247,6 +256,7 @@ class SecondPack(Case):
         # the score check has no point here: a job added by hand is judged with the sources of each pack
 
     def test_a_source_that_needs_a_reader_counts_for_its_own_pack(self):
+        self.needs_a_reader()
         self.check()
         self.assertIn(f"sources of the pack {PACK} need a reader", self.out)
         self.assertNotIn(f"sources of the pack {self.SECOND} need a reader", self.out)

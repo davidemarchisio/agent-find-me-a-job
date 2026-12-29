@@ -70,7 +70,7 @@ Setup has nine steps, in this order. Each step has a tool that saves what the st
 | `sources` | the job sources of the region, each with its terms and a test | `scripts/setup_sources.py`, `scripts/setup_limited.py`, `scripts/setup_scores.py` |
 | `accounts` | the mail of the job search and the job browser | `scripts/setup_browser.py`, `scripts/job_alerts.py` |
 | `forms` | the answers that many forms ask for | `scripts/settings.py` |
-| `trial` | one small search and one application on a local test form, stopped before submission | `scripts/setup_trial.py` |
+| `trial` | one application on a local test form, stopped before submission; one small search, when none ran on the same day | `scripts/setup_trial.py` |
 
 Two tools hold the state of all steps:
 
@@ -113,7 +113,7 @@ Setup needs the user at these places. Ask at that place, say what you wait for, 
 | `region` | Gives one approval before the research: it is the first costly step. Accepts or changes the rules of a shipped pack. For a country with no shipped pack, judges no rule: answers one question for each rule on which two sources do not agree, and the personal choices. Reads one sample letter. |
 | `targets` | Accepts or changes the titles. Names wanted and unwanted work, the lowest pay (or "skip"), and the rules of the user (or "none"). |
 | `sources` | Says which sources to switch off: each source that setup finds is on. Says which readers of the five large sites, and which job sites for an agent in a browser, to switch off: both groups are on by default. Names the ads in the wrong place of the score check. |
-| `accounts` | Answers "May I read your job mail?" and "Create these labels?". Answers where the forms are filled: in the browser that the user uses, with its extension, or in a new profile. For a new profile: installs the browser extension of the agent program in the profile of the job browser, and signs in to it. With no extension, setup tests the port way (`python3 scripts/form_port.py test`): the agent then fills the forms through the debugging port of the job browser. When that test fails, setup records "forms by hand" and goes on. Answers the proposal of the screen "Sending and submitting": the agent submits, ticks a required consent box, makes new accounts with the login helper and sends the email of an application, and the user can switch each of the four off. Answers the proposal for the timer of the tracker update. |
+| `accounts` | Answers "May I read your job mail?" and "Create these labels?". Answers where the forms are filled: in the browser that the user uses, with its extension, or in a new profile. For a new profile: installs the browser extension of the agent program in the profile of the job browser, and signs in to it. With no extension, setup tests the port way (`python3 scripts/form_port.py test`): the agent then fills the forms through the debugging port of the job browser. When that test fails, setup records "forms by hand" and goes on. Answers the proposal of the screen "Sending and submitting": the agent submits, ticks a required consent box, makes new accounts with the login helper and sends the email of an application, and the user can switch each of the four off. The screen shows only the switches that do something in this setup. Answers the proposal for the timer of the tracker update. |
 | `forms` | Answers eight optional lines, or writes "skip". |
 | `trial` | Gives one approval to start. Gives two values of `/usage` before and after, or none. Accepts or changes the limits. |
 

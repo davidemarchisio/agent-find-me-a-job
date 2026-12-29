@@ -77,12 +77,12 @@ class Case(ExamplePerson):
         gap.start()
         self.addCleanup(gap.stop)
 
-    def search(self, label="daily", sources=None, board=None, fail=False, **opts):
+    def search(self, label="daily", sources=None, board=None, fail=False, scorer=None, **opts):
         folder = job_run.run_folder(self.tmp / "runs", NOW.date(), label)
         if sources is None:
             sources = [src("feed:a", [lead(), lead(company="Kranwerk", title="Teamleiter Lager")]), failing("feed:b")]
         board = board or FakeBoard()
-        summary = job_run.run(label, NOW, folder, self.tmp / "jobs.db", sources, make_scorer(folder / "tokens.jsonl", fail),
+        summary = job_run.run(label, NOW, folder, self.tmp / "jobs.db", sources, scorer or make_scorer(folder / "tokens.jsonl", fail),
                               {}, board, fetch=lambda url: (404, ""), limits={}, aliases={}, **opts)
         return folder, summary, board
 
@@ -108,15 +108,27 @@ class Run(Case):
         self.assertEqual((again["tokens"], again["new_cards"]), (0, 0))
         self.assertTrue((self.tmp / "runs" / "2026-11-09-daily-2" / "pass.json").exists())
 
+    def test_an_ad_that_the_search_dropped_does_not_count_for_its_source_and_the_report_names_the_site_of_each_card(self):
+        drop = {"hard_requirement": {"quote": "Sie fahren einen Kran.", "why": "no licence for a crane"}}
+        summary = self.search(sources=[src("feed:a", [lead(), lead(title="Kranfahrer", jd="Kranfahrer. Sie fahren einen Kran.")]),
+                                       src("site:b", [lead(title="Kranführer", jd="Kranführer. Sie fahren einen Kran.")])],
+                              scorer=lambda jds: [drop if "Kran" in jd else answer() for jd in jds])[1]
+        self.assertEqual({s["source"]: (s["leads"], s["fit"], s["card_ids"]) for s in summary["sources"]},
+                         {"feed:a": (2, 1, ["101"]), "site:b": (1, 0, [])})
+        lines = job_run.report(summary)
+        self.assertIn("  feed:a: 2 ads, 1 for your titles and places, job cards 101", lines)
+        self.assertIn("  site:b: 1 ad, 0 for your titles and places", lines)
+
     def test_the_state_of_a_pack_follows_the_sources_that_the_search_read_ads_from(self):
         srcs = [{"name": "feed:a", "pack": "de", "addresses": ["http://a/feed"]}, {"name": "feed:b", "pack": "de", "addresses": ["http://b/feed"]},
                 {"name": "ats:c", "pack": "it", "addresses": ["http://c/one", "http://c/two"]}, {"name": job_pass.HAND},
                 {"name": "part:d", "pack": "it", "addresses": ["http://d/api"]}, {"name": "site:e", "pack": "it", "addresses": ["http://e/"]}]
-        runs = [{"source": "feed:a", "ok": 1, "leads": 12}, {"source": "feed:b", "ok": 0, "leads": 0}, {"source": "ats:c", "ok": 1, "leads": 3},
-                {"source": job_pass.HAND, "ok": 1, "leads": 2}, {"source": "part:d", "ok": 1, "leads": 1}, {"source": "site:e", "ok": 1, "leads": 0}]
+        runs = [{"source": "feed:a", "ok": 1, "leads": 30, "fit": 12}, {"source": "feed:b", "ok": 0, "leads": 0, "fit": 0},
+                {"source": "ats:c", "ok": 1, "leads": 3, "fit": 3}, {"source": job_pass.HAND, "ok": 1, "leads": 2, "fit": 2},
+                {"source": "part:d", "ok": 1, "leads": 1, "fit": 1}, {"source": "site:e", "ok": 1, "leads": 15, "fit": 0}]
         with mock.patch.object(job_run.source_works, "follow_search", return_value=["a"]) as follow:
             self.assertEqual(job_run.follow_sources(srcs, runs, NOW.date()), ["a"])
-        # a failed source, a source with no ad, the jobs by hand and a line of two sources name no source that works
+        # a failed source, a source whose ads were all dropped, the jobs by hand and a line of two sources name no source that works
         follow.assert_called_once_with({"de": {"http://a/feed": 12}, "it": {"http://d/api": 1}}, NOW.date())
 
     def test_the_daily_value_of_the_tokens_warns_and_stops_no_search(self):
@@ -137,6 +149,39 @@ class Run(Case):
         self.assertTrue(job_run.first_search(runs, own))
         self.assertNotIn("limit_warning", self.search(first=True)[1])
         self.assertFalse(job_run.first_search(runs, own))  # one search came to its end
+
+    def test_only_the_first_search_of_a_user_looks_back_over_the_days_of_the_profile(self):
+        make_person(self)  # a copy: this test writes a setting
+        runs, days = self.tmp / "runs", settings.DEFAULTS["profile.search.first_days"]
+        self.assertEqual(days, 30)
+        for label, usual in (("daily", job_run.DAILY_DAYS), ("weekly", job_run.WEEKLY_DAYS)):
+            self.assertEqual(job_run.search_days(label), usual)
+            own = job_run.run_folder(runs, NOW.date(), label)
+            with mock.patch.object(job_run.job_sources, "search_sources", return_value=[]) as asked:
+                job_run.pass_sources(label, NOW.date(), own)
+            asked.assert_called_once_with(NOW.date(), days)
+            settings.set("profile.search.first_days", "60")
+            self.assertEqual(job_run.search_days(label, own), 60)
+            settings.set("profile.search.first_days", "0")  # never fewer days than the search has by itself
+            self.assertEqual(job_run.search_days(label, own), usual)
+            settings.clear("profile.search.first_days")
+        self.search()  # one search came to its end
+        for label, usual in (("daily", job_run.DAILY_DAYS), ("weekly", job_run.WEEKLY_DAYS)):
+            self.assertEqual(job_run.search_days(label, job_run.run_folder(runs, NOW.date(), label)), usual)
+
+    def test_the_report_counts_the_ads_that_are_too_old_and_never_says_that_their_site_gave_no_ad(self):
+        old = lambda name, n, *leads: {**src(name, list(leads)), "old": lambda: n}  # noqa: E731
+        srcs = [old("site:a", 9, lead()), old("site:b", 1), old("site:c", 0)]
+        summary = self.search(sources=srcs)[1]
+        self.assertEqual((summary["days"], [r["old"] for r in summary["sources"]]), (30, [9, 1, 0]))  # the first search
+        lines = job_run.report(summary)
+        self.assertIn("Ads left out because they are older than 30 days: 10", lines)
+        self.assertIn("  site:a: 1 ad, 1 for your titles and places, job cards 101. 9 ads are older than 30 days", lines)
+        self.assertIn("  site:b: no newer ad. 1 ad is older than 30 days", lines)
+        self.assertIn("Sources that gave no ad: site:c", lines)
+        for _ in range(job_run.QUIET):
+            summary = self.search(sources=srcs)[1]
+        self.assertEqual((summary["days"], summary["test_again"]), (job_run.DAILY_DAYS, ["site:c"]))  # a site with older ads works
 
     def test_a_card_counts_for_each_source_that_found_its_role_in_the_pass(self):
         summary = self.search(sources=[src("feed:a", [lead()]), src("site:b", [lead()]), src("ats:c", [])])[1]
@@ -459,6 +504,7 @@ class Command(unittest.TestCase):
                                         record=lambda folder, sid: self.recorded.append((folder.name, sid)))
         patches = [mock.patch.dict(os.environ, {settings.VARIABLE: str(self.my)}),
                    mock.patch.dict(sys.modules, {"job_scorer": scorer, "job_aliases": titles, "run_metrics": metrics}),
+                   mock.patch.object(job_run.update, "look", lambda: "a new version"),  # no request to the remote of this clone
                    *offline(self.table)]
         for patch in patches:
             patch.start()
@@ -548,6 +594,26 @@ class Command(unittest.TestCase):
             job_run.record_session(folder, "daily")  # a search that continues adds no second line
             self.assertEqual((folder / "session.txt").read_text(encoding="utf-8"), "session-one\n")
 
+    def test_a_daily_and_a_weekly_search_make_one_backup_a_day_and_a_failure_stops_nothing(self):
+        self.table.pages[lead()["url"]] = (200, b"Apply now")
+        copies = tempfile.TemporaryDirectory()
+        self.addCleanup(copies.cleanup)
+        said = lambda out: [str(call.args[0]) for call in out.call_args_list if str(call.args[0]).startswith("Backup")]  # noqa: E731
+        with mock.patch.object(job_run, "pass_sources", lambda label, today, folder=None: [src("feed:a", [lead()])]), \
+                mock.patch.object(job_run.job_cards, "board_cli", FakeBoard()), \
+                mock.patch.object(job_run.job_applied, "fetch", lambda: {}):
+            for value, label, lines, files in (("none", "daily", 0, 0), (copies.name, "weekly", 1, 1), (copies.name, "daily", 0, 1)):
+                settings.set("computer.backup_folder", value)
+                with mock.patch("builtins.print") as out:
+                    job_run.main([label])
+                self.assertEqual((len(said(out)), len(os.listdir(copies.name))), (lines, files), (value, label))
+            settings.set("computer.backup_folder", os.path.join(copies.name, "gone"))
+            with mock.patch("builtins.print") as out:
+                job_run.main(["daily"])
+        self.assertTrue(said(out)[0].startswith("Backup failed: the backup folder is not there"), said(out))
+        self.assertEqual(out.call_args.args[0], "a new version")  # the search came to its end
+        self.assertIn("sources", self.log("daily", "-3"))
+
     def log(self, label="daily", n=""):
         return json.loads((self.my / "search" / "runs" / f"{dt.date.today():%Y-%m-%d}-{label}{n}" / "pass.json").read_text())
 
@@ -634,12 +700,12 @@ class Command(unittest.TestCase):
             job_run.main(["weekly"])
         log = self.log("weekly")
         self.assertEqual((log["pass"], log["expired"]), ("weekly", 0))  # its page is live
-        self.assertEqual(printed[-1], "the run list")
+        self.assertEqual(printed[-2:], ["the run list", "a new version"])  # the last line of a daily and of a weekly search
         # the search prints a report for a person, and no JSON text
         shown = "\n".join(str(line) for line in printed)
         self.assertNotIn("{", shown)
         self.assertIn("Search: weekly, started ", shown)
-        self.assertIn("  feed:a: 1 ad\n", shown)
+        self.assertIn("  feed:a: 1 ad, 1 for your titles and places, job cards 101\n", shown)
         self.assertIn("Jobs that were closed as expired: 0", shown)
         self.assertRegex(shown, r"The whole log of this search: search.runs.[\w-]+.pass\.json")
 
@@ -655,7 +721,7 @@ class Command(unittest.TestCase):
             "  not read: ats:Down: the site gave no answer", "Sources that gave no ad: feed:quiet", "Sources that are off: feed:off",
             "Open jobs: 2. New job cards: 2 (card numbers: 11, 12). Jobs that you must judge: 1. "
             'Type "show the jobs to judge" to see them.',
-            "Calls of the scorer that failed: 1", "Tokens of this search: 3260"])
+            "Calls of the scorer that failed: 1", "Tokens of this search: 3,260 (its own model calls only, such as the scores)"])
         self.assertNotIn(job_pass.HAND, "\n".join(lines))  # the internal name of the source is on no line
         summary["sources"][0] = source(job_pass.HAND, 1, 1)
         self.assertIn("  jobs that you added by hand: 1 ad", job_run.report(summary))

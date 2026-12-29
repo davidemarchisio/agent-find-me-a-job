@@ -279,7 +279,7 @@ class CompileTest(unittest.TestCase):
                                "--role", 'Lagerleiter (m/w/d): Süd/Nord? <"*|\\>'], cwd=self.home, capture_output=True,
                               text=True, env={**os.environ, settings.VARIABLE: self.my}, stdin=subprocess.DEVNULL)
         names = ["CV_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter_m_w_d_Süd_Nord.pdf",
-                 "Cover_Letter_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter_m_w_d_Süd_Nord.pdf"]
+                 "Anschreiben_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter_m_w_d_Süd_Nord.pdf"]
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(done.stdout.splitlines(), [os.path.join(self.folder, name) for name in names])
         for plain, name in zip(("cv.pdf", "cover-letter.pdf"), names):  # the plain file stays, and the copy is equal
@@ -288,7 +288,18 @@ class CompileTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {settings.VARIABLE: self.my}):
             long = latex_build.named(self.folder, "A" * 300, "../../etc: " + "b" * 300)
         for name in long.values():  # a long text is cut, and no sign of a path stays
-            self.assertRegex(name, r"^(CV|Cover_Letter)_Max_Mustermann_A{40}_etc_b{36}\.pdf$")
+            self.assertRegex(name, r"^(CV|Anschreiben)_Max_Mustermann_A{40}_etc_b{36}\.pdf$")
+        # the name of the letter follows the language of the letter: its own line, if not the language of the region
+        place = os.path.join(self.folder, "cover-letter.tex")
+        with open(place, encoding="utf-8") as f:
+            tex = f.read()
+        own = "\\newcommand{\\documentlanguage}{%s}\n"
+        for first, start in ((own % "english", "Cover_Letter_"), (own % "italian", "Lettera_di_"), (own % "finnish", "Cover_Letter_"),
+                             ("%" + own % "english", "Anschreiben_"), ("", "Anschreiben_")):
+            with open(place, "w", encoding="utf-8") as f:
+                f.write(first + tex)
+            with mock.patch.dict(os.environ, {settings.VARIABLE: self.my}):
+                self.assertTrue(latex_build.names("A", "B", self.folder)["cover-letter.pdf"].startswith(start), first)
         # a compile after a correction makes each named copy of its document again: no old copy reaches an employer
         with open(os.path.join(self.folder, "cv.pdf"), "wb") as f:
             f.write(b"%PDF corrected")
@@ -355,7 +366,48 @@ class CompileTest(unittest.TestCase):
             self.assertIn(word, text)
         self.assertNotIn("Rua Exemplo", text)  # the pack has no rule that asks for the street
 
+    def test_a_letter_with_a_shipped_pack_that_names_no_language_has_the_date_of_the_language_of_the_user(self):
+        shutil.copytree(os.path.join(ROOT, "regions", "it"), os.path.join(self.my, "region", "it"))
+        self.profile(lambda data: data.update(regions=["it"], document_language="Italiano"))
+        shutil.copy(os.path.join(ROOT, "latex", "cover-letter.tex"), os.path.join(self.folder, "cover-letter.tex"))
+        result = self.compile("cover-letter.tex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        today = datetime.date.today()
+        month = ("gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre").split()[today.month - 1]
+        self.assertRegex(self.shown("cover-letter.pdf"), rf"Musterstadt, {today.day}\S* {month} {today.year}")
+        with mock.patch.dict(os.environ, {settings.VARIABLE: self.my}):
+            self.assertTrue(latex_build.names("A", "B", self.folder)["cover-letter.pdf"].startswith("Lettera_di_"))
+
+    def test_a_cv_ends_with_the_line_of_the_region_in_its_language_and_with_none_when_the_region_names_none(self):
+        consent = "Autorizzo il trattamento dei miei dati personali"
+        shutil.copy(os.path.join(ROOT, "latex", "cv.tex"), os.path.join(self.folder, "cv.tex"))
+        self.assertEqual(self.compile("cv.tex").returncode, 0)
+        self.assertNotIn("Autorizzo", self.shown("cv.pdf"))  # the pack for Germany has no such rule
+        shutil.copytree(os.path.join(ROOT, "regions", "it"), os.path.join(self.my, "region", "it"))
+        self.profile(lambda data: data.update(regions=["it"], document_language="Italiano"))
+        for language, line in ((None, consent), ("english", "I authorise the processing of my personal data"), ("french", None)):
+            with open(os.path.join(ROOT, "latex", "cv.tex"), encoding="utf-8") as f:
+                text = f.read()
+            self.write("cv.tex", text.replace("%\\newcommand{\\documentlanguage}{english}",
+                                              f"\\newcommand{{\\documentlanguage}}{{{language}}}") if language else text)
+            result = self.compile("cv.tex")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            last = " ".join(self.shown("cv.pdf").split())[-160:]
+            (self.assertIn(line, last) if line else self.assertNotIn("196/2003", last))
+        shutil.copy(os.path.join(ROOT, "latex", "cover-letter.tex"), os.path.join(self.folder, "cover-letter.tex"))
+        self.assertEqual(self.compile("cover-letter.tex").returncode, 0)
+        self.assertNotIn(consent, self.shown("cover-letter.pdf"))
+
+    def profile(self, action):
+        path = os.path.join(self.my, "profile.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        action(data)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
     def test_region_with_no_value_for_latex_compiles(self):
+        self.profile(lambda data: data.pop("document_language"))
         path = os.path.join(self.my, "region", "de", "region.json")
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -366,7 +418,7 @@ class CompileTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "latex", "cover-letter.tex"), os.path.join(self.folder, "cover-letter.tex"))
         result = self.compile("cover-letter.tex", "--pages", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        today = datetime.date.today()  # with no language of the region: English, and its form of the date
+        today = datetime.date.today()  # with no language of the region and of the user: English, and its form of the date
         self.assertIn(f"{today:%B} {today.day}, {today.year}", self.shown("cover-letter.pdf"))
 
     def test_no_pdf_stays_when_a_check_fails(self):

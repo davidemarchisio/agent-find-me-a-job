@@ -73,7 +73,7 @@ class Missing(Case):
         self.assertEqual(self.save(*(source(host, works=None, test=works, local=host == "board-one")
                                      for host in ("board-one", "world-one", "world-two"))), "limited")
         first = limited.fixed_text(PACK).splitlines()[0]
-        self.assertIn("I found 3 working job sources for DE. The search is complete with 3. It also needs 2 sources of the "
+        self.assertIn("Passed their test: 3. Did not pass: 0. Not tested: 0. The search for DE counts as complete when 3 sites passed. It also needs 2 sources of the "
                       "country itself that permit the reading or that are on by default: I found 1. You can go on now", first)
         self.assertNotIn("live ad for your titles", first)
         self.save(source("board-one"))
@@ -86,10 +86,11 @@ class Acceptance(Case):
                           source("board-four", "blocked"))
         self.assertEqual((state, settings.get(f"sources.{PACK}.state.state")), ("limited", "limited"))
         text = limited.fixed_text(PACK)
-        self.assertTrue(text.startswith("I found 1 working job source for DE. The search is complete with 3. You can go on "
-                                        "now: the search uses this 1 source and the jobs that you add yourself."), text)
+        self.assertTrue(text.startswith("Job sites that the search reads: 1. Passed their test: 1. Did not pass: 0. Not tested: 0. The search for DE counts as "
+                                        "complete when 3 sites passed. You can go on now: the search uses each site that it reads and the "
+                                        "jobs that you add yourself."), text)
         self.assertTrue(limited.search_runs(PACK))
-        self.assertEqual(limited.trial(PACK), {"search": True, "lead": None})  # no lead yet: the trial waits for one
+        self.assertEqual(limited.trial(PACK), {"search": True, "works": True, "lead": None})  # no lead yet: the trial waits for one
         self.add(1, url=EMPLOYER)
         trial = limited.trial(PACK)
         self.assertEqual((trial["search"], trial["lead"]["company"], trial["lead"]["url"]), (True, "Clinic 1", EMPLOYER))
@@ -118,10 +119,10 @@ class FixedText(Case):
                   source("board-five", "unclear"), source("board-six", works="needs a reader"), source("board-seven", works=False))
         lines = limited.fixed_text(PACK).splitlines()
         self.assertEqual(len(lines), 6)
-        self.assertEqual(lines.pop(2), f"1 of 2 tested sources passed their test. The others: board-seven ({source_works.NO_CAUSE}). A search still "
+        self.assertEqual(lines.pop(2), f"These sites did not pass their test: board-seven ({source_works.NO_CAUSE}). A search still "
                                        "reads them, but you can miss the jobs that only these sites have.")
         self.assertEqual(lines[1], "Sites to read yourself: board-two (the terms or the robots.txt forbid it); board-four (the site refused my "
-                                   "request); board-five (the terms are unclear); board-six (it needs a reader that is not built).")
+                                   "request); board-five (the terms are unclear); board-six (the system has no working reader for it).")
         self.assertIn("switch its reader on with `/setup sources`", lines[2])
         self.assertEqual(lines[3], "To add a job, give me the employer and the title, the employer's link, or the text of the ad.")
         self.assertEqual(lines[4], "Try again later with `/setup sources`.")
@@ -142,16 +143,23 @@ class FixedText(Case):
         self.assertEqual((limited.state(PACK), limited.sources_on(PACK)), ("by hand only", 2))
         first = limited.fixed_text(PACK).splitlines()[0]
         self.assertNotIn("search is off", first)
-        self.assertIn("A search still reads each source that is on (2), and it can find few ads. Everything else works.", first)
+        self.assertIn("A search still reads each source that is on, and it can find few ads. Everything else works.", first)
         self.assertEqual(self.run_tool("status").stdout.splitlines()[1],
-                         "search: no source passed its test. A search still reads each source that is on (2), and it can find few ads.")
-        self.assertFalse(limited.search_runs(PACK))  # the score check and the trial still use the jobs added by hand
+                         "search: no source passed its test. A search still reads each source that is on, and it can find few ads.")
+        # one rule: the score check and the trial run the same search
+        self.assertTrue(limited.search_runs(PACK))
+        self.assertEqual(limited.score_check(PACK), ("search", 0))
+        self.assertEqual(limited.trial(PACK), {"search": True, "works": False, "lead": None})
+        self.assertTrue(limited.trial_line(PACK).startswith("one search"))
 
-    def test_two_working_sources_are_named_in_the_plural(self):
-        self.save(source("board-one"), source("board-two"))
-        self.assertTrue(limited.fixed_text(PACK).startswith(
-            "I found 2 working job sources for DE. The search is complete with 3. You can go on now: the search uses "
-            "these 2 sources and the jobs that you add yourself."))
+    def test_two_sites_on_one_platform_say_why_they_count_as_one(self):
+        items = [source("board-one"), source("board-two")]
+        self.save(*items)
+        self.assertNotIn("one platform", limited.fixed_text(PACK))
+        self.save(*({**item, "platform": "One network"} for item in items))
+        first = limited.fixed_text(PACK).splitlines()[0]
+        self.assertTrue(first.startswith(source_works.count_line(sources.load(PACK))), first)
+        self.assertIn("complete when 3 sites passed (sites on one platform count as one here, so you have 1).", first)
 
     def test_a_source_that_the_user_switched_on_is_no_site_to_read(self):
         on = source("board-two", "forbidden")
@@ -335,7 +343,7 @@ class Commands(Case):
         self.save(source("board-one"))
         done = self.run_tool("text", PACK)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertTrue(done.stdout.startswith("I found 1 working job source for"))
+        self.assertTrue(done.stdout.startswith("Job sites that the search reads: 1."))
         done = self.run_tool("files")
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "made: leads, processes"))
         self.assertEqual(self.run_tool("files").stdout.strip(), "made: nothing, each file is there")

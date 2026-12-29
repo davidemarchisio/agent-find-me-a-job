@@ -84,8 +84,25 @@ class AnswerTest(PersonCase):
         code, out, _ = self.run_main("answer", *text_fields())
         self.assertEqual(code, 0)
         profile = self.profile()
-        self.assertEqual(json.loads(out), {name: {**profile["form_answers"], **profile["person"]}[name]
+        self.assertEqual(json.loads(out), {name: {**profile["form_answers"], **profile["person"], "country": "Deutschland"}[name]
                                            for name in text_fields()})
+
+    def test_the_country_of_a_form_is_the_one_of_the_address_and_never_the_one_of_the_search(self):
+        settings.set("profile.person.print_country", "off")  # the user answered "leave it out"
+        code, out, err = self.run_main("answer", "name", "country")
+        self.assertEqual((code, list(json.loads(out))), (apply_form.STOP, ["name"]))
+        self.assertIn("unknown answer: country", err)
+        code, _, err = self.run_main("remember", "country", "Musterland", "In which country do you live?")
+        self.assertEqual(code, 2)
+        self.assertIn("setup_cv.py line country_name", err)  # never the field of the country of the search
+        self.make_application()
+        _, place, _ = self.run_main("by-hand", FOLDER, "country")
+        with open(place.strip(), encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("- country"), 1)
+        self.assertIn("- country: not known: ask the user\n", text.split("## Saved answers")[0])
+        settings.set("profile.person.country_name", "Musterland")
+        self.assertEqual(json.loads(self.run_main("answer", "country")[1]), {"country": "Musterland"})
 
     def test_an_unknown_answer_is_named_and_the_saved_answers_are_printed(self):
         code, out, err = self.run_main("answer", "name", "shift_work", "email")
@@ -253,14 +270,16 @@ class ByHandTest(PersonCase):
 
     def test_the_answer_file_holds_the_answers_and_the_files_and_is_the_one_of_the_example(self):
         self.make_files()
-        code, out, _ = self.run_main("by-hand", FOLDER, *text_fields())
+        code, out, err = self.run_main("by-hand", FOLDER, *text_fields())
         target = os.path.join(self.my, "applications", FOLDER, apply_form.ANSWER_FILE)
         self.assertEqual((code, out.strip()), (0, target))
+        self.assertIn("in the language of the ad", err)  # the tool writes English: the agent translates the file
         with open(target, encoding="utf-8") as f:
             text = f.read()
         profile = self.profile()
         asked = [profile["form_answers"][name] for name in ("notice_period", "earliest_start", "work_permit")]
-        for value in (*profile["person"].values(), *asked, "cv.pdf", "cover-letter.pdf"):
+        contact = {**profile["person"], "country": "Deutschland"}  # the country of the address, by its name
+        for value in (*contact.values(), *asked, "cv.pdf", "cover-letter.pdf"):
             self.assertIn(value, text)
         self.assertNotIn("No answer is saved", text)
         with open(os.path.join(PERSON, "applications", FOLDER, apply_form.ANSWER_FILE), encoding="utf-8") as f:
@@ -274,6 +293,13 @@ class ByHandTest(PersonCase):
         self.assertIn("- CV_Max_Mustermann_Beispiel_Lagerleiter.pdf\n", files)
         self.assertNotIn("- cv.pdf", files)
         self.assertIn("- cover-letter.pdf\n", files)  # a plain file with no copy stays in the list
+        letter = os.path.join(self.my, "applications", FOLDER, "Anschreiben_Max_Mustermann_Beispiel_Lagerleiter.pdf")
+        with open(letter, "wb"):
+            pass
+        self.run_main("by-hand", FOLDER, *text_fields())
+        with open(target, encoding="utf-8") as f:  # its copy has a name in the language of the letter
+            self.assertNotIn("- cover-letter.pdf", f.read())
+        os.remove(letter)
         os.remove(os.path.join(self.my, "applications", FOLDER, "CV_Max_Mustermann_Beispiel_Lagerleiter.pdf"))
         with open(os.path.join(self.my, "applications", FOLDER, "zeugnis.pdf"), "wb"):
             pass
@@ -292,6 +318,17 @@ class ByHandTest(PersonCase):
             self.assertIn(self.profile()["person"]["email"], text)  # the contact values are always there
             for key in (*self.profile()["form_answers"], "old_answer"):
                 self.assertEqual(f"- {key} " in text or f"- {key}:" in text, key in there, (keys, key))
+            # one line names the answers that were left out, and no answer of them is in the file
+            line = next(line for line in text.splitlines() if "they are not here" in line)
+            self.assertIn("salary expectation", line)
+            self.assertEqual("gender" in line, "gender" not in there)
+            self.assertNotIn("the answer for salary_expectation", text)
+
+    def test_the_application_command_writes_the_answer_file_in_the_language_of_the_ad(self):
+        with open(os.path.join(ROOT, COMMAND), encoding="utf-8") as f:
+            part = f.read().split("**The language of the ad.**")[1].split("\n\n")[0]
+        for words in ("Write it in the language of the ad", "Change no fact, no number, no name and no file name", "Do this with `test` too"):
+            self.assertIn(words, part)
 
     def test_the_answer_file_names_each_field_with_no_saved_answer(self):
         _, out, _ = self.run_main("by-hand", FOLDER, "name", "shift_work", "health")

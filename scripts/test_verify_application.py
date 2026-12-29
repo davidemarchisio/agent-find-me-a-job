@@ -85,9 +85,9 @@ class ApplicationTest(unittest.TestCase):
             return text.replace(old, new)
         self.change((*APPLICATION, *name.split("/")), action, kind=None)
 
-    def run_check(self):
+    def run_check(self, *options):
         """Start the script from a folder that holds nothing. Returns (exit code, lines)."""
-        done = subprocess.run([sys.executable, "-B", SCRIPT, self.folder], cwd=self.home, capture_output=True,
+        done = subprocess.run([sys.executable, "-B", SCRIPT, self.folder, *options], cwd=self.home, capture_output=True,
                               env={**os.environ, settings.VARIABLE: self.my}, text=True, stdin=subprocess.DEVNULL)
         self.assertEqual(done.stderr, "")
         return done.returncode, done.stdout.splitlines()
@@ -96,13 +96,13 @@ class ApplicationTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
         self.assertEqual(lines, ["passed: files", "passed: compile cv.tex", "passed: paper cv.tex",
-                                 "passed: compile cover-letter.tex", "passed: paper cover-letter.tex", "passed: style",
-                                 "passed: letter: 4 paragraphs, 212 words", "passed: fit",
+                                 "passed: compile cover-letter.tex", "passed: paper cover-letter.tex", "passed: language", "passed: style",
+                                 "passed: letter: 4 paragraphs, 212 words", "passed: fit", "passed: first words",
                                  "passed: tagline: the default line of the profile", "passed: headline", "passed: sections",
                                  "passed: tailored sections", "passed: percent", "passed: forbidden words",
                                  "passed: own words", "passed: linking words", "passed: move", "passed: avoid_phrases", "passed: gap_phrases",
                                  "passed: skills", "passed: offer_phrases", "passed: numbers", "passed: employments",
-                                 "passed: wording: 2 of 10 line(s) of the tailored experience are word for word from the master",
+                                 "passed: wording: 2 of 10 line(s) of the tailored experience are a line of the master, word for word or with one changed word",
                                  "passed: origins: 10 line(s) of the tailored experience, each with its fact in lines.md or "
                                  "word for word from the master",
                                  "passed: years", "passed: items", "passed: main results"])
@@ -132,6 +132,31 @@ class ApplicationTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("FAILED: numbers: not in the sections, the facts or the ad: 77", lines)
+
+    def test_a_document_with_the_date_and_the_hyphenation_of_another_language_than_its_text_fails(self):
+        self.change(("region", "de", "region.json"), lambda data: data.update(latex_language="english"))
+        code, lines = self.run_check()
+        self.assertEqual(code, 1)
+        failed = [line for line in lines if line.startswith("FAILED")]
+        self.assertEqual([line.split(":")[1].strip() for line in failed], ["language", "language"], lines)
+        self.assertIn("cv.tex", failed[0])
+        self.assertIn("\\newcommand{\\documentlanguage}{ngerman}", failed[1])
+        for name in ("cv.tex", "cover-letter.tex"):  # the line of one document wins over the region
+            self.edit(name, "\\documentclass[11pt]{article}\n",
+                      "\\documentclass[11pt]{article}\n%\\newcommand{\\documentlanguage}{english}\n"
+                      "\\newcommand{\\documentlanguage}{german}\n")  # an older name of the same language
+        self.assertIn("passed: language", self.run_check()[1])
+
+    def test_a_cv_with_no_place_for_the_last_line_that_the_region_asks_for_fails(self):
+        self.change(("region", "de", "region.json"), lambda data: data.update(cv_closing_line={"ngerman": "Einwilligung."}))
+        self.assertTrue(any(line.startswith("FAILED: last line: ") for line in self.run_check()[1]))
+        self.edit("cv.tex", "\\end{document}", "\\csname cvclosing\\endcsname\n\\end{document}")
+        self.assertIn("passed: last line", self.run_check()[1])
+
+    def test_a_language_that_the_word_lists_do_not_know_is_a_question(self):
+        mark, text = verify.check_language({"cover-letter.tex": ("", "Zażółć gęślą jaźń i pójdź tam.")}, "de")[0]
+        self.assertEqual(mark, "CHECK")
+        self.assertIn("cover-letter.tex", text)
 
     def test_the_line_below_the_name_is_read_from_the_command_and_not_from_a_comment(self):
         self.assertIsNone(verify.own_line("% \\cvtagline{A}\n\\cvheader\n"))
@@ -165,7 +190,9 @@ class ApplicationTest(unittest.TestCase):
             rule = {"rule": "A letter has 4 to 6 paragraphs.", "links": list(page)}
             with self.assertRaisesRegex(builder.SetupError, "the value paragraphs is one whole number"):
                 builder.rule("at", "letter_counts", {**rule, "values": {"paragraphs": "4-6"}})
-            builder.rule("at", "letter_counts", {**rule, "values": {"words_min": "150", "words_max": "300"}})
+            with self.assertRaisesRegex(builder.SetupError, "needs the value paragraphs"):  # a rule of a count that the letter ignores
+                builder.rule("at", "letter_counts", {**rule, "values": {"words_min": "150", "words_max": "300"}})
+            builder.rule("at", "letter_counts", {**rule, "values": {"paragraphs": "4", "words_min": "150", "words_max": "300"}})
             builder.documents("at", {"cv": "system", "cover-letter": "system"})
             self.assertEqual(builder.end("at")["problems"], [])
         code, lines = self.run_check()  # run_check asserts that the error output is empty: no traceback
@@ -208,7 +235,7 @@ class ApplicationTest(unittest.TestCase):
         self.assertEqual(pack["move_phrases"], ["umzugsbereit", "bereit umzuziehen", "willing to relocate", "open to relocation"])
         self.assertFalse(set(pack["move_phrases"]) & set(pack["offer_phrases"]))
         self.edit("ad.md", "- Gutes Deutsch", "- Gutes Deutsch\n- Sie sind umzugsbereit")
-        self.edit("cover-letter.tex", "Gern zeige ich", "Ich bin umzugsbereit, und gern zeige ich")
+        self.edit("cover-letter.tex", "Gern zeige ich", "Gern bin ich umzugsbereit, und gern zeige ich")
         code, lines = self.run_check()
         self.assertEqual((code, [line for line in lines if not line.startswith("passed")]),
                          (1, ["FAILED: move: the letter or the CV offers a move to another place: umzugsbereit. No document "
@@ -268,7 +295,7 @@ class ApplicationTest(unittest.TestCase):
     def test_a_copy_of_the_master_in_a_new_order_fails_and_a_cv_that_is_written_for_the_ad_passes(self):
         code, lines = self.run_check()  # the example: 2 of its 10 lines are lines of the master
         self.assertEqual(code, 0, lines)
-        self.assertIn("passed: wording: 2 of 10 line(s) of the tailored experience are word for word from the master", lines)
+        self.assertIn("passed: wording: 2 of 10 line(s) of the tailored experience are a line of the master, word for word or with one changed word", lines)
         with open(os.path.join(self.my, "sections", "experience.tex"), encoding="utf-8") as f:
             master = f.read()
         first, second, gone = (line + "\n" for line in master.splitlines() if "\\item" in line and any(
@@ -278,11 +305,37 @@ class ApplicationTest(unittest.TestCase):
         code, lines = self.run_check()
         self.assertEqual(code, 1)
         self.assertEqual([line for line in lines if line.startswith("FAILED")],
-                         ["FAILED: wording: 8 of 8 line(s) of the tailored experience are word for word from the master, "
-                          "and the limit is half of the lines: word each kept line toward a point that the ad asks for, "
+                         ["FAILED: wording: 8 of 8 line(s) of the tailored experience are a line of the master, word for word or "
+                          "with one changed word, and the limit is half of the lines: word each kept line toward a point that the ad asks for, "
                           "with the facts of the master and no new fact"])
         self.assertEqual(verify.same_lines("\\item A b.\n\\item \\textbf{C} d", "\\item c   D\n\\item x\n\\item \\textbf{A} B."), (2, 3))
         self.assertEqual(verify.same_lines("\\item A", "\\section*{X}"), (0, 0))
+        # a line with one changed, added or removed word is still the line of the master; two words, or a short line, are not
+        line = "\\item Planned the shifts of the team"
+        for own, same in (("Planned all shifts of the team", 1), ("Planned the shifts of the whole team", 1),
+                          ("Planned the shifts of team", 1), ("Planned all shifts of one team", 0), ("Ran the shifts of a team", 0)):
+            self.assertEqual(verify.same_lines(line, "\\item " + own), (same, 1), own)
+        self.assertEqual(verify.same_lines("\\item Goods and shipping", "\\item Goods and stock"), (0, 1))
+
+    def test_two_sentences_of_the_letter_with_the_same_first_word_are_a_question(self):
+        self.edit("cover-letter.tex", "Mein Team unterweise ich selbst", "Ich unterweise mein Team selbst")
+        code, lines = self.run_check()
+        self.assertEqual(code, 0, lines)
+        self.assertEqual([line for line in lines if not line.startswith("passed")],
+                         ["CHECK: first words: 2 sentences of the letter start with the word \"ich\": good only when a short "
+                          "form with a dot made the count wrong"])
+
+    def test_a_check_of_the_draft_gives_the_same_lines_and_is_no_check_round(self):
+        code, lines = self.run_check("--draft")
+        self.assertEqual((code, verify.rounds(self.folder)), (0, None))
+        self.assertEqual(self.run_check(), (code, lines))
+        self.assertEqual(verify.rounds(self.folder), 1)
+        with mock.patch.dict(os.environ, {settings.VARIABLE: self.my}):
+            self.assertFalse(verify.changed(self.folder))
+            self.edit("cover-letter.tex", "25 Mitarbeitenden", "77 Mitarbeitenden")
+            self.assertTrue(verify.changed(self.folder))  # one word after the last check: the trial asks for a new check
+        self.assertEqual(self.run_check("--draft")[0], 1)
+        self.assertEqual(verify.rounds(self.folder), 1)
 
     def test_each_line_names_its_fact_and_a_number_that_its_fact_does_not_hold_fails(self):
         code, lines = self.run_check()  # one writing round and one check: the example passes at the first run
@@ -467,7 +520,7 @@ class ApplicationTest(unittest.TestCase):
 
     def test_the_fit_paragraph_with_one_number_and_a_paragraph_with_too_many_sentences_are_questions(self):
         self.edit("cover-letter.tex", "eine Schicht mit 10 Mitarbeitenden", "eine Schicht")
-        self.edit("cover-letter.tex", "Ich freue\nmich auf Ihre Einladung.", "Ich freue\nmich. Auf Ihre Einladung. Sehr.")
+        self.edit("cover-letter.tex", "Auf Ihre\nEinladung freue ich mich.", "Auf Ihre\nEinladung. Freue ich mich. Sehr.")
         code, lines = self.run_check()
         self.assertEqual(code, 0, lines)
         self.assertEqual([line for line in lines if not line.startswith("passed")],

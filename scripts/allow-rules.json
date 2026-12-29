@@ -41,6 +41,10 @@
       "Bash(python3 scripts/limits.py *)",
       "WebSearch"
     ]},
+    {"purpose": "the backup of the personal folder", "rules": [
+      "Bash(python3 scripts/backup.py)",
+      "Bash(python3 scripts/backup.py list)"
+    ]},
     {"purpose": "the tracker and the board", "rules": [
       "Bash(python3 scripts/tracker.py *)",
       "Bash(python3 scripts/board.py *)"

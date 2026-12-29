@@ -175,6 +175,7 @@ class Steps(Case):
     def test_a_changed_answer_marks_the_steps_that_use_it(self):
         self.example()
         settings.set("sources.%s.run.ended" % settings.get("profile.regions")[0], "2026-12-24")  # the sources step is done when a run of the user ended
+        settings.set(setup_state.CHECK_ENDED, "2026-12-24")  # and the score check after it
         self.assertEqual(self.run_command("changed", "region"), 0)
         self.assertEqual(self.out, "repeat needed: sources\n")
         self.assertEqual(self.marks(), {})  # said first, saved only with --save
@@ -185,6 +186,17 @@ class Steps(Case):
         self.assertIn("sources", [step for step, state, _, _ in setup_state.steps() if state not in ("done", "open")])
         self.run_command("done", "sources")
         self.assertEqual((self.marks(), self.states()["sources"]), ({}, "done"))
+
+    def test_a_setup_that_ended_before_the_score_check_had_a_day_stays_done(self):
+        self.example()
+        settings.set("sources.%s.run.ended" % settings.get("profile.regions")[0], "2026-12-24")
+        self.assertEqual(self.states()["sources"], "started")  # the trial has no end: the score check is still to do
+        settings.set("setup-state.trial.limits", "accepted")  # the trial comes after the sources step
+        self.assertEqual(self.states()["sources"], "done")
+        settings.set(setup_state.CHECK_ENDED, setup_state.RUNS)  # a new run of the sources step began
+        self.assertEqual(self.states()["sources"], "started")
+        self.run_command("done", "sources")
+        self.assertEqual(self.states()["sources"], "done")
 
     def test_a_step_with_no_kept_part_and_an_open_step_do_not_repeat(self):
         self.run_command("later", "cv")
@@ -366,22 +378,43 @@ class CommandFile(unittest.TestCase):
             self.assertIn(word, table)
             if word not in ("pack", "agent"):  # "Region pack" is the word of the glossary; the agent is the reader of the text
                 self.assertIn(f"**{word}**:", glossary)
+        # words of a computer and of other companies, which a user of the last practice run did not know
+        for word in ("WSL", "git, a git repo", "plugin", "LaTeX", "venv", "allow rule", "batch", "robots.txt", "page reader", "outside reader",
+                     "API key", "usage credits", "cache write", "task board", "scoring rules", "login helper", "captcha", "mail connection"):
+            self.assertIn(word, table)
+            self.assertLess(len(table[word]), 110)
+        self.assertIn('say "three checks of git"', setup_state.text("words"))
         region = self.text[self.text.index("## /setup region"):self.text.index("## /setup targets")]
-        self.assertEqual(region.count("about 2 million tokens together. This is no exact measure"), 1)  # one notice for both ways
+        self.assertEqual(region.count('<the sentences of the line "the size">'), 1)  # one notice for both ways
+        self.assertNotIn("million tokens together", region)  # the command gives the size for the case of the user
+        notice = [line for line in region.splitlines() if line.startswith("   > ")]
+        for words in ("Your Claude plan covers this", "type `/usage` before and after", '<the sentence of the line "the cost">'):
+            self.assertIn(words, "\n".join(notice))
+        self.assertIn("30 to 38 US dollars", self.read("docs/states.md"))  # where the number comes from
+        # The large job sites are read with no question before: the approval says so, and how to see and switch the sites.
+        self.assertIn("sends requests to each job site of its list, the large ones too, before it asks you about them", "\n".join(notice))
+        self.assertIn('type "show the job sites"', "\n".join(notice))
+        start = self.text[self.text.index("### Step 0. Start"):self.text.index("### Step 1. Search")]
+        for words in ('"show the job sites"', "python3 scripts/setup_sources.py screen PACK", "before the first request",
+                      "came with the pack"):  # a shipped pack holds old tests: this user has none yet
+            self.assertIn(words, start)
+        self.assertEqual(self.read("docs/states.md").count("python3 scripts/setup_sources.py switch PACK ADDRESS off"), 1)
 
     def test_each_case_that_two_sessions_decided_in_two_ways_has_one_fixed_rule(self):
         part = lambda name, end: self.text[self.text.index("## /setup " + name):self.text.index("## /setup " + end)]  # noqa: E731
         start, computer, cv = part("start", "computer"), part("computer", "cv"), part("cv", "region")
-        for words in ("A first message that is only a command, such as `/setup`, shows no language: write in English, save "
-                      '"English"', '"Write to me in your language, and I go on in it."',
+        for words in ("A first message that is only a command, such as `/setup`, shows no language: write in English, and save "
+                      "no language yet", "the first sentence that the user writes", "A name of a place or a path shows no language",
+                      '"I go on in English. You can write to me in another language at any time."', '"Write to me in your language, and I go on in it."',
                       'When the line says "not known", read the first ten lines of the text to name the language'):
             self.assertIn(words, start)
         for words in ("First run `claude plugin list`", "When it names `writing-process`", "ask nothing, and go on with part 8",
                       "look for the skill `writing-process:cover-letter` in the list of your skills"):  # the skill of the application command
             self.assertIn(words, computer)
-        for words in ("When you are sure that the profession needs none in the country", "(its name / I have none)",
-                      "In each other case, ask:", "(no / its name / I do not know)", "Save only a name"):
+        for words in ("Ask each user this one question", "Do not decide it from your own knowledge", "(no / its name / I do not know)",
+                      'For "no" and for "I do not know", save nothing', "Save only a name"):
             self.assertIn(words, cv)
+        self.assertNotIn("When you are sure", cv)
 
     def test_a_message_with_more_than_one_question_has_one_form_and_no_saved_status_word(self):
         rules = {line.split(".")[0]: line for line in self.text.splitlines() if re.match(r"\d+\. \*\*", line)}
@@ -423,6 +456,7 @@ class CommandFile(unittest.TestCase):
             self.assertIn(words, command)
         # Each part is a part of the whole text, in its words, and no part is as long as the whole text was.
         parts = [setup_state.text("rules")]
+        self.assertIn("Each tool prints its form and its examples with `--help`", parts[0])  # so no session opens a script
         for step in (*setup_state.STEPS, "words", "timer", "portfolio", "cowork"):
             first = setup_state.text(step)
             self.assertTrue(first.startswith(f"## /setup {step}\n"), step)
@@ -515,7 +549,6 @@ class CommandFile(unittest.TestCase):
                       "A vault is a folder of logins in that program. (its name)", "`/setup helper` runs part 8 alone",
                       "the user answered before: ask nothing. With `/setup helper`, ask again in each case."):
             self.assertIn(words, step)
-        self.assertIn("Without the login helper this switch does nothing", self.text)
         self.assertNotIn("the name of that program and the name of the vault", step)
         self.assertIn("`/setup helper`", self.text[:self.text.index("## Rules for every step")])
         self.assertIn("For the arguments `browser` and `helper`, load `accounts`", self.read(".claude/commands/setup.md"))
@@ -592,7 +625,8 @@ class CommandFile(unittest.TestCase):
         self.assertIn("python3 scripts/apply_form.py remember <name> '<the answer>' '<the line on the screen>'", step)
         self.assertNotIn("settings.py set profile.form_answers", self.text)
         for words in ("setup_state.py later forms", "the command `remember` of `scripts/apply_form.py`",
-                      "Sending and submitting", "stays as it is"):
+                      "Sending and submitting", "stays as it is",
+                      "Do I search there too? (yes / no)", "Do not send the user to another step for this"):
             self.assertIn(words, step)
         for words in ("- **A clear yes each time:**", "- **Never, with no switch in setup:**", "- **Never asked in the chat:**",
                       "- **One answer in setup, and then no question for each time:**"):
@@ -600,13 +634,16 @@ class CommandFile(unittest.TestCase):
 
     def test_setup_asks_one_time_for_the_four_switches_of_an_application_with_on_as_the_proposal(self):
         screen = self.text[self.text.index("### Screen: Sending and submitting"):self.text.index("### Screen: Sensitive answers")]
-        for words in ("Submit:", "Consent:", "New accounts:", "Email:", "I solve no captcha", "Keep all four on? (ok / change / later)"):
-            self.assertIn(words, screen)
+        self.assertIn("python3 scripts/setup_browser.py switches", screen)
+        self.assertIn("only the switches that do something in this setup now", screen)
         step = self.text[self.text.index("## /setup accounts"):self.text.index("## /setup forms")]
+        # the question comes last: before the way of the forms is known, a switch can do nothing
+        self.assertGreater(step.index("9. **Sending and submitting.**"), step.index("8. **The login helper.**"))
+        self.assertNotIn("python3 scripts/settings.py set KEY", step[:step.index("9. **Sending and submitting.**")])
         for key in ("profile.apply.submit", "profile.apply.consent", "profile.apply.accounts", "profile.email.send"):
             self.assertIn(f"`{key}`", step)
             self.assertEqual(settings.FIELDS[key], ("switch", False))  # no value is no fault: the default is on
-        self.assertIn("you do not show it again", step)
+        self.assertIn("A switch with an answer is not asked again", step)
         never = next(line for line in self.text.splitlines() if line.startswith("- **Never, with no switch in setup:**"))
         self.assertIn("solve a captcha, use a proxy or a stealth mode", never)
 

@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -114,6 +115,17 @@ class TheList(unittest.TestCase):
     def test_each_language_has_the_parts_that_the_tool_reads(self):
         for entry in self.listed["languages"]:
             self.assertEqual(sorted(entry), ["apt", "babel", "collection", "file", "names", "sample"])
+
+
+class Help(unittest.TestCase):
+    def test_each_example_of_the_help_has_the_form_that_its_command_takes(self):
+        lines = setup_computer.__doc__.split("\nExamples:\n")[1].split("\n\n")[0].splitlines()
+        commands = [shlex.split(line.split("  ", 2)[1])[1:] for line in lines]
+        self.assertEqual([words[0] for words in commands], ["look", "install", "backup", "backup", "pdf", "pdf", "pdf"])
+        for words in commands[:2]:
+            self.assertEqual(setup_computer._options(words[1:]), (["timer"], True))
+        self.assertTrue(setup_computer.language(commands[5][1]))
+        self.assertFalse(setup_computer.language(commands[6][1]))  # it needs a line of text
 
 
 class Look(Case):
@@ -223,8 +235,8 @@ class Install(Case):
             "  a warning of the installer: Host system is missing dependencies to run browsers.",
             "installed: agent-browser",
             "  a warning of the installer: Host system is missing dependencies to run browsers.",
-            "A warning stops nothing now: the test of the search browser shows if the installs work. The whole output is in "
-            "the file install.log of the folder my/logs/"])
+            "You need to do nothing about a warning. A later part of this step starts the search browser: if a library is missing, "
+            "that part names the one line to run. The whole output is in the file install.log of the folder my/logs/"])
         with open(os.path.join(settings.path("logs"), "install.log"), "rb") as f:
             self.assertGreater(len(f.read()), 1000)
 
@@ -244,6 +256,21 @@ class Install(Case):
         with mock.patch.object(subprocess, "run", lambda argv, **more: subprocess.CompletedProcess(argv, 1)):
             self.assertEqual(self.run_command("install"), 1)
         self.assertIn("FAILED: crwl", self.out)
+
+    def test_a_failed_install_names_the_line_of_its_cause(self):
+        for said, cause, network in (("Collecting\nERROR: Could not resolve host: files.example\nsee the log", "Could not resolve host", True),
+                                     ("npm ERR! disk is full\nbye", "disk is full", False),
+                                     ("using the proxy of the network\nerror: no space left", "no space left", False), ("only this", "only this", False), ("", "", False)):
+            self.programs("crwl")
+
+            def run(argv, stdout=None, **more):
+                stdout.write(said.encode())
+                return subprocess.CompletedProcess(argv, 1)
+            text = "\n".join(setup_computer.install(run=run)[0])
+            self.assertIn("FAILED: crwl", text)
+            self.assertEqual("  the installer said: " in text, bool(cause))
+            self.assertIn(cause, text)
+            self.assertEqual("a fault of the network" in text, network, said)
 
     def test_with_no_admin_rights_it_runs_the_lines_of_tex_live_in_a_shell(self):
         self.programs()
@@ -393,6 +420,9 @@ class Backup(Case):
         self.assertEqual(self.run_command("backup", folder), 0)
         self.assertEqual(settings.get("computer.backup_folder"), os.path.realpath(folder))
         self.assertIn("cloud service", self.out)
+        self.assertIn("one backup of the personal folder", self.out)
+        self.assertIn("not encrypted", self.out)
+        self.assertEqual(os.listdir(folder), [])  # the answer alone makes no backup
         self.assertNotIn(folder, self.out)
         state = lambda: {step: (state, missing) for step, state, _, missing in setup_state.steps()}["computer"]  # noqa: E731
         marks = ["setup-state.hooks_on", "setup-state.pdf_tested", "setup-state.browser_tested"]
@@ -450,7 +480,8 @@ class Backup(Case):
         with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
             part = next(line for line in f if line.startswith("8. **The backup folder.**"))
         for words in ("Ask one question", "The user names the folder, not you", "Run no command that lists or searches a disk",
-                      "propose no folder", "in the form of Windows", "in the form of Linux"):
+                      "propose no folder", "in the form of Windows", "in the form of Linux", "With 'none' there is no second copy",
+                      "are lost", "the first search of each day saves one copy", "`python3 scripts/backup.py`"):
             self.assertIn(words, part)
 
     def test_none_is_saved_with_a_warning(self):
@@ -472,6 +503,23 @@ class TestPdf(Case):
         self.assertEqual(self.run_command("pdf"), 0)
         self.assertIn("ngerman with no missing character", self.out)
         self.assertEqual(os.listdir(self.my).count("test.pdf"), 0)
+
+    def test_each_listed_language_compiles_also_with_the_data_of_babel_alone(self):
+        for entry in setup_computer._data("dependencies.json")["languages"]:
+            with self.subTest(entry["babel"]):
+                if not self.has(entry["babel"]):
+                    self.skipTest("this LaTeX has no package and no data for the language")
+                self.assertEqual(self.run_command("pdf", entry["babel"]), 0, self.out)
+
+    def test_the_data_of_babel_are_enough_so_no_admin_line_names_the_package_of_the_language(self):
+        entry = setup_computer.language("italian")
+        for known, there in (((), False), (("italian.ldf",), True), (("babel-italian.tex",), True)):
+            tool = os.path.join(self.top, "kpsewhich")
+            with open(tool, "w", encoding="utf-8") as f:
+                f.write(f"#!{sys.executable}\nimport sys\nsys.exit(sys.argv[1] not in {known!r})\n")
+            os.chmod(tool, 0o700)
+            with mock.patch.object(setup_computer, "find", lambda program: tool):
+                self.assertEqual(setup_computer._has_language(entry), there, known)
 
     def test_a_letter_that_the_font_does_not_have_fails(self):
         self.assertEqual(self.run_command("pdf", "english", "日本"), 1)
@@ -519,7 +567,7 @@ class CommandFile(unittest.TestCase):
         for command in ("look", "look --no-admin", "install", "hooks", "rules", "rules write", "rules off", "backup none", "pdf", "browser"):
             self.assertIn(f"python3 scripts/setup_computer.py {command}", step)
         for words in ("You never run it", "After a clear yes", "with no question", "built, not tested",
-                      "Windows with no WSL", "restart, then type `/setup`", "The allow rules", "cloud service"):
+                      "Never show a warning with no sentence that says what the user must do", "Windows with no WSL", "restart, then type `/setup`", "The allow rules", "cloud service"):
             self.assertIn(words, step)
         plugin = setup_computer._data("dependencies.json")["plugin"]
         self.assertEqual(plugin["licence"], "MIT")

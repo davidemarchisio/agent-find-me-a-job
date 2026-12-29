@@ -76,7 +76,7 @@ The costly parts, and what holds them:
 |---|---|
 | `my/profile.json` | The profile: your contact data, your targets, your limits and your preferences |
 | `my/computer.json` | The values of this computer: the system, the programs, the browsers, the ports |
-| `my/setup-state.json` | The marks of setup: a step set to "later", a step that must repeat |
+| `my/setup-state.json` | The marks of setup: a step set to "later", a step that must repeat. Also the day of the last look for a new version |
 | `my/setup-faults.md` | The faults of the system that a setup session wrote down, with your words |
 | `my/rules.md` | Your own rules. Each agent reads them last |
 | `my/facts.md` | The confirmed facts of your career, each with its origin |
@@ -100,11 +100,11 @@ The secrets are not in `my/` and not in the repo. A key or a login file of yours
 
 The places outside `my/` where the system writes are named in `scripts/write-places.json`: the local settings of Claude Code in this folder, the local git settings, the Python environment, the Node.js packages, and the caches of the installed tools in your home folder.
 
-Make a backup of `my/`. The computer step of setup asks for a backup folder outside the repo. A folder of a cloud service stores your CV and your applications at that service.
+The backup is one ZIP file of `my/` in the backup folder that you named in the computer step of setup. The first daily or weekly search of each day makes one, and `python3 scripts/backup.py` makes one now. The newest 7 stay. With the answer "none", there is no second copy of your data. The file holds your CV, your applications, your profile and your tracker, and it is not encrypted. Only you can read it, but a Windows disk has its own rights. **A folder of a cloud service sends the file to that service.** The part "The backup" of `daily-use.md` says what stays out and how you get your data back.
 
 ## What leaves your computer
 
-A value of yours leaves your computer in two cases only: in an application of yours, through the channel of its ad, and in a model call of the system. The application command submits a form and sends the email of an application by itself: you switch that off with `profile.apply.submit` and `profile.email.send`.
+A value of yours leaves your computer in three cases only: in an application of yours, through the channel of its ad, in a model call of the system, and in a backup, when you named a folder of a cloud service as your backup folder. The application command submits a form and sends the email of an application by itself: you switch that off with `profile.apply.submit` and `profile.email.send`.
 
 | What | Where it goes | When |
 |---|---|---|
@@ -114,7 +114,9 @@ A value of yours leaves your computer in two cases only: in an application of yo
 | The address of each list page of a source that is read as a list page | The outside reader, a service of another company with no account | In each search, for each such source for which you picked no reader. `python3 scripts/setup_sources.py outside PACK ADDRESS off` reads that source with the local reader, and then nothing is sent |
 | An application | The employer | When the application command submits the form, after its checks. This is on by default. With `profile.apply.submit` on `off`, you submit the form yourself |
 | An email of an application | The address of the ad | When the ad asks for an email and the session has a mail connection. This is on by default. With `profile.email.send` on `off`, nothing is sent by email |
+| The backup of `my/`: your CV, your applications, your profile, your tracker | The backup folder that you named. It leaves your computer when this is a folder of a cloud service, or a disk of another computer | At the end of the first daily or weekly search of a day, at the end of setup, and with `python3 scripts/backup.py`. `python3 scripts/setup_computer.py backup none` switches it off |
 | The PDF files of your applications | A folder that you named | Only when you turned on the copy hook of the part "cowork" |
+| A request for the newest commit of this system. It holds no value of yours, and the host of the remote sees the network address of your computer, as with each pull | The remote of your clone | One time a day, and again at the next session when no answer came, at the start of a session or at the end of a daily or a weekly search. `python3 scripts/settings.py set profile.update_look off` switches it off |
 | A read request to your mailbox and your calendar | Your mail service | Only after your yes to "May I read your job mail?" |
 
 What stays on your computer but outside `my/`:

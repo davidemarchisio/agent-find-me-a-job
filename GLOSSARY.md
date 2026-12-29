@@ -55,7 +55,7 @@ A thing of setup that is not finished and that stops no work: a step that is not
 _Not_: issue, warning
 
 **Trial**:
-The last step of setup: one small search and one application on the local test form, stopped before submission.
+The last step of setup: one application on the local test form, stopped before submission. Its job comes from the search of the same day, or from one small search.
 _Not_: demo run, dry run
 
 **Allow rule**:
@@ -135,7 +135,7 @@ What the terms of a source say about one reader type: allowed, unclear, forbidde
 _Not_: state, permission
 
 **Switch**:
-What turns one reader type of one source on or off. Setup writes it with the value "on" for each source that it finds: the source is "on by default", and its status stays. The act of the user changes it: the user can switch each source off, and on again. No agent changes it. Three groups are on by default in this way: the readers of the five sources whose terms forbid automated reading; the job sites of the region pack that a search agent reads, which have the mark "default" in the pack; and each other source that setup finds, when its terms are unclear or forbid automated reading. An allowed source is on with no switch, and a blocked source has none.
+What turns one source on or off, with each reader type of it. Setup writes it with the value "on" for each source that it finds: the source is "on by default", and its status stays. The act of the user changes it: the user can switch each source off, and on again. No agent changes it. Three groups are on by default in this way: the readers of the five sources whose terms forbid automated reading; the job sites of the region pack that a search agent reads, which have the mark "default" in the pack; and each other source that setup finds, when its terms are unclear or forbid automated reading. An allowed source is on with no switch, and a blocked source has none.
 _Not_: toggle, opt-in
 
 **Reader**:
@@ -183,7 +183,7 @@ The tool that reads the job alert emails that a site sends to the user, in the m
 _Not_: mail scraper, inbox reader
 
 **Daily search**:
-`python3 scripts/job_run.py daily`: the sources over the last days and the leads by hand. It gives only new roles.
+`python3 scripts/job_run.py daily`: the sources over the last 3 days (the first search of a user: 30 days) and the leads by hand. It gives only new roles.
 _Not_: daily run, quick run
 
 **Weekly search**:

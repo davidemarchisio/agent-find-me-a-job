@@ -82,7 +82,11 @@ class Rule(unittest.TestCase):
         gone = pages(default=(404, ""))
         cases = (([], None, {}, "it gave no ad"),
                  ([ad(0, for_job=False), ad(1, in_region=False), ad(2, in_region=False)], None, {},
-                  "none of its 3 ads fits: 2 for your titles, 1 in your region, none with both"),
+                  "it gave 3 ads, none for your titles and places. Of these: 2 for your titles, 1 in your region, none with both"),
+                 ([], None, {"given_all": 0}, "it gave no ad"),
+                 ([], None, {"given_all": 9107}, "it gave 9107 ads, none for your titles and places"),
+                 ([ad(0, in_region=False)], None, {"given_all": 40}, "it gave 40 ads, none for your titles and places. "
+                  "Of the 1 that the test judged: 1 for your titles, 0 in your region, none with both"),
                  (ads(3), gone, {}, "3 of its ads fit, and none of them could be opened as an open ad"),
                  (ads(3), None, {"address": "http://board-one/search?q=nurse", "links": LINKS}, "the search address is no link of the website"))
         for items, check, more, why in cases:
@@ -270,6 +274,15 @@ class Record(unittest.TestCase):
         items[1]["status"]["pages"] = status("forbidden", switched_on=False)
         self.assertEqual(source_works.tested(items), (1, [("Board 3", source_works.NO_CAUSE)]))  # a source that is off is not counted
 
+    def test_one_count_adds_up_and_a_site_with_two_lists_counts_one_time(self):
+        items = [tested("http://ats-one/a", name="Clinic"), tested("http://ats-one/b", works="fails", name="clinic"),
+                 tested("http://ats-one/c", name="Home"), tested("http://board-one/jobs", works="fails"), board("http://board-two/jobs"),
+                 tested("http://board-three/jobs", works="needs a reader"), tested("http://board-four/jobs", "blocked")]
+        self.assertEqual(source_works.sites(items), {"clinic": "", "home": "", "board-one": source_works.NO_CAUSE, "board-two": None})
+        self.assertEqual(source_works.count_line(items),
+                         "Job sites that the search reads: 4. Passed their test: 2. Did not pass: 1. Not tested: 1.")
+        self.assertEqual(source_works.tested(items), (2, [("board-one", source_works.NO_CAUSE)]))
+
     def test_a_test_of_another_form_is_a_problem_of_the_file(self):
         for bad in ({"state": "ready"}, {"state": "works", "own_titles": "yes"}, {"state": "works", "dates": [3]}, {"state": "fails", "why": 3}, []):
             self.assertEqual(sources.problems([board(test=bad)]), ["invalid: sources[0].test"])
@@ -398,9 +411,9 @@ class Saved(unittest.TestCase):
         self.assertEqual(changed, ["board-one", "board-four"])
         one, two, three, four = sources.load(PACK)
         self.assertEqual(one["test"], {"state": "works", "own_titles": True, "list_only": False, "dates": [],
-                                       "why": "the search read 12 ads from it on 2030-07-01"})
+                                       "why": "a search found 12 ads for your titles and places on it on 2030-07-01"})
         self.assertEqual((four["test"]["state"], four["test"]["why"], four["tested"]),
-                         ("works", "the search read 1 ad from it on 2030-07-01", "2030-07-01"))
+                         ("works", "a search found 1 ad for your titles and places on it on 2030-07-01", "2030-07-01"))
         self.assertEqual((two["test"]["state"], three["test"]["state"]), ("fails", "fails"))  # no ad, and a source that is off
         self.assertEqual(settings.get(STATE), {"state": "limited", "date": "2030-07-01", "country": "DE", "working": "2"})
         self.assertEqual(settings._check_file("sources", PACK), [])

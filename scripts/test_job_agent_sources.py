@@ -126,7 +126,7 @@ class Sources(Person):
         with open(os.path.join(ROOT, "regions", "de", "sources.json"), encoding="utf-8") as f:
             self.person(json.load(f)["sources"])
         before = {s["name"] for s in jas.sources(TODAY, ports=NUMBERS) if s["enabled"]}
-        self.assertEqual(before, {"agent:JOIN"})  # the one site with the state allowed needs no switch
+        self.assertEqual(before, set())  # no site has the state allowed: each one needs the switch that setup writes
         real = settings.path  # no folder of the readers of the five sources: the pack alone is tested
         patch = mock.patch.object(settings, "path", lambda name, pack=None: os.path.join(ROOT, "no-such-folder")
                                   if name == "restricted-sources" else real(name, pack))
@@ -137,11 +137,11 @@ class Sources(Person):
         self.addCleanup(patch.stop)
         written = setup_sources.write_default_readers("de")
         self.assertEqual(setup_sources.write_default_readers("de"), [])  # one time only
-        names = ["StepStone", "Interamt", "Wellfound", "Welcome to the Jungle", "Experteer", "t3n", "academics.de"]
-        feed = "service.bund.de (api)"  # the one feed of the pack with unclear terms: each source of the pack is on by default
-        self.assertEqual(sorted(written), sorted([feed, *(f"{name} (browser)" for name in names)]))
+        names = ["StepStone", "Interamt", "JOIN", "Wellfound", "Welcome to the Jungle", "Experteer", "t3n", "academics.de"]
+        others = ["service.bund.de (api)", "stellenanzeigen.de (pages)", "stellenmarkt.de (pages)"]  # unclear terms: on by default too
+        self.assertEqual(sorted(written), sorted([*others, *(f"{name} (browser)" for name in names)]))
         found = jas.sources(TODAY, ports=NUMBERS)
-        self.assertEqual({s["name"] for s in found if s["enabled"]}, {f"agent:{name}" for name in [*names, "JOIN"]})
+        self.assertEqual({s["name"] for s in found if s["enabled"]}, {f"agent:{name}" for name in names})
         for source in sources.load("de"):
             if source.get("default"):
                 self.assertEqual(source["reader"], jas.READER)

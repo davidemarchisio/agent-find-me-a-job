@@ -107,7 +107,7 @@ class WritesTest(unittest.TestCase):
     def test_the_list_holds_each_named_place_of_the_plan(self):
         with open(writes.PLACES, encoding="utf-8") as f:
             listed = json.load(f)["places"]
-        self.assertEqual(len(listed), 20)  # 15, the folder of the copy hook, which the user names, and four that the runs found
+        self.assertEqual(len(listed), 21)  # 15, the two folders that the user names, and four that the runs found
         names = [entry["place"] for entry in listed]
         self.assertEqual(len(names), len(set(names)))
         for entry in listed:
@@ -210,6 +210,7 @@ import job_run
 import test_job_run
 for patch in test_job_run.offline(test_job_run.invented_pack(os.environ["AFMAJ_MY"])):
     patch.start()
+job_run.update.look = lambda: None  # no request to the remote of this clone
 job_run.main(["daily"])
 """
 
@@ -665,6 +666,12 @@ class SetupTest(Runs):
         self.tool("setup_trial.py", "end")
         self.tool("setup_trial.py", "limits", "accept")
         self.tool("setup_state.py", "done", "trial")
+        # The first search made one backup, and the end of setup makes one more. It is in no named folder of this test.
+        backups = os.path.join(self.base, "backup")
+        self.assertEqual(len(os.listdir(backups)), 1)
+        path = self.tool("backup.py").strip().removeprefix("backup made: ")
+        self.assertEqual(os.path.dirname(path), backups)
+        self.assertEqual(len(self.tool("backup.py", "list").splitlines()), len(os.listdir(backups)))
 
 
 if __name__ == "__main__":

@@ -194,7 +194,7 @@ def send(name, call):
     folder, record = _open(name)
     _send_is_on()
     # A named copy is made again from its plain file, so that the document goes out as it is now.
-    for plain, copy in latex_build.names(record["company"], record["role"]).items():
+    for plain, copy in latex_build.names(record["company"], record["role"], folder).items():
         if copy in record["attachments"] and not os.path.isfile(os.path.join(folder, plain)):
             raise Refused("an attachment is not in the folder now: run prepare again")
     latex_build.named(folder, record["company"], record["role"])

@@ -15,15 +15,16 @@ Each source has three things:
 
   | Status | What it means | On or off |
   |---|---|---|
-  | allowed | The service offers this access, or its terms have no ban and its robots.txt permits the paths | On. You can switch it off |
-  | unclear | The terms cannot be read, or two texts say different things | On by default, with a switch. You can switch it off |
+  | allowed | A sentence of the service permits this use, with no consent to ask for: a public API or feed, a licence, or terms that permit the copy or the download. The robots.txt permits the paths | On. You can switch it off |
+  | unclear | The terms cannot be read, two texts say different things, no sentence permits this use, or the use needs a consent | On by default, with a switch. You can switch it off |
   | forbidden | The terms ban automated reading, or robots.txt disallows the path | On by default, with a switch. You can switch it off |
   | blocked | The site refused a request | Off, with no switch |
 
 - **A switch.** Setup writes it with the value "on", and only you change it. No agent changes it. The switch never changes the status: a forbidden source that is on is shown as "forbidden, on by default" or "forbidden, switched on by the user", never as "allowed".
 - **On by default.** Each source that setup finds is read. Setup writes the switch with no question: for the readers of the five large sites, for the job sites of the pack that an agent in a browser reads, and for each other source whose terms are unclear or forbid automated reading. Such a source is shown as "unclear, on by default" or "forbidden, on by default", with the deciding sentence. You can switch each off, and your "off" stays. The use of such a source is your own choice.
-- **robots.txt.** The page reader asks it for each page of a site: a list page, the ad page of a job, the page of a role in the weekly check. It is not asked for a feed, a job API or the list of an employer board: a service makes these for programs.
-- **The page of one job.** The switch of a source is for its list. The search reads the ad page of a job that a source gave, and the page of an open role in the weekly check, on each host: also when the source of that host is off. A host that is blocked gets no request, and a host of one of the five large sites is read only by its own reader.
+- **robots.txt.** The page reader asks it for each page of a site: a list page, the ad page of a job, the page of a role in the weekly check. It is not asked for a feed, a job API or the list of an employer board: a service makes these for programs. A feed can give links that the robots.txt of its own site forbids. The entry of such a feed has the mark `"by_hand": true`: its jobs stay in your list, and you open the ad in your own browser.
+- **One switch for one site.** Your "off" closes each way to read the site: its list and its ad pages. When another source links to an ad on a site that you switched off, the page is not opened. The job keeps its title and its link, with the reason "this site is off". A link that you give yourself is read, and so is the ad of an application.
+- **The page of one job.** The search reads the ad page of a job that a source gave, but not when its title names a level that you excluded or its place is in a country that you did not name. It also reads the page of an open role in the weekly check, on each host that you did not switch off. A host that is blocked gets no request, and a host of one of the five large sites is read only by its own reader.
 
 Each status has the deciding sentence, quoted, its link and the date when it was read. A status is valid for 90 days from that date. After that it is shown as expired, and you start the new read with `/setup sources`.
 
@@ -42,7 +43,7 @@ The four groups, by what you can do:
 
 - **On:** the search reads the source. It is on by default, or you switched it on. The three lines of this group say what the terms of the sites say.
 - **Off, and you can switch it on:** each source that you switched off, and a second reader of a site that is off until you switch it on.
-- **Off, because no reader is built for it:** the terms were not read, or the source needs a reader that is not built. It is on the list "sites to read yourself".
+- **Off, because the system has no working reader for it:** the terms were not read, or the source needs a reader that is not built or was never tested, such as Adzuna. It is on the list "sites to read yourself".
 - **Off, because the site refused my request:** the system does not go around a block.
 
 ## Change your sources
@@ -54,7 +55,8 @@ ADDRESS is the address of the source as `python3 scripts/setup_sources.py screen
 | Add a source | Ask your assistant to add the site, in a run of `/setup sources`. It reads the terms first and saves the source with its status. The command behind it is `python3 scripts/setup_sources.py add PACK JSON` |
 | Remove a source that you added | `python3 scripts/setup_sources.py remove PACK ADDRESS` |
 | Read the text before a switch | `python3 scripts/setup_sources.py switch PACK ADDRESS show` |
-| Switch a source on or off | `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off` |
+| Switch a source on or off | `python3 scripts/setup_sources.py switch PACK ADDRESS on` or `off`. With `off`, the command says which sites worked in the last test of the shared pack |
+| Leave an employer of the shared pack out of the test | `python3 scripts/setup_sources.py fit PACK ADDRESS no` |
 | Read one list page through the local reader, or through the outside reader again | `python3 scripts/setup_sources.py outside PACK ADDRESS off` or `on` |
 
 - A source of the shared pack and a reader of the five sites are not removed: switch them off.
@@ -64,12 +66,28 @@ ADDRESS is the address of the source as `python3 scripts/setup_sources.py screen
 - An employer whose career site no script can read is saved with the reader type `browser`. The weekly agents search then reads its career site with one agent in a browser, with no login.
 - A new version of the pack can bring a new source. The start of the next run of `/setup sources` adds it to your file, and it names it.
 
+## The town in the search of a site
+
+Some job sites can search for a town. Their entry has a second address, `place_address`, with the mark `{place}`:
+
+```
+"address": "https://musterstellen.example/search?q={q}",
+"place_address": "https://musterstellen.example/search?q={q}&where={place}"
+```
+
+- `{q}` is one of your job titles, and `{place}` is one of your towns (`profile.places`), with its local name: "Milan" is asked as "Milano" (`city_names` of your region file).
+- The search asks such a site one time for each title and each town. The test of a source in setup uses the same addresses.
+- One read of a site makes 20 of these searches at most: each title in your first town, then each title in the next town. With more than 20 titles, each title is asked in your first town only. So name your most important town first. Each search can have more than one page, and the reader opens up to 50 ads of one site.
+- A whole country, a group of countries and remote work are no town. When one of your places is a whole country, or when you named remote work only, the site is asked with `address`, with no place. When you named a town and remote work, such a site is asked for the town only.
+- Some sites lead the address with a town to a second address, for example with the region of the town. After the first title the reader asks for the next titles at the second address, so each title costs one request. It can do this for a list page that the local browser reads.
+- These sources of the shared packs ask for your town: Randstad, Gi Group and Lavoropiù (Italy), stellenmarkt.de (Germany) and NHS Jobs (the UK). The other sites have no such address: their search needs a form or a number for the place, or their list has no search.
+
 ## The job sites for an agent in a browser
 
-Some job sites have no feed and no list that a script can read. The weekly search starts one agent in a browser for each of them: the agents search. The Germany pack has eight such sites: StepStone, Interamt, JOIN, Wellfound, Welcome to the Jungle, Experteer, t3n and academics.de. With XING, which is one of the five large sites, the agents search reads nine sites.
+Some job sites have no feed and no list that a script can read. The weekly search starts one agent in a browser for each of them: the agents search. The Germany pack has eight such sites: StepStone, Interamt, JOIN, Wellfound, Welcome to the Jungle, Experteer, t3n and academics.de. With XING, which is one of the five large sites, the agents search reads nine sites. The Italy pack has eight such sites: Adecco, Umana, MAW, Hays, HelpLavoro, LavoroTurismo, IDO Regione Lombardia and Regione Lazio. The last two hold the jobs of one region only: switch them off when you look for no job there.
 
 - Each of them is on by default. In the pack file the source has the mark "default", and setup writes the switch into your sources file at the start of the sources step.
-- The status stays as the pack names it. The table of these sites in the section "Change your sources" of `README.md` names the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read.
+- The status stays as the pack names it. The tables of these sites in the section "Change your sources" of `README.md` name the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read, and for IDO Regione Lombardia no page of the terms was found.
 - The agent reads list pages only, with no login. The page reader then reads the ad page of each job that the agent found, when the robots.txt of the host permits it. Each of these sources has a second status, for the reader type `pages`: it says what the terms say about the pages.
 - Switch one of them off, or on again, with the `switch` command above. The switch is for the agent and its list. A job that is on your board keeps its weekly check.
 - A sources file from a run before gets these sources at the start of the next run of `/setup sources`. A source that you switched yourself stays as you set it.
@@ -118,7 +136,7 @@ The shared data of the packs is in `regions/`. This version ships six packs:
 |---|---|---|
 | `regions/de/` | Germany | conventions and a source pack |
 | `regions/uk/` | the UK | conventions and a source pack |
-| `regions/it/` | Italy | conventions and a source pack. Made in a setup run on 2026-12-28; the pack file holds no test of a source |
+| `regions/it/` | Italy | conventions and a source pack: staffing agencies, job boards, public portals and job APIs. The pack file holds the test of 2026-12-29 |
 | `regions/us/` | the US | conventions only |
 | `regions/nordics/` | Denmark, Finland, Iceland, Norway, Sweden | conventions only |
 | `regions/global-remote/` | remote work with no country | conventions and a source pack: three job boards for remote work, read by their job APIs. One of them has a test, of 2026-12-28 |
@@ -137,14 +155,15 @@ The state of the region says how well the search works in your region. It is one
 | limited | At least 1 source works, and the region is not ready |
 | by hand only | No source works |
 
-A source works when it gave at least one open ad in your region for one of your titles. How many other ads the source gave does not count. `python3 scripts/setup_sources.py test PACK` tests each source that is on, and says in one line why a source did not pass. A search still reads a source that did not pass, but you can miss the jobs that only this site has.
+A source works when it gave at least one open ad in your region for one of your titles. How many other ads the source gave does not count. `python3 scripts/setup_sources.py test PACK` tests each source that is on, and says in one line why a source did not pass: "it gave no ad", or "it gave 300 ads, none for your titles and places". A search still reads a source that did not pass, but you can miss the jobs that only this site has.
 
 Sources on one platform count as one. A source with no mark "local" is global, so a region is never ready with only global sources. One reader counts as a source of the country with no mark: the reader for Indeed that is on by default, because it searches the Indeed site of your country. The reader for LinkedIn does not count: that site has one address for all countries.
 
 In each state you can go on with the jobs that you add by hand:
 
 - **limited:** a search runs, and it can find few ads.
-- **by hand only:** setup runs no search for the ads of the sources. The score check and the trial use the jobs that you added by hand. The score check needs 3 of them.
+- **by hand only, with a source that is on:** a search still reads each source that is on, and it can find few ads or none. The score check and the trial of setup run this search too. When it finds no ad, they use the jobs that you added by hand.
+- **by hand only, with no source on:** no search runs. The score check and the trial use the jobs that you added by hand. The score check needs 3 of them.
 
 See the state and each open point:
 

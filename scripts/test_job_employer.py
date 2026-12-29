@@ -23,6 +23,7 @@ import job_fetch  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
+from test_job_flags import make_person  # noqa: E402
 
 PUBLIC = lambda host, port=None, **more: [(socket.AF_INET, 0, 0, "", ("93.184.216.34", 0))]  # noqa: E731
 SINCE = "2030-05-20"
@@ -124,19 +125,118 @@ class SearchByWord(Case):
 
     def test_a_page_source_with_a_search_word_asks_one_page_for_each_title_of_the_user(self):
         page = {"kind": "list", "link": r"/job/\d+$", "pause": 0}
-        markdown = {"http://employer-one/search?q=Lagerleiter": rows(1, 2),
-                    "http://employer-one/search?q=Leiter%20Logistik": rows(2, 3, title="Leiter Logistik")}
+        markdown = {"http://employer-one/search?q=lagerleiter": rows(1, 2),
+                    "http://employer-one/search?q=leiter+logistik": rows(2, 3, title="Leiter Logistik")}
         lines, _, browser = read([site(self.SEARCH, page)], markdown=markdown, words=WORDS,
                                  titles=["Lagerleiter", "Leiter Logistik"])
         self.assertEqual(browser.calls, list(markdown))  # one page for each title, the title in the address
         self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 3)])  # a job of two titles is one job
         self.assertEqual([job["url"] for job in jobs(lines)], [JOB % 1, JOB % 2, JOB % 3])
 
+    def test_the_search_word_has_the_form_that_a_site_leads_to_no_other_address(self):
+        for address, wanted in (("http://employer-one/jobs/q-{q}/", "http://employer-one/jobs/q-capo%20magazzino/"),
+                                ("http://employer-one/jobs/?job={q}&n={n}", "http://employer-one/jobs/?job=capo+magazzino&n={n}")):
+            self.assertEqual(job_employer.with_word(address, "Capo Magazzino"), wanted)
+
     def test_a_search_word_in_the_address_and_no_title_of_the_user_fails_with_its_cause_and_no_request(self):
         lines, net, browser = read([site(self.SEARCH, {"kind": "list", "link": r"/job/\d+$"})], titles=[])
         self.assertEqual(statuses(lines), [("Musterlager GmbH", "failed", 0)])
         self.assertIn("{q}", lines[0]["error"])
         self.assertEqual((net.opened(), browser.calls), ([], []))
+
+
+class SearchByPlace(Case):
+    PLACE = {"place_address": "http://employer-one/search?q={q}&where={place}"}
+    PAGE = {"kind": "list", "link": r"/job/\d+$", "pause": 0}
+
+    def source(self, page=None, **more):
+        return {**site("http://employer-one/search?q={q}", page or self.PAGE), **self.PLACE, **more}
+
+    def test_a_site_with_a_place_address_is_read_one_time_for_each_title_and_each_town_of_the_user(self):
+        address = "http://employer-one/search?q=%s&where=%s"
+        markdown = {address % ("lagerleiter", "Musterstadt"): rows(1), address % ("leiter+logistik", "Musterstadt"): rows(1, 2),
+                    address % ("lagerleiter", "Bad+Probe"): rows(3), address % ("leiter+logistik", "Bad+Probe"): ""}
+        lines, _, browser = read([self.source()], markdown=markdown, titles=["Lagerleiter", "Leiter Logistik"],
+                                 towns=["Musterstadt", "Bad Probe"])
+        self.assertEqual(browser.calls, list(markdown))  # each title in the first town, then each title in the next one
+        self.assertEqual((statuses(lines), len(jobs(lines))), ([("Musterlager GmbH", "ok", 3)], 3))
+
+    def test_a_user_with_no_town_gets_the_address_with_no_place(self):
+        markdown = {"http://employer-one/search?q=lagerleiter": rows(1)}
+        lines, _, browser = read([self.source()], markdown=markdown, titles=["Lagerleiter"], towns=[])
+        self.assertEqual((browser.calls, len(jobs(lines))), (list(markdown), 1))
+        lines, _, browser = read([site("http://employer-one/search?q={q}", self.PAGE)], markdown=markdown,  # and so does a
+                                 titles=["Lagerleiter"], towns=["Musterstadt"])  # source with no place address
+        self.assertEqual((browser.calls, len(jobs(lines))), (list(markdown), 1))
+
+    def test_a_town_in_the_path_is_written_as_a_part_of_a_path(self):
+        source = {"address": "http://employer-one/q-{q}/", "place_address": "http://employer-one/q-{q}/ci-{place}/?near={place}"}
+        self.assertEqual(job_employer.searches(source, ["Koch"], ["Trezzo sull'Adda", "Köln"])[0],
+                         ["http://employer-one/q-koch/ci-trezzo-sull-adda/?near=Trezzo+sull%27Adda",
+                          "http://employer-one/q-koch/ci-koeln/?near=K%C3%B6ln"])
+
+    def moving(self, place, second, titles, towns, broken=()):
+        """The addresses that a site is asked for, when its town address leads to a second one: second(address) or None."""
+        asked, source = [], {**self.source(), "address": "http://employer-one/q-{q}/", "place_address": place}
+
+        def browser(url):
+            asked.append(url)
+            if url in broken:
+                raise OSError("down")
+            return 200, second(url) or url, rows(len(asked))
+        check = job_fetch.make_check([source], Net({}), PUBLIC, readers={job_employer.LIST_READER: browser})
+        lines = list(job_employer.read([source], check=check, sleep=lambda seconds: None, titles=titles, towns=towns))
+        return asked, lines
+
+    def test_the_second_address_of_a_town_search_gives_its_form_to_the_next_titles_of_the_same_town(self):
+        def second(url):
+            return url.replace("/ci-", "/re-%s/ci-" % ("nord" if "musterstadt" in url else "west")) if "/re-" not in url else None
+        titles, towns = ["Lagerleiter", "Leiter Logistik", "Teamleiter Lager"], ["Musterstadt", "Probestadt"]
+        asked, lines = self.moving("http://employer-one/q-{q}/ci-{place}/", second, titles, towns)
+        self.assertEqual(asked, ["http://employer-one/q-%s/%s/" % (word, town) for first, town in
+                                 (("ci-musterstadt", "re-nord/ci-musterstadt"), ("ci-probestadt", "re-west/ci-probestadt"))
+                                 for word, town in (("lagerleiter", first), ("leiter%20logistik", town), ("teamleiter%20lager", town))])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 6)])
+
+    def test_the_second_address_can_hold_the_word_in_the_query_with_each_sign_for_a_space(self):
+        for space in ("+", "%20"):
+            def second(url, space=space):
+                return url.replace("s?job", "nord/musterstadt/s?job").replace("+", space) if "/nord/" not in url else None
+            asked, _ = self.moving("http://employer-one/s?job={q}&in={place}", second, ["Leiter Logistik", "Leiter Lager"], ["Musterstadt"])
+            self.assertEqual(asked, ["http://employer-one/s?job=leiter+logistik&in=Musterstadt",
+                                     "http://employer-one/nord/musterstadt/s?job=leiter%slager&in=Musterstadt" % space])
+
+    def test_a_second_address_with_no_place_for_the_word_changes_nothing_and_one_that_fails_costs_no_title(self):
+        first = "http://employer-one/q-%s/ci-musterstadt/"
+        titles, town = ["Lagerleiter", "Leiter Logistik"], ["Musterstadt"]
+        for page in ("http://employer-one/all/", "http://employer-one/lagerleiter/q-lagerleiter/"):
+            asked, _ = self.moving("http://employer-one/q-{q}/ci-{place}/", lambda url, page=page: page, titles, town)
+            self.assertEqual(asked, [first % "lagerleiter", first % "leiter%20logistik"])
+        broken = "http://employer-one/q-leiter%20logistik/re-nord/ci-musterstadt/"
+        asked, lines = self.moving("http://employer-one/q-{q}/ci-{place}/", lambda url: url.replace("ci-", "re-nord/ci-"), titles, town, [broken])
+        self.assertEqual((asked[1:], statuses(lines)), ([broken, first % "leiter%20logistik"], [("Musterlager GmbH", "ok", 2)]))
+
+    def test_the_searches_of_one_site_have_a_limit_and_each_title_keeps_the_first_town(self):
+        most, towns = job_employer.MAX_SEARCHES, ["Musterstadt", "Probestadt", "Beispielstadt"]
+        found, cut = job_employer.searches(self.source(), ["t%d" % n for n in range(most - 1)], towns)
+        self.assertEqual((len(found), cut, sum("Probestadt" in url for url in found)), (most, True, 1))
+        found, cut = job_employer.searches(self.source(), ["t%d" % n for n in range(most + 5)], towns)
+        self.assertEqual((len(found), cut), (most + 5, True))
+        self.assertTrue(all(url.endswith("where=Musterstadt") for url in found))
+        self.assertEqual(job_employer.searches(self.source(), ["a", "b"], towns)[1], False)
+        with mock.patch.object(job_employer, "MAX_SEARCHES", 1):  # the status says that a town was not asked
+            lines, _, _ = read([self.source()], titles=["Lagerleiter"], towns=towns,
+                               markdown={"http://employer-one/search?q=lagerleiter&where=Musterstadt": rows(1)})
+        self.assertEqual((statuses(lines), lines[0]["error"]), ([("Musterlager GmbH", "truncated", 1)], job_employer.CUT))
+
+    def test_a_town_that_the_site_does_not_know_costs_no_job_of_the_other_towns(self):
+        page = {"kind": "json", "title": "title", "link": "{url}", "pause": 0}
+        pages = {"http://employer-one/search?q=lagerleiter&where=Musterstadt": (404, ""),
+                 "http://employer-one/search?q=lagerleiter&where=Probestadt": (200, json.dumps([{"title": "Lagerleiter", "url": JOB % 1}]))}
+        lines, _, _ = read([self.source(page)], pages, titles=["Lagerleiter"], towns=["Musterstadt", "Probestadt"])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "ok", 1)])
+        lines, _, _ = read([self.source(page)], pages, titles=["Lagerleiter"], towns=["Musterstadt"])
+        self.assertEqual(statuses(lines), [("Musterlager GmbH", "failed", 0)])  # no town answered: the site failed
 
 
 class ListKind(Case):
@@ -244,6 +344,26 @@ class ListKind(Case):
         lines, _, _ = read([site(LIST, LIST_PAGE)], pages, markdown, words=WORDS, all_titles=True)
         self.assertEqual(len(jobs(lines)), 2)
 
+    def test_a_level_or_a_country_that_the_user_does_not_want_costs_no_request(self):
+        line = "| [%s](" + JOB + ") | %s | 2030-06-01 |"
+        markdown = {LIST.replace("{n}", "1"): "\n".join(line % row for row in (
+            ("Helfer Lager", 1, "Stuttgart"), ("Leiter Lager", 2, "Lyon, France"), ("Leiter Lager", 3, "Ulm"),
+            ("Leiter Lager", 4, "Stuttgart")))}
+        pages = {JOB % n: (200, ld(title="Leiter Lager")) for n in range(1, 5)}
+        make_person(self, {"places": ["Stuttgart"], "targets.excluded_levels": [0], "targets.titles": ["Leiter Lager"],
+                           "targets.levels": [{"level": 0, "words": ["Helfer"]}, {"level": 2, "words": ["Leiter"]}]})
+        lines, net, _ = read([site(LIST, LIST_PAGE)], pages, markdown, words=WORDS)
+        self.assertEqual(net.opened(), [JOB % 4, JOB % 3])
+        self.assertEqual((lines[0]["jobs"], lines[0]["all"]), (2, 4))  # the test of the source knows how many ads the site gave
+
+    def test_a_closing_date_before_the_date_of_the_ad_is_no_closing_date(self):
+        markdown = {LIST.replace("{n}", "1"): rows(1, 2, 3)}
+        pages = {JOB % 1: (200, ld(title="Lagerleiter", datePosted="2030-06-03", validThrough="1970-04-01")),
+                 JOB % 2: (200, ld(title="Lagerleiter", validThrough="1970-04-01")),
+                 JOB % 3: (200, ld(title="Lagerleiter", datePosted="2030-06-03", validThrough="2030-06-04"))}
+        lines, _, _ = read([site(LIST, LIST_PAGE)], pages, markdown)
+        self.assertEqual([job.get("deadline") for job in jobs(lines)], [None, None, "2030-06-04"])
+
     def test_a_page_with_no_job_data_and_a_dead_page_keep_the_data_of_the_list(self):
         pages = {JOB % 1: (200, "<html>no data</html>")}  # job 2 is down
         lines, _, _ = read([site(LIST, LIST_PAGE)], pages, {LIST.replace("{n}", "1"): rows(1, 2)})
@@ -256,6 +376,14 @@ class ListKind(Case):
         pages = {JOB % 2: (200, ld(title="Lagerleiter", datePosted="2030-03-01"))}  # the job page gives the older date
         lines, net, _ = read([site(LIST, LIST_PAGE)], pages, markdown, since=SINCE)
         self.assertEqual((jobs(lines), net.opened()), ([], [JOB % 2]))
+        self.assertEqual(lines[0]["old"], 2)  # the site gave ads: the status line says how many are older
+
+    def test_an_older_ad_with_a_closing_date_that_has_not_passed_is_kept(self):
+        markdown = {LIST.replace("{n}", "1"): rows(1, 2, 3, day="")}
+        dates = {1: "2999-01-01", 2: "2020-01-01", 3: ""}
+        pages = {JOB % n: (200, ld(title="Lagerleiter", datePosted="2019-03-01", validThrough=last)) for n, last in dates.items()}
+        lines, _, _ = read([site(LIST, LIST_PAGE)], pages, markdown, since=SINCE)
+        self.assertEqual(([job["url"] for job in jobs(lines)], lines[0]["old"]), ([JOB % 1], 2))
 
 
 class ListOnly(Case):
@@ -303,6 +431,7 @@ class SitemapKind(Case):
         self.assertEqual(net.asked.count("http://employer-one/jobs/lagerleiter-5"), 1)  # one job in two sitemaps
         self.assertIn("http://employer-one/jobs/leiter-logistik-8", net.asked)  # read, but a dead page is no job
         self.assertFalse([url for url in net.asked if "old" in url or "stapler" in url or "about" in url])
+        self.assertEqual(lines[0]["old"], 1)  # the old address with a wanted title, one time for its two sitemaps
 
     def test_a_title_skips_the_id_parts_and_a_named_file_is_read_with_no_list_of_robots_txt(self):
         urls = ["http://employer-one/de/job/Lagerleiter-m_w_d-Musterstadt/7001",

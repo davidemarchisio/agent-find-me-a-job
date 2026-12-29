@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "about": "The conventions of the pack for Italy. The region builder (scripts/setup_region.py) made the rules in a setup run on 2026-12-28. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about the country. The source list of the pack is the file sources.json of this folder: setup tests it on the computer of the user and looks for more sources. The file names no language for LaTeX: setup takes it from the language of the CV of the user. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
-  "pack_date": "2026-12-28",
+  "about": "The conventions of the pack for Italy. The region builder (scripts/setup_region.py) made the rules in a setup run on 2026-12-28. The eight rules that were not confirmed then were checked again on 2026-12-29: four are confirmed now, and the text of each other one says why it is not. Setup copies the file to the personal folder. Each rule has the links of the pages that the run read for it. A rule with the state \"confirmed\" has links of two hosts or more. A rule with the state \"not confirmed\" is a careful default, not a fact about the country. The source list of the pack is the file sources.json of this folder: setup tests it on the computer of the user and looks for more sources. The file names no language for LaTeX: setup takes it from the language of the CV of the user. The instructions of an ad are stronger than each rule here. The level of the person comes from the profile, not from this file.",
+  "pack_date": "2026-12-29",
   "paper": "a4",
   "date_format": "%d/%m/%Y",
   "section_order": [
@@ -13,8 +13,22 @@
     "cv": "2",
     "cover-letter": "1"
   },
+  "example_letter": [
+    "mi candido per il posto di capo magazzino nella vostra sede. Da sei anni coordino un turno di 14 persone in un magazzino di ricambi. Cerco un ruolo in cui seguire l'intero reparto, dall'arrivo della merce alla spedizione, come descrive il vostro annuncio.",
+    "Il risultato a cui tengo di più riguarda gli errori di spedizione. Nel 2024 erano il 3 per cento degli ordini, dopo quattro mesi l'1 per cento. Ho separato gli scaffali con i codici simili e ho aggiunto un controllo dei colli in uscita. Le consegne non si sono mai fermate, e il controllo richiede ancora oggi due minuti per ordine.",
+    "Nell'annuncio chiedete il patentino del muletto e la pratica con un gestionale. Guido il muletto ogni giorno e ho il patentino dal 2017, aggiornato nel 2025. Con il gestionale registro le entrate e le uscite, e preparo l'inventario di fine anno. L'ho insegnato a cinque colleghi: oggi ognuno di loro chiude il proprio turno da solo. Preparo anche i turni della settimana e tengo la formazione sulla sicurezza per i nuovi assunti.",
+    "Abito a venti minuti dalla vostra sede e lavoro già su due turni, sabato compreso. Mi farebbe piacere parlarne in un colloquio e vedere come è organizzato il reparto. Potete chiamarmi o scrivermi quando vi è comodo. Vi ringrazio per l'attenzione."
+  ],
+  "cv_closing_line": {
+    "italian": "Autorizzo il trattamento dei miei dati personali in base al D. Lgs. 196/2003 e al GDPR UE 2016/679.",
+    "english": "I authorise the processing of my personal data under the Italian Legislative Decree 196/2003 and the EU GDPR 2016/679."
+  },
   "countries": ["IT"],
   "country_names": ["Italia", "Italy"],
+  "city_names": {
+    "Milan": "Milano", "Rome": "Roma", "Turin": "Torino", "Naples": "Napoli", "Florence": "Firenze", "Venice": "Venezia",
+    "Genoa": "Genova", "Padua": "Padova", "Mantua": "Mantova", "Syracuse": "Siracusa"
+  },
   "documents": {
     "references": "user",
     "certificates": "user",
@@ -56,7 +70,7 @@
       "state": "confirmed"
     },
     "photo_personal_data": {
-      "rule": "A photo is not a duty: EURES says that none is needed unless the ad asks for it, and the University of Bologna advises one for roles with contact to people. Use no photo unless the ad asks for it or the user wants it. The contact data are the full name, the town, the phone number, the email address and the LinkedIn address. The sources differ on the date of birth and the nationality: leave them out unless the ad asks for them. The CV ends with the consent to the use of the personal data, for example: \"Autorizzo il trattamento dei dati personali in base al D. Lgs. 196/2003 e al GDPR UE 2016/679.\"",
+      "rule": "A photo is not a duty: EURES says that none is needed unless the ad asks for it, and the University of Bologna advises one for roles with contact to people. Use no photo unless the ad asks for it or the user wants it. The contact data are the full name, the town, the phone number, the email address and the LinkedIn address. The sources differ on the date of birth and the nationality: leave them out unless the ad asks for them. The CV ends with the consent to the use of the personal data, for example: \"Autorizzo il trattamento dei dati personali in base al D. Lgs. 196/2003 e al GDPR UE 2016/679.\" The system prints this line at the end of a CV in Italian or in English.",
       "links": [
         "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it",
         "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli",
@@ -79,21 +93,28 @@
       "state": "confirmed"
     },
     "date_form": {
-      "rule": "Write a full date as day/month/year in numbers (the value date_format). No page that was read gives this rule.",
-      "links": [],
-      "state": "not confirmed"
+      "rule": "Write a full date in the order day, month, year. In numbers it is day/month/year (the value date_format). In a letter the month can be a word: \"9 agosto 2010\" is the more formal form.",
+      "links": [
+        "https://libreriamo.it/lingua-italiana/lingua-italiana-documenti-la-data/",
+        "https://www.dises.unina.it/documents/12369237/12688241/come-redigere-un-cv-in-lingua-inglese.pdf"
+      ],
+      "state": "confirmed"
     },
     "paper": {
       "rule": "Each document is on A4 paper (the value paper).",
-      "links": [],
-      "state": "not confirmed"
+      "links": [
+        "https://youth.europa.eu/sites/default/files/making_your_cv_standout_it.pdf",
+        "https://www.dises.unina.it/documents/12369237/12688241/come-redigere-un-cv-in-lingua-inglese.pdf"
+      ],
+      "state": "confirmed"
     },
     "section_order": {
-      "rule": "The contact data are first. The default is the value section_order: the work first, then the education, then the skills. The user can change the order.",
+      "rule": "The contact data are first. No order of the other parts is fixed: the University of Bologna says that the order depends on what the person wants to show for the job, and the Ca' Foscari University of Venice says that no given model must be followed. The default is the value section_order: the work first, then the education, then the skills. The guides for students put the education before the work: do this for a person with little work experience. The user can change the order.",
       "links": [
-        "https://www.unibo.it/it/campus-forli/servizi-di-campus/colloquio-di-lavoro-10-consigli"
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/consigli-utili",
+        "https://unive.it/pag/fileadmin/user_upload/ateneo/career_service/documenti/orientamento_lavoro/laboratori/GUIDA_web.pdf"
       ],
-      "state": "not confirmed"
+      "state": "confirmed"
     },
     "letter_length": {
       "rule": "A letter is short: 1 page at most (EURES). Its first part says who writes and for which role, its middle part says why the person and this employer fit, and its last part thanks the reader and asks for an interview. It does not tell the CV again.",
@@ -155,13 +176,19 @@
     "certificates": {
       "rule": "Send a certificate or a reference only when the ad asks for it. The system does not make these documents: the user gives them.",
       "links": [
-        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it"
+        "https://www.didattica-cps.unito.it/att/LINEE_GUIDA_PER_SCRIVERE_IL_CURRICULUM_VITAE.pdf",
+        "https://www.economia.unipd.it/sites/economia.unipd.it/files/1.Come%20scrivere%20un%20curriculum.pdf"
       ],
-      "state": "not confirmed"
+      "state": "confirmed"
     },
     "salary": {
-      "rule": "State the pay that the person expects only when the ad or the form asks for it, and then always answer: an application that leaves out a thing that the ad asks for can be dropped. State it as a gross amount. Since June 2026 an employer names the pay range in the ad or before the first interview, and may not ask for an earlier pay: never state a current or an earlier pay.",
+      "rule": "State the pay that the person expects only when the ad or the form asks for it, and then always answer: an application that leaves out a thing that the ad asks for can be dropped. State it as a gross amount. Since June 2026 an employer names the pay range in the ad or before the first interview, and may not ask for an earlier pay: never state a current or an earlier pay. Ads name the pay of one year before tax with the word RAL. Each employee gets a 13th pay, and some collective agreements add a 14th, for example the one for trade.",
+      "values": {
+        "payments_year": "13"
+      },
       "links": [
+        "https://www.confcommercio.it/-/ccnl-terziario-distribuzione-servizi-testo-unico-2019",
+        "https://www.lexplain.it/perche-la-quattordicesima-non-spetta-a-tutti-i-lavoratori-mentre-la-tredicesima-si/",
         "https://www.cliclavoro.gov.it/news/blog/la-candidatura-perfetta-gli-errori-da-evitare?language_content_entity=it",
         "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_it",
         "https://eures.europa.eu/salary-ranges-are-changing-recruitment-your-company-ready-2026-10-02_it"
@@ -169,15 +196,19 @@
       "state": "confirmed"
     },
     "follow_up": {
-      "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",
+      "rule": "Ask about the state of an application 14 days or more after it was sent or, when the ad names a last day, after that day. No page of an authority or a university gives a time for an application, so the rule is not confirmed. Two career sites say about 1 week and 1 to 2 weeks. For the time after an interview, the University of Bologna says 15 days at most.",
       "values": {
-        "days": "21"
+        "days": "14"
       },
-      "links": [],
+      "links": [
+        "https://www.money.it/quanto-bisogna-aspettare-dopo-aver-inviato-curriculum-vitae",
+        "https://www.kickresume.com/it/blog/follow-up-email-after-application/",
+        "https://www.unibo.it/it/campus-forli/servizi-di-campus/consigli-utili"
+      ],
       "state": "not confirmed"
     },
     "job_titles": {
-      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title.",
+      "rule": "A job title can say little about the work. Decide if a job fits by its tasks and its requirements, not by its title. This is a default of the system, not a rule of the country.",
       "links": [],
       "state": "not confirmed"
     },

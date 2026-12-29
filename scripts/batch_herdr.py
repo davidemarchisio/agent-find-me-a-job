@@ -178,9 +178,9 @@ def start(ids, test=False):
     """Start one session for each card. A limit that the user set for the week holds. Exit code."""
     good, over = batch.choose(ids, batch.statuses(), sessions())
     if good:
-        place = ["--cwd", settings.path("repo"), "--no-focus"]
+        place = ["--cwd", settings.path("repo"), "--env", f"{batch.update.NO_LOOK}=1", "--no-focus"]
         if os.environ.get(settings.VARIABLE):  # a pane gets the variables of the Herdr server, not of this command
-            place[2:2] = ["--env", f"{settings.VARIABLE}={settings.path('my')}"]
+            place[-1:-1] = ["--env", f"{settings.VARIABLE}={settings.path('my')}"]
         home = workspace()
         if home:
             new = herdr("tab", "create", "--workspace", home, "--label", good[0], *place)

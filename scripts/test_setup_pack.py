@@ -89,6 +89,20 @@ class Approval(Case):
         self.assertIn("the region step and the sources step", self.out)
         self.assertIn("approved: no", self.out)
 
+    def test_the_notice_gives_the_size_for_the_case_of_the_user(self):
+        for country, tokens, dollars in (("DE", "about 400,000 tokens", "about 11 US dollars"),  # a shipped pack
+                                         ("PT", "about 600,000 to 2 million tokens", "about 30 to 40 US dollars")):
+            settings.set("profile.person.country", country)
+            self.ok("notice")
+            size = next(line for line in self.out.splitlines() if line.startswith("the size: "))
+            cost = next(line for line in self.out.splitlines() if line.startswith("the cost: "))
+            self.assertIn(tokens, size)
+            self.assertIn("This is no exact measure", size)
+            self.assertIn(dollars, cost)
+            self.assertEqual(self.out.splitlines()[-1], "approved: no")
+            with open(os.path.join(ROOT, "docs", "states.md"), encoding="utf-8") as f:
+                self.assertIn(tokens, f.read())  # where the number comes from
+
     def test_the_yes_saves_its_day_and_the_four_limits(self):
         self.ok("approve")
         with open(os.path.join(self.my, "profile.json"), encoding="utf-8") as f:
@@ -114,6 +128,23 @@ class Copy(Case):
         self.assertEqual(settings.get("profile.regions"), [PACK])
         self.assertIn("the shipped pack of the country is copied", self.log())
         self.assertEqual(settings.check().count("invalid"), 0)
+
+    def test_a_shipped_pack_with_no_language_gets_that_of_the_documents_also_in_a_copy_of_an_older_setup(self):
+        settings.set("profile.person.country", "IT")
+        settings.set("profile.document_language", "Italiano")
+        self.copied()
+        key = "region.it.latex_language"
+        self.assertEqual(settings.get(key), "italian")
+        settings.clear(key)  # an older setup saved none: the next run of the step does
+        self.ok("copy")
+        self.assertEqual(settings.get(key), "italian")
+        settings.set(key, "english")  # the value of the user stays, also after the conventions are replaced
+        self.ok("copy", "--over")
+        self.assertEqual(settings.get(key), "english")
+        settings.clear(key)
+        settings.set("profile.document_language", "Polski")
+        self.ok("copy")
+        self.assertIn("settings.py set region.it.latex_language", self.out)
 
     def test_a_country_with_no_shipped_pack_is_named(self):
         settings.set("profile.person.country", "PT")  # no folder of regions/ names it
@@ -185,8 +216,17 @@ class Rules(Case):
         for topic in self.rules:
             self.assertIn(f"- {setup_pack.plain(topic)}: ", self.out)
             self.assertIn(topic, setup_pack.NAMES)  # each topic of a shipped pack has a plain name
-        # A number of a rule is said in plain words, and no name of a value is on the screen.
-        self.assertIn("(4 paragraphs, 200 words or more, 280 words or fewer)", self.out)
+        # A number that the text of the rule holds is not said a second time. A new number is, in plain words.
+        letter = next(line for line in self.out.splitlines() if line.startswith("- The paragraphs and the words of a letter: "))
+        self.assertEqual([letter.count(number) for number in (" 200 ", " 280 ", "words or")], [1, 1, 0])
+        self.ok("value", "letter_counts", "words_max", "250")
+        self.ok("rules", "all")
+        self.assertIn("(250 words or fewer)", self.out)
+        self.assertNotRegex(self.out, r"the value [a-z_.]+")  # plain words, and no name of the file
+        for pack in os.listdir(os.path.join(ROOT, "regions")):  # each value that a rule of a shipped pack names has a plain name
+            place = os.path.join(ROOT, "regions", pack, "region.json")
+            for rule in json.load(open(place, encoding="utf-8")).get("rules", {}).values() if os.path.exists(place) else ():
+                self.assertNotRegex(setup_pack.said(rule["rule"]) + rule.get("not_applied", ""), r"the value [a-z]+(_|\.[a-z])|the value address")
         self.assertIn("(a photo is usual, the header shows the town only)", self.out)
         self.assertNotRegex(self.out, r"\(values:| = \d|words_m|skills_in_a_line|second_email_days")
 
@@ -227,6 +267,8 @@ class Rules(Case):
             line = f"- {setup_pack.plain(topic)}: {self.rules[topic]['not_applied']}"
             self.assertEqual(self.out.count(line), 1, topic)
             self.assertLess(sentence, self.out.index(line))
+        with open(COMMAND_FILE, encoding="utf-8") as f:  # the user reads this sentence: it speaks to the user
+            self.assertIn('not-applied dates "You gave no months for some entries: the CV shows the years as you gave them."', f.read())
         self.ok("rules", "cv")
         self.assertIn(" Not applied by this version: " + self.rules["dates"]["not_applied"], self.out)
         # A value that the user does not have is saved in the same way, in the copy of the user.
@@ -279,6 +321,22 @@ class Rules(Case):
         self.assertEqual(self.run_command("sample", stdin="hiermit bewerbe ich mich bei Ihnen.\n\n" + paragraph), 1)
         self.assertIn("the letter has 2 paragraphs", self.out)
         self.assertIn("a phrase that the region avoids: hiermit bewerbe ich mich", self.out)
+
+    def test_the_rules_of_the_letter_show_the_example_letter_of_the_pack_and_it_fits_the_rules_of_its_pack(self):
+        self.ok("rules", "letter")
+        self.assertNotIn(setup_pack.EXAMPLE, self.out)  # the pack for Germany has none
+        with open(os.path.join(ROOT, "regions", "it", "region.json"), encoding="utf-8") as f:
+            pack = json.load(f)
+        letter = "\n\n".join(pack["example_letter"])
+        settings.set(f"region.{PACK}.example_letter", pack["example_letter"])
+        self.ok("rules", "letter")
+        self.assertTrue(self.out.rstrip().endswith(f"{setup_pack.EXAMPLE}\n\n{letter}"))
+        self.ok("rules", "cv")
+        self.assertNotIn(setup_pack.EXAMPLE, self.out)
+        settings.set(f"region.{PACK}.rules.letter_counts", pack["rules"]["letter_counts"])
+        self.ok("sample", stdin=letter)
+        for phrase in re.findall(r'"([^"]+)"', pack["rules"]["words_to_avoid"]["rule"]):
+            self.assertNotIn(phrase.lower(), letter.lower())
 
     def test_the_documents_name_what_the_system_cannot_make(self):
         self.ok("documents")
@@ -353,7 +411,7 @@ class NewPack(Case):
             setup_region.fetch(self.pack, address, check=check)
         setup_region.rule(self.pack, "photo_personal_data", {"rule": "A photo is usual.", "links": self.PAGES,
                                                              "values": {"photo": "usual"}})
-        setup_region.rule(self.pack, "cv_length", {"rule": "One page.", "links": self.PAGES, "other": "Two pages."})
+        setup_region.rule(self.pack, "certificates", {"rule": "Send none.", "links": self.PAGES, "other": "Send each one."})
         setup_region.rule(self.pack, "dates", {"rule": "Month and year. The CV ends with the signature.", "links": self.PAGES,
                                                "not_applied": "The CV has no line for a signature."})
         setup_region.documents(self.pack, {"cv": "system", "cover-letter": "system", "certificates": "user"})
@@ -368,7 +426,7 @@ class NewPack(Case):
         commands = list(dict.fromkeys(re.findall(r"`(python3 scripts/[^`]+)`", self.section())))
         self.assertGreater(len(commands), 9, commands)
         self.assertIn("python3 scripts/setup_pack.py photo", commands)
-        words = {"PACK": self.pack, "TOPIC": "cv_length", "XX": "EE", "'<the new text>'": "'One page at most.'"}
+        words = {"PACK": self.pack, "TOPIC": "certificates", "XX": "EE", "'<the new text>'": "'Send the copies.'"}
         settings.set("profile.person.name", "Max Mustermann")  # the CV step comes before the region step
         for name in ("cv.tex", "identity.tex"):
             shutil.copy(os.path.join(ROOT, "examples", "person-de", name), self.my)

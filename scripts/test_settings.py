@@ -218,6 +218,15 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.my).count("computer.json"), 1)
         self.assertEqual([n for n in os.listdir(self.my) if n.endswith(".tmp")], [])
 
+    def test_an_answer_with_a_comma_stays_one_text(self):
+        answer = "leading people: Schichtplanung, Unterweisungen"
+        for given, saved in ((answer, [answer]), (json.dumps([answer, "Einkauf, Kasse"]), [answer, "Einkauf, Kasse"])):
+            for name in ("wanted", "unwanted"):
+                settings.set(f"profile.targets.{name}", given)
+                self.assertEqual(settings.get(f"profile.targets.{name}"), saved)
+        settings.set("profile.places", "Wien, Linz")  # each other list keeps its comma
+        self.assertEqual(settings.get("profile.places"), ["Wien", "Linz"])
+
     def test_clear_command_removes_a_field(self):
         self.assertEqual(self.run_cli("set", "computer.tools.pdflatex", TOOL).returncode, 0)
         done = self.run_cli("clear", "computer.tools.pdflatex")

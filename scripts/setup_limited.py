@@ -15,24 +15,24 @@ Commands:
                      save one job added by hand, as one line of the file that the search reads
     status [PACK]    the state, the count of jobs added by hand, the plan of the trial, and
                      each open point with its count against 3. It prints no value of the user.
-    trial [PACK]     what the trial uses: a search or none, and the one job added by hand.
+    trial [PACK]     what the trial uses: a search or none, if a source passed its test
+                     ("works"), and the one job added by hand.
                      Exit 1 when no job was added by hand.
 
 With no pack: the first pack of the profile.
 
 The rules:
 - The state of a region comes from the saved tests of its sources (scripts/source_works.py).
-  A source that gave a search an ad counts as working from then on (source_works.follow_search).
-  A search runs when at least one source works: the states "ready" and "limited". In the
-  state "by hand only" setup runs no search for the ads of the sources. A search command
-  still reads each source that is on, also one that did not pass its test: the status and
-  the fixed text say so, with the count of these sources. "search: off" means that no source
-  is on.
+  Each source on which a search found an ad for a title and a place of the person works from then on (source_works.follow_search).
+  One rule says if a search runs, for the status, the score check and the trial (search_runs):
+  at least one source is on. A source that is on and did not pass its test counts too: a search
+  reads it. When no source passed its test, the status, the fixed text and the plan of the trial
+  say that the search can find few ads. "search: off" means that no source is on.
 - A region that is not ready gets the fixed text, and setup goes on. The text has one first
   part for "limited" and one for "by hand only". The other lines are the same.
 - A site to read yourself is a source that is not on, or one that needs a reader. Each has a
   reason: the terms or the robots.txt forbid it, the terms are unclear, the site refused my request, the terms
-  were not read, it needs a reader that is not built.
+  were not read, the system has no working reader for it.
 - The user gives a job as the employer and the title, as the link of the employer, or as the
   text of the ad. The saved line always holds the employer and the title, because the search
   drops a line with none: the agent reads them from the page or from the text, or asks.
@@ -69,8 +69,8 @@ import sources  # noqa: E402
 LEAST, MOST = 3, 10  # the ads of a score check by hand
 READY = source_works.READY["working"]
 FIRST = {
-    "limited": "I found {n} working job {sources} for {country}. The search is complete with {ready}.{missing} You can go on now: "
-               "the search uses {these} and the jobs that you add yourself.",
+    "limited": "{count} The search for {country} counts as complete when {ready} sites passed{one}.{missing} You can go on now: "
+               "the search uses each site that it reads and the jobs that you add yourself.",
     "by hand only": "I found no job source for {country} that I am permitted to read and that works from this computer. "
                     "The automatic search is off. Everything else works.",
 }
@@ -84,17 +84,18 @@ REST = (
     "To add a job, give me the employer and the title, the employer's link, or the text of the ad.",
     "Try again later with `/setup sources`.",
 )
-NOT_PASSED = ("{passed} of {all} tested sources passed their test. The others: {listed}. A search still reads them, but you can "
+ONE_PLATFORM = " (sites on one platform count as one here, so you have {n})"
+NOT_PASSED = ("These sites did not pass their test: {listed}. A search still reads them, but you can "
               "miss the jobs that only these sites have.")
 REASONS = {"forbidden": "the terms or the robots.txt forbid it", "unclear": "the terms are unclear", "blocked": "the site refused my request"}
-NO_READER, NOT_READ = "it needs a reader that is not built", "the terms were not read"
+NO_READER, NOT_READ = "the system has no working reader for it", "the terms were not read"
 UNREAD = ("the page reader did not read the page of this link ({why}). Read it with no other tool. The link can still be "
           "saved: take the employer and the title from the words of the user, or ask for them or for the text of the ad.")
 FORM_OFF = "the apply page is on a site of a job source that is off. Do not open it: the user applies there."
 LINK_MAX = 20_000  # the characters of the page of a link that are printed
 STOPS = "one application that stops before submission"
 SEARCH_OFF = "The automatic search is off."  # a sentence of FIRST: true only when no source is on
-STILL_READ = "A search still reads each source that is on ({n}), and it can find few ads."
+STILL_READ = "A search still reads each source that is on, and it can find few ads."
 
 
 class LeadError(Exception):
@@ -122,6 +123,12 @@ def state(pack):
 
 
 def search_runs(pack):
+    """The one rule of setup: a search runs when a source works, or when at least one source is on."""
+    return works(pack) or sources_on(pack) > 0
+
+
+def works(pack):
+    """True when at least one source of the pack passed its test."""
     return state(pack) != "by hand only"
 
 
@@ -133,10 +140,9 @@ def sources_on(pack):
 
 def search_line(pack):
     """The line of the status about the search. It says what a search command reads, also when no source works."""
-    if search_runs(pack):
+    if works(pack):
         return "search: on"
-    count = sources_on(pack)
-    return f"search: no source passed its test. {STILL_READ.format(n=count)}" if count else "search: off"
+    return f"search: no source passed its test. {STILL_READ}" if sources_on(pack) else "search: off"
 
 
 def _country(pack):
@@ -150,7 +156,7 @@ def sites(items):
     found = []
     for source in items:
         status = source.get("status", {}).get(source.get("reader"))
-        if isinstance(source.get("test"), dict) and source["test"].get("state") == "needs a reader":
+        if sources.no_reader(source):
             reason = NO_READER
         elif sources.on(status):
             continue
@@ -167,18 +173,16 @@ def fixed_text(pack):
     if not first:
         return ""
     listed = "; ".join(f"{name} ({reason})" for name, reason in sites(items)) or "none"
-    on = sources_on(pack) if SEARCH_OFF in first else 0
-    if on:  # no source works, and a search command still reads the sources that are on
-        first = first.replace(SEARCH_OFF, STILL_READ.format(n=on))
+    if SEARCH_OFF in first and sources_on(pack):  # no source works, and a search command still reads the sources that are on
+        first = first.replace(SEARCH_OFF, STILL_READ)
     numbers = source_works.count(items)
     n = numbers["working"]
-    words = {"sources": "source", "these": "this 1 source"} if n == 1 else {"sources": "sources", "these": f"these {n} sources"}
     missing = "".join(text.format(have=numbers[name], least=source_works.READY[name]) for name, text in MISSING.items()
                       if n >= READY and numbers[name] < source_works.READY[name])
     passed, others = source_works.tested(items)
-    failed = [NOT_PASSED.format(passed=passed, all=passed + len(others), listed="; ".join(f"{name} ({why})" for name, why in others))] \
-        if others else []
-    return "\n".join([first.format(n=n, country=_country(pack), ready=READY, missing=missing, **words),
+    failed = [NOT_PASSED.format(listed="; ".join(f"{name} ({why})" for name, why in others))] if others else []
+    return "\n".join([first.format(count=source_works.count_line(items), country=_country(pack), ready=READY, missing=missing,
+                                   one=ONE_PLATFORM.format(n=n) if n != passed else ""),
                       f"Sites to read yourself: {listed}.", *failed, *REST])
 
 
@@ -196,7 +200,7 @@ def read_link(url, check=None):
     if not sources._host(url):
         raise LeadError("the link is no web address")
     try:
-        status, page = (check or job_sources.page_check(sources.load_all()))(url)
+        status, page = (check or job_sources.page_check(sources.load_all()).asked)(url)
     except OSError as error:  # the text of a refusal can name the host
         why = "the site or its robots.txt refused it" if job_fetch.refused(error) else job_fetch.cause(error)
         raise Unread(UNREAD.format(why=why)) from None
@@ -265,9 +269,9 @@ def score_point(pack):
 
 
 def trial(pack):
-    """What the trial uses: a search or none, and the one job added by hand (None: not added yet)."""
+    """What the trial uses: a search or none, if a source passed its test, and the one job added by hand (None: not added yet)."""
     kept = leads()
-    return {"search": search_runs(pack), "lead": kept[0] if kept else None}
+    return {"search": search_runs(pack), "works": works(pack), "lead": kept[0] if kept else None}
 
 
 def trial_line(pack):

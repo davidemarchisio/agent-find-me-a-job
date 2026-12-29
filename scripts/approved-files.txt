@@ -199,6 +199,7 @@ new	scripts/allow-rules.json
 new	scripts/apply_email.py
 new	scripts/apply_form.py
 new	scripts/approved-files.txt
+new	scripts/backup.py
 rewritten	scripts/batch.py
 rewritten	scripts/batch_herdr.py
 copied	scripts/board.html
@@ -286,6 +287,7 @@ new	scripts/system.py
 new	scripts/test-form.html
 new	scripts/test_apply_email.py
 new	scripts/test_apply_form.py
+new	scripts/test_backup.py
 new	scripts/test_batch.py
 rewritten	scripts/test_batch_herdr.py
 rewritten	scripts/test_board.py

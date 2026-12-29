@@ -12,6 +12,7 @@ import datetime
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -131,6 +132,18 @@ class Read(Case):
         self.ok()  # the step tells the session to run the tool with no argument
         self.assertIn("The read is one JSON object", self.out)
         self.assertEqual(self.run_command("nothing"), 2)
+
+    def test_the_help_holds_one_full_read_and_each_example_command_works_with_it(self):
+        head = setup_cv.__doc__.split("One full read, with invented values:\n")[1]
+        read, rest = head.split("\n\n", 1)
+        shutil.copy(self.cv, os.path.join(self.my, "documents", "lebenslauf.pdf"))
+        self.ok("read", stdin=json.loads(read))
+        self.ok("contact")
+        commands = [shlex.split(line.split("   (")[0])[1:] for line in rest.split("\n\n")[0].splitlines()[1:]]
+        self.assertEqual([words[0] for words in commands], ["answer"] * 3 + ["add", "fact"] + ["line"] * 3)
+        for words in commands:
+            if words[0] != "fact":  # it needs an accepted CV: the tests of the command fact have one
+                self.ok(*words)
 
     def test_a_file_with_no_text_asks_for_pasted_text(self):
         empty = os.path.join(self.my, "documents", "scan.txt")
@@ -303,6 +316,31 @@ class Answers(Case):
         self.assertIn("| Wareneingang für 40 Lkw am Tag | said by the person in setup |", facts)
         self.assertIn("| Schichtführer Lager, Probe Spedition KG, Musterstadt, 2015 bis 2019 | said by the person in setup |", facts)
 
+    def test_the_flagged_facts_come_with_the_count_of_years_that_the_dates_of_the_jobs_give(self):
+        read = the_read()
+        read["sections"][0]["entries"][0]["lines"].append({"text": "Zwölf Jahre Erfahrung im Lager", "flag": "unclear"})
+        self.ok("read", stdin=read)
+        years = datetime.date.today().year - 2014  # the oldest job started in 2014, and the newest one has no end
+        self.ok("flagged")
+        self.assertEqual(self.out.splitlines()[-1], f"for a question about a count of years: the jobs of the CV run from 2014 to "
+                         f"today, that is about {years} years. The years of a training are not in this count")
+        self.ok("skip")
+        self.ok("flagged")
+        self.assertEqual(self.out, "no flagged fact is open\n")  # no question: no count
+        jobs = lambda *dates: {"sections": [{"name": "experience", "entries": [{"dates": text} for text in dates]},  # noqa: E731
+                                            {"name": "education", "entries": [{"dates": "1999 bis 2002"}]}]}
+        today = datetime.date(2030, 3, 1)
+        for dates, found in ((("seit 2019", "2014 bis 2019"), (2014, "today", 16)), (("03/2019 – heute",), (2019, "today", 11)),
+                             (("2019 to present",), (2019, "today", 11)), (("2021 -", "2012 - 2014"), (2012, "today", 18)),
+                             (("2016 bis 2020", "2012 bis 2014"), (2012, 2020, 8)), (("Mai 2019", "2017"), (2017, 2019, 2)),
+                             (("2012–14", "2014-19"), (2012, 2019, 7)), (("2010/12",), (2010, 2012, 2)),  # an end of two digits
+                             (("2010-05 – 2012-08",), (2010, 2012, 2)), (("2015 Vollzeit", "2012"), (2012, 2015, 3)),
+                             (("",), None)):
+            self.assertEqual(setup_cv.job_years(jobs(*dates), today), found, dates)
+        gone = jobs("seit 2019", "1990 bis 1995")
+        gone["sections"][0]["entries"][1]["dropped"] = True  # a job that the user removed is not counted
+        self.assertEqual(setup_cv.job_years(gone, today), (2019, "today", 11))
+
     def test_a_wrong_number_or_a_wrong_answer_changes_nothing(self):
         self.ok("read", stdin=the_read())
         before = self.file("cv-read.json")
@@ -447,7 +485,8 @@ class Files(Case):
         settings.set("profile.person.country", "AT")  # the user looks for work in Austria: no shipped pack names the country
         self.ok("read", stdin=read)
         self.assertEqual(self.out.count(asked), 1)
-        self.assertIn(asked + '"In which country is your address? The header of your CV and of your letters prints it after the city."', self.out)
+        self.assertIn(asked + '"In which country is your address? The header of your CV and of your letters prints it after the city. '
+                      '(its name / leave it out)"', self.out)
         self.ok("contact")
         self.assertNotIn("personcountry", self.file("identity.tex"))
         self.ok("line", "country_name", "Deutschland")
@@ -455,7 +494,8 @@ class Files(Case):
         read["person"]["country_name"] = "Deutschland"  # the CV names another country than the one of the search
         self.ok("read", stdin=read)
         self.assertEqual(self.out.count(asked), 1)
-        self.assertIn(asked + '"Your address is in Deutschland, and you look for work in Austria. Does the header print Deutschland?"', self.out)
+        self.assertIn(asked + '"Your address is in Deutschland, and you look for work in Austria. Does the header print Deutschland? '
+                      '(yes / another country / leave it out)"', self.out)
         for country, name in (("AT", "Österreich"), ("DE", "Deutschland"), ("DE", "Musterland")):  # the same country, or no known name
             settings.set("profile.person.country", country)
             read["person"]["country_name"] = name
@@ -465,6 +505,28 @@ class Files(Case):
         settings.set("profile.person.country", "AT")
         self.ok("read", stdin=read)
         self.assertNotIn(asked, self.out)
+
+    def test_a_country_that_the_user_did_not_give_goes_into_no_header_also_when_a_pack_of_the_country_comes_later(self):
+        settings.set("profile.person.country", "AT")
+        self.ok("read", stdin=the_read())
+        self.ok("contact")  # the user gave no country
+        new = "at"  # the region step makes a pack of the country of the search
+        settings.set("profile.regions", new)
+        settings.set(f"region.{new}.countries", "AT")
+        settings.set(f"region.{new}.header_country", "Österreich")
+        self.ok("identity")
+        self.assertNotIn("personcountry", self.file("identity.tex"))
+        self.assertIsNone(setup_cv.country_name())
+        self.ok("line", "country_name", "Österreich")  # the user names it later
+        self.assertIn("\\newcommand{\\personcountry}{Österreich}\n", self.file("identity.tex"))
+        self.assertEqual(setup_cv.country_name(), "Österreich")
+        self.ok("line", "country_name")  # the answer "leave it out": the name of the pack does not take its place
+        self.assertNotIn("personcountry", self.file("identity.tex"))
+        self.ok("read", stdin=the_read())  # a second read does not name the country of the pack as the one of the user
+        self.assertIn("In which country is your address?", self.out)
+        with open(COMMAND_FILE, encoding="utf-8") as f:
+            step = f.read().split("\n## /setup cv\n")[1].split("\n## /setup region\n")[0]
+        self.assertIn("For \"leave it out\" and for \"I do not know\", run `python3 scripts/setup_cv.py line country_name` after `contact`", step)
 
     def test_a_person_with_no_address_and_no_other_line_has_no_such_command_in_identity(self):
         read = the_read()
@@ -505,13 +567,13 @@ class Files(Case):
         read["sections"] += [{"name": "languages", "heading": "Sprachen", "entries": [{"lines": ["Deutsch"]}]},
                              {"name": "summary", "heading": "Profil", "plain": True, "entries": [{"lines": ["Lagerleiter.", "Seit 2012."]}]}]
         self.written(read)
-        self.assertIn("\\cvheader\n\n\\cvsections\n\\end{document}", self.file("cv.tex"))  # the pack for Germany names both
+        self.assertIn("\\cvheader\n\n\\cvsections\n\\csname cvclosing\\endcsname\n\\end{document}", self.file("cv.tex"))  # the pack for Germany names both
         # with an order that names neither, the summary and the differentiators stand before the other sections
         self.assertIn("\\input{sections/summary}\n\\input{sections/differentiators}\n\\cvsections\n\\input{sections/languages}\n",
                       setup_cv.cv_text(["languages", "differentiators", "experience", "summary"], ["experience"]))
         # with an order that names the summary and not the differentiators, they stand after the summary
         self.assertIn("\\cvheader\n\n\\InputIfFileExists{sections/summary}{}{}\n\\input{sections/differentiators}\n"
-                      "\\InputIfFileExists{sections/experience}{}{}\n\\input{sections/languages}\n\\end{document}",
+                      "\\InputIfFileExists{sections/experience}{}{}\n\\input{sections/languages}\n\\csname cvclosing\\endcsname\n\\end{document}",
                       setup_cv.cv_text(["languages", "differentiators", "experience", "summary"], ["summary", "experience"]))
         self.assertEqual(self.file("sections", "summary.tex"), "\\section*{Profil}\n\nLagerleiter.\nSeit 2012.\n")
         self.assertEqual(self.file("sections", "skills.tex"),
@@ -911,7 +973,9 @@ class CommandFile(unittest.TestCase):
         # two sessions read one CV in two ways: the text decides the case of a count of years, and the form of its question
         for text in ("a count of years that the CV states", "differs from it by more than one year",
                      "the line conflicts with the dates: flag it \"unclear\"", "the line is no flagged fact",
-                     "A question about a fact that conflicts with another one gives the two values"):
+                     "A question about a fact that conflicts with another one gives the two values, and its answers are these values",
+                     "take the count of the dates from the last line of `flagged`", "that is about 14 years",
+                     "(twelve years / 14 years / leave the line out)"):
             self.assertIn(text, step)
         for kind in setup_cv.KINDS:
             self.assertIn(kind, step)

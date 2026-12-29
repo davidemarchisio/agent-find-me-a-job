@@ -117,6 +117,32 @@ class AllowedOff(unittest.TestCase):
         self.assertIn("invalid: sources[0].status.pages.switched_on", sources.problems([source(pages=status("allowed", switched_on=True))]))
 
 
+class WholeSite(unittest.TestCase):
+    """One switch of the user switches each reader type of a source."""
+
+    def test_the_switch_off_closes_each_reader_type_and_the_switch_on_opens_the_same_ones_again(self):
+        on = {"switched_on": True, "by_default": True}
+        one = {**source(browser=status("unclear", **on), pages=status("unclear", **on), api=status("forbidden")), "reader": "browser"}
+        sources.switch(one, "browser", False)
+        self.assertTrue(sources.off([one], "http://board-one/jobs"))
+        self.assertEqual([one["status"][r].get("switched_on") for r in ("browser", "pages", "api")], [False, False, None])
+        self.assertEqual(sources.problems([one]), [])
+        sources.switch(one, "browser", True)
+        self.assertEqual([sources.on(one["status"][r]) for r in ("browser", "pages", "api")], [True, True, False])
+
+    def test_a_saved_file_where_only_one_status_is_off_counts_as_off_for_the_whole_site(self):
+        on = {"switched_on": True, "by_default": True}
+        old = {**source(browser=status("unclear", switched_on=False), pages=status("unclear", **on), api=status("allowed")), "reader": "browser"}
+        other = source("http://board-two/jobs", pages=status("unclear", **on))
+        with mock.patch.object(settings, "get", return_value=[old, other]):
+            items = sources.load("north")
+        self.assertTrue(sources.off(items, "http://board-one/jobs"))
+        self.assertFalse(sources.page_open(items, "http://board-one/job/1"))
+        self.assertFalse(sources.covered(items, "http://board-one/job/1", "pages"))
+        self.assertEqual(sources.problems(items), [])
+        self.assertTrue(sources.may_open(items, "http://board-two/jobs", "pages"))
+
+
 class Default(unittest.TestCase):
     def test_a_reader_that_is_on_by_default_keeps_its_state_and_says_so(self):
         one = status("forbidden", switched_on=True, by_default=True)
@@ -217,12 +243,28 @@ class HostList(unittest.TestCase):
         api = {**source("http://ats-one/v1/boards/one/jobs", api=status("unclear", switched_on=True, by_default=True)), "reader": "api"}
         browser = {**source("http://board-two/", browser=status("forbidden", switched_on=True, by_default=True)), "reader": "browser"}
         off = source("http://board-three/jobs", pages=status("unclear"))
-        user_off = source("http://board-four/jobs", pages=status("allowed", switched_on=False))
-        items = [api, browser, off, user_off]
+        items = [api, browser, off]
         for url in ("http://ats-one/one/job/1", "http://board-two/job/2", "http://de.board-two/job/2", "http://board-three/job/3",
-                    "http://board-four/job/4", "http://employer-nine/job/9"):
+                    "http://employer-nine/job/9"):
             self.assertTrue(sources.page_open(items, url), url)
         self.assertFalse(sources.may_open(items, "http://board-three/job/3", "pages"))  # the list itself stays as it is
+
+    def test_a_site_that_the_user_switched_off_opens_no_page_of_a_job_that_is_only_a_link(self):
+        """The page is open when the user asked for it: a link that the user gave, or the ad of an application."""
+        for state in ("allowed", "unclear", "forbidden"):
+            one = {**source("http://board-four/", browser=status(state), pages=status(state)), "reader": "browser"}
+            for reader in one["status"]:
+                sources.switch(one, reader, True)
+            self.assertTrue(sources.page_open([one], "http://board-four/job/4"))
+            sources.switch(one, "browser", False)
+            for url in ("http://board-four/job/4", "http://www.board-four/job/4", "http://de.board-four/job/4"):
+                self.assertFalse(sources.page_open([one], url), url)
+                self.assertTrue(sources.page_open([one], url, asked=True), url)
+                self.assertFalse(sources.covered([one], url, "pages"), url)  # robots.txt is asked for it
+        below = source("http://jobs.board-four/list", pages=status("allowed"))
+        self.assertTrue(sources.page_open([one, below], "http://jobs.board-four/job/1"))  # a source of its own decides for its host
+        same = source("http://board-four/employer-two", pages=status("allowed"))  # two employers on one host: one of them is on
+        self.assertTrue(sources.page_open([one, same], "http://board-four/job/4"))
 
     def test_the_page_of_one_job_is_closed_on_a_blocked_host_on_one_of_the_five_sources_and_for_no_host(self):
         blocked = source("http://board-one/jobs", pages=status("blocked"))
@@ -270,6 +312,13 @@ class Form(unittest.TestCase):
         self.assertNotIn("permitted-word", " ".join(found))
         self.assertNotIn("secret-reader", " ".join(found))
 
+    def test_the_address_with_a_place_is_on_the_host_of_the_source_and_holds_the_place(self):
+        one = source(pages=status("allowed"))
+        good = one["address"].rstrip("/") + "/?where={place}"
+        self.assertEqual(sources.problems([{**one, "place_address": good}]), [])
+        for bad in (one["address"], "http://another-host/?where={place}", "", 1):
+            self.assertEqual(sources.problems([{**one, "place_address": bad}]), ["invalid: sources[0].place_address"], bad)
+
     def test_a_status_needs_its_quote_its_link_and_its_date(self):
         for field in ("quote", "link", "read"):
             bad = source(pages=status("unclear"))
@@ -292,6 +341,20 @@ class Form(unittest.TestCase):
 
 
 class ShippedPacks(unittest.TestCase):
+    def test_the_feed_that_gives_no_address_of_the_employer_has_the_mark_by_hand_in_each_pack(self):
+        found = []
+        for name in sorted(os.listdir(os.path.join(ROOT, "regions"))):
+            place = os.path.join(ROOT, "regions", name, "sources.json")
+            if os.path.exists(place):
+                with open(place, encoding="utf-8") as f:
+                    found += [(name, item["feed"]) for item in json.load(f)["sources"] if item.get("name") == "freehire.me"]
+        self.assertEqual([name for name, _ in found], ["de", "it"])
+        for name, feed in found:  # the field url of its answer is empty
+            self.assertEqual((feed["link"], feed["by_hand"]), ("{apply_url}", True), name)
+        bad = [{"reader": "api", "address": "https://a.example/x", "country": "IT", "name": "A", "status": {},
+                "feed": {"kind": "json", "link": "{u}", "title": "t", "by_hand": "yes"}}]
+        self.assertEqual(sources.problems(bad), ["invalid: sources[0].feed"])
+
     def test_each_source_pack_has_a_state_no_problem_and_no_reader_of_the_five_sources(self):
         folder = os.path.join(ROOT, "regions")
         packs = sorted(name for name in os.listdir(folder) if os.path.exists(os.path.join(folder, name, "sources.json")))
@@ -324,13 +387,16 @@ class ShippedPacks(unittest.TestCase):
             pack = json.load(f)
         with open(os.path.join(ROOT, "regions", "it", "region.json"), encoding="utf-8") as f:
             region = json.load(f)
-        for item in pack["sources"]:  # a test of a source is made with the titles of a user: the pack holds none
-            self.assertFalse({"tested", "ads", "samples", "test", "ats"} & set(item), item["name"])
-            self.assertEqual((item["country"], item["status"][item["reader"]]["state"]), ("IT", "allowed"), item["name"])
-        self.assertEqual((pack["state"]["working"], pack["state"]["state"]), ("0", "by hand only"))
+        for item in pack["sources"]:
+            self.assertEqual((item["country"], item.get("samples", [])), ("IT", []), item["name"])
+            self.assertNotIn("ats", item, item["name"])  # no career board of one employer: setup looks for those
+            self.assertFalse({"for", "by_hand"} & set(item.get("test", {})), item["name"])  # the sign of one user
+            for status in item["status"].values():
+                self.assertIn(status["state"], ("allowed", "unclear", "forbidden"), item["name"])
+                self.assertTrue(status["quote"] and status["link"] and status["read"], item["name"])
         self.assertEqual((region["countries"], region["page_limits"]["cv"]), (["IT"], "2"))
         self.assertNotIn("user decided", json.dumps(region))
-        self.assertNotIn("latex_language", region)  # setup takes it from the language of the CV of the user
+        self.assertNotIn("latex_language", region)  # the copy of setup gets it from the language of the CV of the user
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         my = os.path.join(folder.name, "my")
@@ -344,6 +410,40 @@ class ShippedPacks(unittest.TestCase):
             result = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", script), *args],
                                     env={**os.environ, settings.VARIABLE: my}, capture_output=True, text=True)
             self.assertEqual((result.returncode, result.stderr), (0, ""), result.stdout)
+
+    def test_the_pack_for_italy_has_the_sources_of_the_country_and_the_result_of_each_test(self):
+        with open(os.path.join(ROOT, "regions", "it", "sources.json"), encoding="utf-8") as f:
+            pack = json.load(f)
+        items = pack["sources"]
+        self.assertGreaterEqual(len([item for item in items if item.get("local")]), 12)
+        sites = [item for item in items if item["reader"] == "browser"]
+        self.assertTrue(sites)
+        for item in sites:  # an agent in a browser reads the list, and the page reader the page of a job
+            self.assertTrue(item["default"] and item["local"], item["name"])
+            self.assertEqual(sorted(item["status"]), ["browser", "pages"], item["name"])
+        tested = [item for item in items if item.get("tested")]
+        for item in items:  # no test: a site of an agent, a site by hand, a site whose terms forbid it, a reader with a key
+            status = item["status"].get(item["reader"], {})
+            open_to_a_script = item["reader"] in ("api", "pages") and status["state"] != "forbidden"
+            self.assertEqual(item in tested, open_to_a_script and item["name"] != "Adzuna", item["name"])
+        self.assertTrue({item["test"]["state"] for item in tested} <= {"works", "fails"})
+        works = [item for item in tested if item["test"]["state"] == "works"]
+        self.assertEqual(pack["state"]["working"], str(len(works)))
+        self.assertGreaterEqual(len([item for item in works if item.get("local")]), 2)
+
+
+class LastTest(unittest.TestCase):
+    def test_each_pack_with_a_working_source_names_the_sites_that_worked_in_its_last_test(self):
+        """The switch of a source shows these names (scripts/setup_sources.py)."""
+        for name in ("de", "uk", "it"):
+            with open(os.path.join(ROOT, "regions", name, "sources.json"), encoding="utf-8") as f:
+                pack = json.load(f)
+            worked = pack["last_test"]["worked"]
+            self.assertEqual(str(len(worked)), pack["state"]["working"], name)
+            self.assertLessEqual({one["name"] for one in pack["sources"] if one.get("test", {}).get("state") == "works"}, set(worked), name)
+            self.assertEqual((bool(pack["last_test"]["titles"]), pack["last_test"]["date"]), (True, pack["state"]["date"]), name)
+            for one in pack["sources"]:  # setup compares what an employer does with the direction of the user
+                self.assertEqual(bool(one.get("field")), bool(one.get("ats") or (one.get("page") or {}).get("company")), one["name"])
 
 
 class ShippedPack(unittest.TestCase):
@@ -393,7 +493,7 @@ class ShippedPack(unittest.TestCase):
             for status in item["status"].values():  # the pack names the state; setup writes the switch
                 self.assertEqual(status["state"], item["status"]["browser"]["state"], name)
                 self.assertFalse(sources.on(status) and status["state"] != "allowed", name)
-        self.assertEqual([name for name, item in marked.items() if sources.allowed_access(item["status"]["browser"])], ["JOIN"])
+        self.assertFalse(any(sources.allowed_access(item["status"]["browser"]) for item in marked.values()))
         for bad in (False, "yes", 1):
             self.assertEqual(sources.problems([{**marked["t3n"], "default": bad}]), ["invalid: sources[0].default"])
 

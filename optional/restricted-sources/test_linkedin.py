@@ -254,6 +254,13 @@ class Library(Case):
         for _, headers in get.asked:
             self.assertEqual(headers, {"Accept": "text/html", robots.HEADER: robots.USER_AGENT})
 
+    def test_an_ad_that_the_user_excluded_costs_no_request_for_its_text(self):
+        get = site()
+        load = library(Table(("4001", "Lagerleiter"), ("4003", "Teamleiter Lager"), text=None))
+        with mock.patch.object(linkedin.job_flags, "not_opened", lambda title, place: title.startswith("Teamleiter")):
+            self.search(get, titles=TITLES[:1], library=load, words=["Lager"])
+        self.assertEqual([url for url, _ in get.asked], ["%s/jobPosting/4001" % linkedin.GUEST])
+
     def test_a_refusal_for_one_ad_text_at_the_door_leaves_that_job_with_no_ad_text_and_the_next_job_is_read(self):
         text = "<p>Sie leiten das Lager in Musterstadt.</p>"
         for refusal in (((403, b""), (403, b"")), ((401, b""), (401, b"")), ((429, b""), (429, b"")),

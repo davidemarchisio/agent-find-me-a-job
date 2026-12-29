@@ -80,6 +80,7 @@ sys.dont_write_bytecode = True  # a command writes nothing in this folder
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conditions  # noqa: E402  (it adds the folder scripts to the path)
 import fetch_ats  # noqa: E402
+import job_flags  # noqa: E402
 import script_reader  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
@@ -165,10 +166,12 @@ def _guest(ask, titles, days, words, skip, names, leads, pages=MAX_PAGES):
 
 
 def _texts(ask, leads):
-    """The ad text of each job with none: one request for each. Each of them passed the title filter.
+    """The ad text of each job with none: one request for each. Each of them passed the title filter. A job that the
+    user excluded (job_flags.not_opened) gets no request, and the search does not take it in.
     A request that the site refuses, or that fails, leaves its job with no ad text, and the next job is asked."""
     for lead in leads:
-        number = _number(lead["url"]) if lead["jd"] is None else None
+        open_ = lead["jd"] is None and not job_flags.not_opened(lead["title"], lead["location"])
+        number = _number(lead["url"]) if open_ else None
         if number:
             try:
                 status, answer = ask(f"{GUEST}/jobPosting/{number}", ACCEPT)

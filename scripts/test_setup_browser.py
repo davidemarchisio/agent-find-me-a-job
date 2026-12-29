@@ -463,6 +463,39 @@ class HelperTest(Case):
         self.assertIn("scripts/form_browser.sh", self.out)
 
 
+class SwitchesTest(Case):
+    def shown(self, *args):
+        """The switches of the screen, by their first word."""
+        self.assertEqual(self.command("switches", *args), 0, self.out)
+        return [line.split(". ", 1)[1].split(":")[0] for line in self.out.splitlines() if line[:1].isdigit()]
+
+    def test_the_screen_shows_only_the_switches_that_do_something_now(self):
+        self.assertEqual(self.shown(), [])  # no form browser yet
+        self.assertIn("no switch does something now", self.out)
+        settings.set(setup_browser.FORMS, setup_browser.BY_HAND)
+        self.assertEqual(self.shown(), [])
+        self.assertEqual(self.shown("mail"), ["Email"])
+        self.assertIn("Keep this on? (ok / change / later)", self.out)
+        self.assertNotIn("the form of the employer", self.out)
+        for way in (setup_browser.BROWSER, setup_browser.OWN, setup_browser.PORT_WAY):
+            settings.set(setup_browser.FORMS, way)
+            self.assertEqual(self.shown(), ["Submit", "Consent"])
+        settings.set(setup_browser.MANAGER, "pass-cli")
+        settings.set(setup_browser.VAULT, "a vault")
+        self.assertEqual(self.shown("mail"), ["Submit", "Consent", "New accounts", "Email"])
+        for words in ("I solve no captcha", "Keep all of them on? (ok / change / later)", "1 = profile.apply.submit, 2 = profile.apply.consent, "
+                      "3 = profile.apply.accounts, 4 = profile.email.send"):
+            self.assertIn(words, self.out)
+
+    def test_a_switch_that_the_user_answered_is_not_asked_again(self):
+        settings.set(setup_browser.FORMS, setup_browser.BROWSER)
+        settings.set("profile.apply.submit", "off")
+        self.assertEqual(self.shown("mail"), ["Consent", "Email"])
+        settings.set("profile.apply.consent", "on")
+        self.assertEqual(self.shown(), [])
+        self.assertEqual(self.command("switches", "other"), 2)
+
+
 class CommandFileTest(unittest.TestCase):
     def test_the_accounts_step_offers_the_browser_of_the_user_first_and_that_way_needs_no_install(self):
         with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
@@ -498,7 +531,7 @@ class CommandFileTest(unittest.TestCase):
         with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
             text = f.read()
         step = text.split("## /setup accounts")[1].split("\n## /setup forms")[0]
-        for command in ("defaults", "look", "list", "use", "marker", "device", "by-hand", "helper"):
+        for command in ("defaults", "look", "list", "use", "marker", "device", "by-hand", "helper", "switches"):
             self.assertIn(f"python3 scripts/setup_browser.py {command}", step)
         self.assertIn("scripts/form_browser.sh", step)
         self.assertIn("/setup browser", step)

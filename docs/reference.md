@@ -48,7 +48,7 @@ A skill is a text for the agent, in `.claude/skills/`. The agent uses it when yo
 The start step: the kind of login, the guard of the personal folder, the system, the script.
 
 - `login`: exit 1 with the stop message, when Claude Code runs with an API key.
-- `repo`: make the personal folder and its own repo, with a local identity.
+- `repo`: make the personal folder and its own repo, with a local identity. For a new repo, it saves the time of your message that started setup: the tokens of setup are counted from there.
 - `system`: find the system and save it: linux, wsl, macos or windows.
 - `agent`: one line with the hook events and the plugins of your own agent program that run in this folder (Claude Code: the settings file of the home folder and the local settings file of this folder), and the way to switch them off for this folder only. It changes no file.
 - `take FILE`: copy your CV file into the folder `my/documents/`, readable for you only, and print the path of the copy. On WSL the path can have the form of Windows. A file of that name with another content is not overwritten.
@@ -63,7 +63,7 @@ The computer step: the programs, the hooks, the allow rules, the backup folder, 
 - `install [--no-admin] [FEATURE...]`: run the installs for the user only.
 - `hooks`: turn on the three hooks and prove it with a refused test message.
 - `rules`, `rules write`, `rules off`: show the allow rules of `scripts/allow-rules.json`, write them into the local settings file, remove them.
-- `backup FOLDER|none`: save the backup folder. On WSL the folder can be a path in the form of Windows.
+- `backup FOLDER|none`: save the backup folder. On WSL the folder can be a path in the form of Windows. `scripts/backup.py` makes the backups in it.
 - `pdf [LANGUAGE [TEXT]]`: compile a test PDF in the language of the CV.
 - `browser`: start the search browser on a local test page.
 
@@ -123,7 +123,8 @@ The region builder: it writes the conventions of a country into the region file 
 
 - `pack [COUNTRY]`: name the pack of a country: "shipped" or "new".
 - `start [PACK [COUNTRY]]`: begin a run, or go on with the run that was stopped.
-- `fetch PACK URL KIND [--plain]`: the text of one page, through the page reader. KIND is `service`, `university`, `public` or `employer`. It prints the main text, with no menu and no footer.
+- `fetch PACK URL KIND [--plain]`: the text of one page, through the page reader. KIND is `service`, `university`, `public` or `employer`. It prints the main text, with no menu and no footer. The read of a page ends after 45 seconds.
+- `fetch PACK URL KIND URL KIND ...`: up to 8 pages. The pages of different sites are read at the same time, and those of one site one after the other. Each text goes into a file of the logs folder, and one line for each page gives its path or the cause when it was not read. Exit 1: no page was read.
 - `rule PACK TOPIC JSON`, `words PACK JSON`, `documents PACK JSON`: save one rule, the word lists, the documents. The word lists can hold `city_names`, the local name of each city of the user.
 - `rules PACK [all]`: the screen of the region step, with the name of each rule in plain words. A rule on which two sources do not agree is one line that starts with "Question". It ends with the sentence "These are the rules that I use".
 - `choose PACK TOPIC 1|2`: the version that the user chose for a rule on which two sources do not agree.
@@ -135,7 +136,8 @@ Exit 3: the limit is reached.
 
 The targets step: the titles, the title levels and the first scoring rules.
 
-- `propose`, `show`, `accept [--over]`: the proposal of the titles, on standard input as JSON. The accept saves the titles that you removed (`profile.targets.unwanted_titles`) and adds them to the skip words of the title filter. It saves the senior level too: the highest level of a title that you want.
+- `propose`, `show`, `accept [--over]`: the proposal of the titles, on standard input as JSON. The accept saves the titles that you removed (`profile.targets.unwanted_titles`). The title filter drops an ad with such a title: it compares whole words, and a title that you want or a title of your title list wins. It saves the senior level too: the highest level of a title that you want.
+- `remove TITLE...`, `search TITLE...`: change the proposal that waits. `remove` takes away the titles that you name and no other one, and names the similar titles that stay. `search` adds titles that a search asks for too. The numbers of the levels stay. `show` names each near title that no search asks for.
 - `exclude LEVEL,LEVEL`, `exclude none`: the levels that the user takes no job of. The search and the scorer read them.
 - `places`: the places of the user, in one line.
 - `pay AMOUNT CURRENCY PERIOD`, `pay skip`: the lowest pay.
@@ -156,16 +158,18 @@ The rules file of the user, `my/rules.md`.
 The tool of the sources step: it saves each checked source, counts against the two limits, and keeps the log of each address that a run asks for.
 
 - `start [PACK [COUNTRY]]`, `end PACK`: begin and end a run.
-- `fetch PACK URL [--plain]`: the text of one page, through the page reader.
+- `fetch PACK URL [--plain]`: the text of one page, through the page reader. The page is kept for the run: a second look makes no request.
 - `may PACK READER URL`: for an agent in a browser. Exit 0: it may open the address. Exit 1: it may not.
 - `add PACK JSON`: save one checked source.
-- `test PACK`: read and test each source that is on and that has a reader. One line for each, with the cause of each "fails". It asks a source one time on one day, unless your titles, places or levels changed since that test.
+- `test PACK`: read and test each source that is on and that has a reader. One line for each, with its time in seconds and the cause of each "fails". It asks a source one time on one day, unless your titles, places or levels changed since that test.
 - `read PACK ADDRESS`, `test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]`: the test "a source works" for one source. With no numbers the filter judges the ads, with the places of the user and the levels that the user excluded. A test with numbers is a test by hand: `test PACK` keeps it in the same run. `--links-page` is saved as the field `links_page`, so `test PACK` can use it later.
 - `task PACK ADDRESS`, `read PACK ADDRESS --lines`: the same test for a browser reader of the five sites that is on. `task` prints the task of the agent, and `read --lines` takes the lines of the agent from standard input.
+- `fit PACK [ADDRESS yes|no]`: the employers of the shared pack, each with what it does. `no`: the employer does not fit your direction, so `test PACK` leaves it out. It stays on, and a search still reads it.
 - `tokens PACK NUMBER`.
 - `log PACK [--all]`: each address of the log. Exit 1: a line names a host of the five sites that no reader of the pack is on for.
 - `screen PACK [quotes]`: the sources in plain words: one count, then one line for each group with the names of its sites, first the sources that are on against their terms. `quotes`: the full text, with one line for each site, its address, the quoted sentence of its terms and the fixed text of a reader of the five large sites.
-- `switch PACK ADDRESS show|on|off`, `remove PACK ADDRESS`, `outside PACK ADDRESS on|off`.
+- `switch PACK ADDRESS show|on|off`: `off` also prints which sites worked in the last test of the shared pack, and which of them are not on.
+- `remove PACK ADDRESS`, `outside PACK ADDRESS on|off`.
 - `optional PACK`, `optional PACK SOURCE READER on|off`: the readers of the five sites.
 
 Exit 3: a limit is reached.
@@ -201,6 +205,7 @@ The job browser part of the accounts step: the form browser, its port and its de
 - `own ID [SECONDS]`: the form browser is the browser that the user uses. It prints the address of a page of this computer and waits until the browser with this device ID opens it. Exit 1: no browser opened the page, and nothing is saved.
 - `helper`: one line: the login helper is on, off, or not asked. `helper PROGRAM VAULT` turns it on, `helper none` turns it off.
 - `helper-test`: it proves on a page of this computer that the login helper types a login. Exit 1: the line names the one step that repairs it.
+- `switches [mail]`: the screen "Sending and submitting" with the switches that do something in this setup now and have no answer yet. The word `mail`: the session has a mail connection that can send.
 
 Exit 1: a value is missing, the browser does not answer, or the marker tab is not there.
 
@@ -219,7 +224,7 @@ The trial of setup: it keeps the approval, counts the tokens, and prints the las
 - The tokens are measured by the system: `mark` takes no number of the agent, and the plan share of `usage` is optional.
 - `best`: the job card for the application when you give no ad of your own: the best one with no flag, and each better one that was left out, with its flag. With a flag on each card, it prints the question for you. Exit 1: the search made no job card.
 - `documents`: the CV and the letter of the application of the trial, each as a path in the form that your system opens, and the one question about the letter. `letter ok`: after your ok to that question.
-- `end [PACK]`: the last screen, with the measured tokens of each step. Exit 1: the application is not marked, the tracker has no row with the stage "prepared, not sent", or you did not read the documents of the trial yet.
+- `end [PACK]`: the last screen. Its first line is the folder of the application and how you send it. It shows one sum of the measured tokens and the number of each step. Exit 1: the application is not marked, a document changed after its last check, the tracker has no row with the stage "prepared, not sent", or you did not read the documents of the trial yet.
 
 ### `scripts/setup_state.py`
 
@@ -281,7 +286,7 @@ The daily and the weekly search, and the agents search.
 - `due`: which search "a search" means today, in one line whose first word is `weekly` or `daily`. It is the weekly search when the last weekly search is 7 or more days old, or when none ran yet. It runs no search.
 - `cards`: make the job cards of the open roles that have none. It reads no source and calls no model. `--no-cards` is for the first search of setup: the cards come after the user accepted the scoring.
 
-A search prints a report in plain lines, then the run list. The report names the sources that were read, the ads, the open jobs, the new job cards and the jobs that you must judge. The whole log is the file `pass.json` in the folder of the search. The printed run list leaves out a search with no measured hours, tokens and cost; the file `runs.md` keeps each row. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
+A search prints a report in plain lines, then the run list. The report names the sources that were read, the ads, the open jobs, the new job cards and the jobs that you must judge. The whole log is the file `pass.json` in the folder of the search. The printed run list leaves out a search with no measured hours, tokens and cost; the file `runs.md` keeps each row. The last line of a daily or a weekly search says when a new version of the system is there. The agents search ends with exit 3 when no tokens of the week are left. Without scoring rules no search starts.
 
 ### `scripts/job_rescore.py`
 
@@ -392,7 +397,7 @@ The status of the sources, and the one list of hosts that are not read.
 - `status PACK`: address, reader type, status as it is shown.
 - `list PACK`: the hosts that are not read: host, reader type.
 - `may PACK READER URL`: exit 0: the reader may open it. Exit 1: it may not.
-- `switch PACK ADDRESS READER on|off`.
+- `switch PACK ADDRESS READER on|off`: `off` switches each reader type of the source off.
 
 ### `scripts/robots.py`
 
@@ -415,7 +420,7 @@ The state follows a search: a source that is on and that gave a daily or a weekl
 The run list, `runs.md` in the folder of the runs.
 
 - `record <run folder>`: add this session to the run, then rebuild the list. A daily and a weekly search add their own session by themselves.
-- `render`: rebuild the list only. It reads the file of mistakes of each search again (`faults.jsonl` in the folder of the search): the notes of the row say "mistakes N".
+- `render`: rebuild the list only. It reads the file of mistakes of each search again (`faults.jsonl` in the folder of the search): the notes of the row say "mistakes N". It prints up to three tables: the last searches, the last weeks and the sources to look at. The line above each table says what its numbers count.
 - `fault RUN "WHAT" [CARDS [agent|user]]`: add one mistake of a search to its file of mistakes, then rebuild the list. RUN is the name of the folder of the search, and CARDS are card numbers with commas. Exit 1: no search has this name, or a value is missing.
 
 A wrong call prints the head and ends with exit 1.
@@ -466,7 +471,7 @@ The answers of a form, the answer file of "forms by hand", and the local test fo
 - `answer`: the list of each saved answer with its question, as JSON. An answer that was saved with no question has the state "confirm": no form uses it before the user said what it means.
 - `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for one field or more, or an answer has no question. The saved answers are printed, and each other field is named.
 - `remember KEY VALUE QUESTION`: save an answer that the user gave, with its question, for each later form. A yes or a no alone is refused: the answer is a sentence that holds the subject.
-- `by-hand FOLDER [KEY...]`: write the answer file of the application, with the contact values and the answers of the named fields only.
+- `by-hand FOLDER [KEY...]`: write the answer file of the application, with the contact values and the answers of the named fields only. One line names each saved answer that was left out. The application command then writes the file in the language of the ad.
 - `page`: show the local test form, `scripts/test-form.html`, at a free port. Exit 1 says that a form was submitted.
 - `fields`: the fields of the local test form: the names of its answers, its fields for a file, and its boxes.
 
@@ -487,7 +492,7 @@ The one compile script.
 - `own NAME`: copy the shared file NAME of `latex/` to `my/latex/`, for a change of the look for one user. A copy that is there is kept. Each compile uses a file of `my/latex/` in place of the shared file with the same name, and the second line of `compile` names each own file that it used.
 - `template NAME`: print the path of the template that an application starts from: the own file of `my/latex/` when it is there, if not the shared file.
 - `escape`: the text of standard input with each special character of LaTeX escaped.
-- `named FOLDER --company "..." --role "..."`: copy `cv.pdf` and `cover-letter.pdf` of the folder of an application to the names that an employer gets, `CV_<person>_<employer>_<role>.pdf` and `Cover_Letter_<person>_<employer>_<role>.pdf`, and print the path of each copy. The plain files stay. Exit 1: no PDF is in the folder.
+- `named FOLDER --company "..." --role "..."`: copy `cv.pdf` and `cover-letter.pdf` of the folder of an application to the names that an employer gets, `CV_<person>_<employer>_<role>.pdf` and `Cover_Letter_<person>_<employer>_<role>.pdf`, and print the path of each copy. The second name starts with the word for a letter in the language of the letter, for example `Anschreiben` for a German one. The plain files stay. Exit 1: no PDF is in the folder.
 
 ### `scripts/parity_check.py`
 
@@ -501,12 +506,13 @@ The parity check: the documents of one application against the fixed look and th
 The checks of one application that a script can make.
 
 - `FOLDER`: each line of the output is `passed:`, `FAILED:` or `CHECK:`. Exit 0: no line with FAILED. Exit 1: one or more.
+- `FOLDER --draft`: the same checks for the writer, before the documents are finished. This run is no check round.
 
 The check `fit` is for a letter of four paragraphs. It gives a `CHECK:` line when the second paragraph holds fewer than 2 numbers that are no year, and when a paragraph has another count of sentences than the template gives.
 
-More checks fail an application: `forbidden words` and `linking words` (two word lists of the script), `skills` (the two limits of the rule `skills` of the region), `headline` (a short form of the value `headline_avoid` of the region in the line below the name), `move` (a phrase of the value `move_phrases` of the region: an offer to move always fails), `style` (the letter loads another style than the CV), `tailored sections` (no summary or no experience of the application), `employments` (the jobs have another order than in the master), `percent` (a percent sign after a number with no backslash) and `wording` (more than half of the list lines of the tailored experience are a line of the master word for word). Three `CHECK:` lines go to the verifier: no own copy of the skills or of the differentiators, a job heading that differs from the master, and a last page of the CV with 3 lines or fewer.
+More checks fail an application: `forbidden words` and `linking words` (two word lists of the script), `skills` (the two limits of the rule `skills` of the region), `headline` (a short form of the value `headline_avoid` of the region in the line below the name), `move` (a phrase of the value `move_phrases` of the region: an offer to move always fails), `language` (the text of the CV or of the letter is in another language than its date and hyphenation), `style` (the letter loads another style than the CV), `tailored sections` (no summary or no experience of the application), `employments` (the jobs have another order than in the master), `percent` (a percent sign after a number with no backslash) and `wording` (more than half of the list lines of the tailored experience are a line of the master, word for word or with one changed word). The `CHECK:` line `first words` names two sentences of the letter that start with the same word. Three `CHECK:` lines go to the verifier: no own copy of the skills or of the differentiators, a job heading that differs from the master, and a last page of the CV with 3 lines or fewer.
 
-The check `origins` reads the work file `my/applications/<folder>/lines.md`: a table with a list line of the tailored experience and the fact that it comes from. It fails a line with no row, a fact that is no line of `my/sections/` and no row of `my/facts.md` word for word, and a number of a line that its fact does not hold. A line that is a line of the master word for word needs no row. Each run of the script adds one line to the file `checks.jsonl` of the application: the count of its lines is the count of the check rounds, and the last screen of the trial shows it.
+The check `origins` reads the work file `my/applications/<folder>/lines.md`: a table with a list line of the tailored experience and the fact that it comes from. It fails a line with no row, a fact that is no line of `my/sections/` and no row of `my/facts.md` word for word, and a number of a line that its fact does not hold. A line that is a line of the master word for word needs no row. Each run of the script with no `--draft` adds one line to the file `checks.jsonl` of the application: the count of its lines is the count of the check rounds, and the last screen of the trial shows it.
 
 The check `items` fails a list line of the tailored experience with no bold part. The check `main results` fails a tailored experience with fewer lines below the tag `% ALWAYS INCLUDE` than the experience of the personal folder.
 
@@ -577,6 +583,15 @@ The port way to fill a form, for a session with no browser extension: each comma
 - `test`: setup. It fills one field of the local test form, reads it back and submits nothing. Exit 0: `computer.forms` is saved as `port`.
 
 Exit 1: the browser or the program gave no answer, or a command failed. Exit 2: the call is wrong, or an argument reads as an option.
+
+### `scripts/backup.py`
+
+A backup of the personal folder: one ZIP file with the date and the time in its name, in the folder `computer.backup_folder`. The daily and the weekly search make one a day at their end. Each file is read back before it gets its name. The newest 7 of this personal folder stay, and no file of another name is deleted.
+
+- With no word: make a backup now, and print the full path of the file. With "none", with no saved folder and in a scratch copy, it says "no backup" with the cause and ends with exit 0.
+- `list`: each backup of the folder, with its date, its size and its full path.
+
+Exit 1: no file was made. The line names the cause: the folder is not there, it is inside the repo or inside `my/`, a file cannot be read, or the disk is full. There is no command that takes a backup back: see `daily-use.md`, "The backup".
 
 ### `scripts/scratch_copy.py`
 
@@ -665,7 +680,12 @@ The one place that starts a model call.
 
 ### `scripts/update.py`
 
-Six steps: stop at a local change, note the commit, one pull, the tests of the personal folder, the check of the settings, and the one command that returns. After the pull it names each changed shared file that the user replaced in `my/latex/`, and each changed command or skill with own steps in `my/steps/`: it reads the names of these files only, and it changes none. No argument. Exit 0: this folder has the newest version and each check passed.
+Six steps: stop at a local change, note the commit, one pull, the tests of the personal folder, the check of the settings, and the one command that returns. After the pull it names each changed shared file that the user replaced in `my/latex/`, and each changed command or skill with own steps in `my/steps/`: it reads the names of these files only, and it changes none. Exit 0: this folder has the newest version and each check passed.
+
+- No argument: the update.
+- `look`: print one line when a new version is there, and nothing in each other case. It asks the remote of the clone one time a day, for 5 seconds at the most (a look with no answer does not count for the day), and changes no file of the repo. It always ends with exit 0. `look --hook` prints the line as JSON for a hook, so that Claude Code shows it on the screen of the user: `.claude/settings.json` runs this form at the start of a session, and the daily and the weekly search print the same line. A session that a script starts has no look. The switch is `profile.update_look`, and the day of the last look is `setup-state.update_looked`.
+
+Exit 2: the argument is not known, and no update ran.
 
 ## Tools for a developer
 

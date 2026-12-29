@@ -3,7 +3,8 @@
 
 Commands:
   setup_start.py login                 exit 1 with the stop message, when Claude Code runs with an API key
-  setup_start.py repo                  make the personal folder and its own repo, with a local identity
+  setup_start.py repo                  make the personal folder and its own repo, with a local identity. For a new repo it
+                                       saves the time of the message that started setup: the tokens are counted from there
   setup_start.py system                find the system and save it: linux, wsl, macos or windows
   setup_start.py agent                 two lines: how many hooks and plugins of the user's own agent program run here,
                                        and that the user needs to do nothing
@@ -217,9 +218,10 @@ def language(text):
             continue
     words = re.findall(r"[^\W\d_]+", text.casefold())
     share = {name: sum(word in common.casefold().split() for word in words) / max(len(words), 1) for name, common in lists.items()}
-    best = max(share, key=share.get)
+    best, second = sorted(share, key=share.get, reverse=True)[:2]
+    # A CV of short lists has fewer common words than other texts: a clear lead over the next language is asked too.
     # Spanish shares most common words with Portuguese and has none of these letters.
-    return best if share[best] >= 0.15 and (best != "Portuguese" or re.search("[ãõç]", text.casefold())) else None
+    return best if share[best] >= max(0.12, 2 * share[second]) and (best != "Portuguese" or re.search("[ãõç]", text.casefold())) else None
 
 
 def off(name):
@@ -245,7 +247,13 @@ def main(args):
                 return 1
             print("login: a Claude plan" if kind == "plan" else "login: not known, the program claude gave no answer. Setup goes on")
         elif args == ["repo"]:
+            new = not _has_repo()
             repo()
+            if new:
+                import run_metrics  # only here: the other commands need no record of a session
+                started = run_metrics.local(run_metrics.began())
+                if started:  # in the zone of this computer, as the date of a search is
+                    settings.set("setup-state.started", started.astimezone().isoformat(timespec="seconds"))
             print("the personal folder has its own repo and a local identity")
         elif args == ["system"]:
             _guarded()

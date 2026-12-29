@@ -19,8 +19,14 @@ outside(place)
     ad decides there, and the scorer reads it. A field that names no known country is never outside.
 not_a_place_of_the_user(place)
     True when the place field names a place and no place of the user, and the user named towns only. The test
-    "a source works" of setup drops such an ad. The search does not: a town around a place of the user fits. There
+    "a source works" of setup drops such an ad, but not an ad of a search of the site for a town of the user. The search
+    drops none for this: a town around a place of the user fits. There
     the scorer must name that place (names_a_town_of_the_user), or the job gets a flag and a lower score (job_pass).
+not_opened(title, place)
+    True when a list gives no text of an ad and the ad is not worth a request: the title names a level that the
+    user excluded (job_levels.excluded) and no title that the user wants, or the place is outside(place).
+search_towns(pack)
+    The towns of the user, with their local names, for the address of a source that has a search by place.
 too_old(posted, today)
     True when the ad is older than profile.search.max_ad_days (0: no age limit). An ad with no date stays.
 pay_reason(text)
@@ -30,6 +36,9 @@ pay_reason(text)
 lowest_only(text)
     True when a stated pay is one amount after a word for a lowest pay ("from", "mindestens", the shipped
     list lowest_pay_words), and no range: then the ad states no highest pay.
+net_pay(text)
+    True when a stated pay is after tax only (the shipped lists net_pay_words and gross_pay_words): it cannot be
+    compared with the lowest pay of the user, which is before tax.
 about_pay(text)
     True when a text speaks of money: it holds a sign or the name of a currency, or a word for a pay (the shipped
     list pay_words). "At least 1000 hours of SAP" is an amount and no pay.
@@ -142,6 +151,17 @@ def _towns():
     return set() if any(_holds(town, wide) for town in towns) else towns
 
 
+def search_towns(pack):
+    """The towns of the user for a search address with a place: each town one time, as the pack writes it
+    (region.<pack>.city_names), else as the user wrote it. Empty when a place of the user is wider than a town."""
+    if not _towns():
+        return []
+    local = {_fold(other): name for other, name in _optional(f"region.{pack}.city_names", {}).items()}
+    work = job_state.folded("work_words")
+    named = [local.get(_fold(entry), entry) for entry in _optional("profile.places", []) if _fold(entry) and not _holds(_fold(entry), work)]
+    return list({_fold(town): town for town in named}.values())
+
+
 def names_a_town_of_the_user(text):
     """True when the text names a town of the user, in one of its spellings."""
     folded, towns = _fold(text if isinstance(text, str) else ""), _towns()
@@ -154,6 +174,12 @@ def not_a_place_of_the_user(place):
     town (_towns). A field with no place or with a word for remote work is never not_a_place_of_the_user."""
     text = _fold(place if isinstance(place, str) else "")
     return bool(text and _towns()) and not _holds(text, job_state.folded("work_words")) and not names_a_town_of_the_user(place)
+
+
+def not_opened(title, place):
+    if job_levels.excluded(title) and not any(job_levels.named(wanted, title) for wanted in _optional("profile.targets.titles", [])):
+        return True
+    return outside(place)
 
 
 def too_old(posted, today):
@@ -178,6 +204,12 @@ def lowest_only(text):
     words = "|".join(re.escape(word) for word in _shipped("lowest_pay_words"))
     text = text if isinstance(text, str) else ""
     return len(re.findall(amount, text)) == 1 and bool(re.search(rf"\b(?:{words})\b[^\d.!?;]{{0,60}}(?:{amount})", text, re.I))
+
+
+def net_pay(text):
+    """True when the words of a pay say that it is after tax, and none of them says that an amount is before tax."""
+    text = _fold(re.sub(r"\.net\b", " ", text, flags=re.I) if isinstance(text, str) else "")  # .NET is no pay
+    return _holds(text, set(map(_fold, _shipped("net_pay_words")))) and not _holds(text, set(map(_fold, _shipped("gross_pay_words"))))
 
 
 def about_pay(text):

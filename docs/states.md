@@ -30,72 +30,85 @@ What follows from this:
 
 ### The practice run of setup
 
-A practice run is weaker than a full run: two agents with no login of the invented person make it, one as the system and one as an invented user with a fixed answer script, on a scratch copy of the personal folder. `practice-run.md` is the procedure. It is a step of each release.
+A practice run is weaker than a full run: two agents with no login of the invented person make it, one as the system and one as an invented user with a fixed answer script. `practice-run.md` is the procedure. It is a step of each release.
 
-Two practice runs were made on 2026-12-29. The first one found 41 faults, and 38 of them got a repair. The second one checked the repairs.
+Four practice runs were made on 2026-12-29. The first one found 41 faults, and the second one 16 new ones. Each later run looked at the repairs of the run before it. The third run had three parts: Austria, Germany and Italy.
 
 | | |
 |---|---|
 | The last run | 2026-12-29 |
-| What it did | Austria, a country with no shipped pack: all nine steps in a real session of Claude Code, to "Setup is finished", in 1 hour and 17 minutes. The search took in 24 ads and made 4 job cards. The browser part was put off, so the trial filled no form |
-| The 42 rows of the first run (41 faults and one open test) | 18 are gone, 12 are gone in part, 2 are still there, 8 were not reached or not checked. One is the planned behaviour, and one was the open test: the command that opens the CV works |
-| New faults of the product | 16 |
-| Faults that were open at the end of the run | 32 |
-| Repaired after the run | 16, each with an automatic test. No practice run has checked these repairs |
-| Open faults of the run | 16 |
-| Not tested by the run | The mail parts, the form browser and the test form, the timer, the login helper, a shipped pack (the first run did the steps start to sources with the pack for Germany), the readers of the five large job sites, a CV as PDF or DOCX, a user with no CV |
+| What it did | The fourth run. Italy, a country with a shipped pack, for a warehouse manager in Milan: all nine steps in a real session of Claude Code, to "Setup is finished", in 42 minutes. The search kept 45 ads in its database, gave 6 of them a score, and 2 of them fit |
+| The bad news | None of the 2 jobs came from an Italian site of the pack. The search opened a fitting ad of such a site and left it out, because the ad was older than 3 days. That is repaired since, with tests only and with one gap: open fault 2 |
+| The 11 rows of the third run for Italy | 6 are gone, 3 were gone in part, 1 was not reached (a pay after tax), and 1 is a list of small points, most of them gone |
+| New faults of the product | 7, and a list of small points |
+| Repaired after the run | The 7 faults, each with an automatic test. One of them has a gap: open fault 2. No practice run has checked these repairs |
+| Open faults of the run | 10 |
+| Not tested by the run | The mail parts, the form browser and the test form, the timer, the login helper, the job sites that an agent in a browser reads, the readers of the five large job sites, Adzuna, the weekly search, a CV as PDF or DOCX, a user with no CV, a stop in the middle of a step |
 
-At the end of the run, 32 faults were open: the 16 new ones, the 12 that are gone in part, the 2 that are still there, and 2 of the first run that need a decision about a default. After the run, 16 of them got a repair with an automatic test: 14 of the new ones, one that was still there and one that was gone in part. No practice run has checked these repairs. The other 16 are open. Seven more faults of the first run are repaired, each with an automatic test, but no practice run has checked these repairs.
+The 10 open faults of the last run, the most harmful first:
 
-The token measure of setup worked with a real session. It gave 2,252,759 tokens for the eight steps before the trial (input, output and cache writes): 1,656,781 of them for the sources step and 284,350 for the region step. The application of the trial used 303,726 tokens. The records of the whole session give 2,489,225, and the cause of the difference is not known. The trial step itself was "not measured".
+1. The state of a region can be "ready" because of sites that gave only ads with a low score. Three sites counted in this way in the run, and none of their ads fit.
+2. An older ad that is still open is left out when the list of its site shows the date of the ad: the search does not open the ad, so it does not know the closing date. The report counts the ad as too old. In the shipped packs this can concern Synergie in Italy.
+3. An ad that is reserved for people of a protected category (in Italy the law 68/99) stands in the list with no word about it.
+4. A pay of 26,000 to 30,000 for a lowest pay of 32,000 is called "just below". The user found this too soft.
+5. Two job APIs, Himalayas and Jobicy, are asked two times in each read, one time for the country and one time for the world.
+6. Some ad pages are asked two times in one read.
+7. After setup, no screen names a command that raises the number of ads that a site may give.
+8. Some lines stay in English on a screen in another language: the first screen, "Question 1", the example of an answer, and one reason of a dropped ad.
+9. The command `python3 scripts/setup_sources.py optional` takes the name of a site in small letters only, and its message does not say so.
+10. The screen after the backup question does not say that the folder was saved.
 
-The 16 open faults:
+The 7 faults with a repair after the last run. No practice run has checked these repairs:
 
-New in the last run:
+- Repaired: **the first search showed only the ads of the last 3 days**, and it dropped an older ad that was still open with no message. It looks back 30 days now, and the report counts the ads that are too old.
+- Repaired: the search opened ads of an excluded level when the title had another form of the word, such as "addetti" for "addetto".
+- Repaired: a job site that leads an address with a town to a second address got two requests for each title.
+- Repaired: the test of a source, the scorer and the screen had three different rules for a town beside your town.
+- Repaired: a near title of the proposal could be of a lower level, and its removal took other titles and a word of a level away.
+- Repaired: a change of the number of ads of a site deleted the test of that site.
+- Repaired: a tailored CV could lose a licence of the same field of work. The repair is text for the agent, and the test reads the text only.
 
-- One setup sent 418 requests, 76 of them to one job site whose terms forbid automated reading. There is no limit for one site.
-- The sources step does not name the large job sites that it reads before its first request.
+What these repairs do not do:
 
-Still there from the first run:
+- The first search now opens and scores more ads. Its cost was not measured, and the size that setup names before the costly steps comes from runs with the short search.
+- A form of a level word can be a word with another meaning: "Quadro" also finds "Quadri", so an ad for electrical panels can be left out when you exclude that level. A title that you want wins.
+- The tools do not know an irregular form, such as "Kaufmann" and "Kauffrau". The setup text asks the agent to write such forms into the proposal.
+- The second address of a town search is kept only when the local browser reads the list. With the outside reader, each title can still cost two requests.
 
-- The table that a search prints does not say what it counts, and its numbers do not fit the numbers of the limits.
+The third run:
 
-Gone in part:
+| | Austria | Germany | Italy |
+|---|---|---|---|
+| The pack | None: setup built it | Shipped | Shipped |
+| Time | 76 minutes | 61 minutes | 61 minutes |
+| The search | 10 ads, 3 job cards | No search ran: none of the 16 tested sources passed. The readers of the five large job sites were off | 64 ads, 2 kept, both from one feed |
+| New rows of faults | 13 | 15 | 11 |
 
-- The user still gets two questions about rules of the country whose versions are nearly the same.
-- The check of the trial application needed two rounds.
-- The last screen has lines that are hard to understand.
-- The question about a count of years that does not fit the dates does not name the count of the dates.
-- The screen of the sources shows counts that do not agree (two of the 16). The same screen was too long, and that half is repaired: it has one line for each group now.
-- The list of the levels still shows a title that the user removed.
-- Three cases with no fixed rule: the chat language after a command alone, the language of a short CV, and the question about a licence.
-- A warning of an installer does not say that you need to do nothing.
-- The list "You can add these later" asks for certificates that the CV holds already.
-- Some words have no explanation, and the approval names no share of a plan and no price.
+- The third run saw each of the 14 repairs of the second run work in one part or more. Two of them left a rest in the part for Austria: the token numbers of the last screen, and the country of the address. Both got one more repair.
+- Each of the 39 rows of the third run got a repair with an automatic test. The fourth run looked at the rows of the part for Italy only. **No practice run has checked the repairs of the parts for Austria and Germany.**
+- In Germany, with the readers of the five large job sites off, the pack had no working source for this user. The screen of the sources now names the sites that worked in the last test of the pack, before you switch one off. No repair makes more sites work.
+- In the part for Austria, 8 of 16 found sites were left out, to save time. In the part for Germany, 3 of 7 proposed sites were left out. In the part for Italy, a limit of the run gave each site few requests.
 
-A decision about a default:
+Points of the third run that no repair names, and that the fourth run did not judge:
 
-- A source whose terms forbid automated reading is switched on by default for an agent in a browser. This is the rule of this version, and you can switch each source off. The screen of the sources names such a source first.
-- The same holds for a site whose robots.txt refused the page reader.
+- Some words have no explanation: "plugin", "pack", "batch", "robots.txt", "token" and more.
+- The user did not know how to open a path of the form `\\wsl.localhost\...`.
+- One site can stand in more than one list of the sources screen.
+- New sites are checked one after the other. That took 5 to 6 minutes for each site in Germany.
+- The counts of the installs and of the allow rules do not fit the lists above them.
+- After the region step, the CV gets a new header, and no screen names the place of the new file.
+- The sentence that no page limit holds before the region step is hard to understand.
 
-The 16 faults with a repair, the most harmful first. Each line says what the run saw. The repair came after the run, with an automatic test, and no practice run has checked it:
+Designed behaviour, not a fault. This version works in this way by design. One command switches a source off: `python3 scripts/setup_sources.py switch PACK ADDRESS off`. For a reader of the five large job sites it is `python3 scripts/setup_sources.py optional PACK SOURCE READER off`.
 
-- Repaired: **The lowest pay of an ad is read as its highest pay.** An ad that states only "from EUR 2,535" is dropped when that value is below your lowest pay. The run lost at least 4 jobs in this way. Ads in Austria state the lowest pay.
-- Repaired: **The score does not use your places and your travel answer.** A job on the road in the whole country got 89 percent and became the job of the trial, for a user who wanted Vienna and at most 10 percent travel. The screen warned only after the documents were made.
-- Repaired: **The link check of the source test fails a job site that has the search word in the path of its address**, for example `/jobs/{q}`. A good source can fail its test, and the region can then be "limited".
-- Repaired: **No command names the personal folder when it is not `my/`.** The session searched the environment values of the computer for it, and an access token came into the record of that session.
-- Repaired: with another personal folder, the tools do not agree on the form of a path: one takes the full path only, another one the short path only.
-- Repaired: the region builder saves no local name of a city: "Vienna" did not match "Wien".
-- Repaired: the words that a title must hold can drop titles of your own list.
-- Repaired: the rough size of the cost in the approval is too low: it names 0.6 to 0.8 million tokens, and the region and the sources used 1.9 million. The last screen shows 0 for a search and "not measured" for the trial.
-- Repaired: the CV names no country when the address and the country of the search differ, and setup does not ask. The CV and the letter print different address lines.
-- Repaired: the count of the job cards comes only on the last screen, and that screen has a raw command.
-- Repaired: the right to work has two names in the form tools. The answers for a form by hand hold more answers than the form asks for. The check of the writing plugin does not look for the skill that the application command uses.
-- Repaired: the one command that tests all sources asks a source a second time on the same day.
-- Repaired: the ranked list of the score check is hard to read.
-- Repaired: the tools make a cache folder of Python in the folder of the scripts, and git shows it as new.
-- Repaired: the assistant opens files of the system in the sources step to learn a tool: 9 files in this run.
-- Repaired: a source that finds one title only. The reader asked one page for each title in the run, but the test of such a source could fail (the link check above).
+- A source whose terms forbid automated reading is on by default. The screen of the sources names such a source first.
+- A site whose robots.txt refused the page reader is on by default for an agent in a browser.
+- No limit holds for the requests to one site. The second run sent 418 requests, 76 of them to one job site whose terms forbid automated reading. The fourth run sent 217, 29 at most to one site.
+- The sources step sends its first requests, also to the large job sites, before it asks you about them. The approval of the costly steps says so, and "show the job sites" shows the list first.
+
+The token measure of setup worked with a real session in the last three runs. The fourth run used 765,726 tokens (input, output and cache writes), with the first search and the trial. The second run, for Austria, is the largest: 2,489,225 tokens by the records of the session. At the list prices of `scripts/run_metrics.py`, those records come to 30 to 38 US dollars, with the text that was read again from the cache (58.5 million tokens). The range comes from the two prices of a cache write. A Claude plan does not charge this sum.
+
+The notice before the two costly steps gives a size for the case of the user. For a country with a shipped pack, it is about 400,000 tokens for the region step and the sources step together: a run for Germany used 393,075, and two runs for Italy used 369,011 and 426,149. The records of the whole run for Germany come to about 11 US dollars at list prices. For a country with no shipped pack, it is about 600,000 to 2 million tokens: two runs for Austria used 604,920 and 1,941,131.
 
 ### Parts that are not in this version
 
@@ -146,14 +159,14 @@ The tests of these parts use invented data in the form of the answers of the rea
 | The Adzuna reader. It is off until one test with a real key | `scripts/test_job_sources.py` |
 | The ATS readers | `scripts/test_fetch_ats.py` |
 | The employer-page reader and the page reader | `scripts/test_job_employer.py`, `scripts/test_job_fetch.py` |
-| The agents in a browser, on by default for the eight job sites of the Germany pack and for XING. No agent read one of these sites in the build | `scripts/test_job_agent_sources.py` |
+| The agents in a browser, on by default for the eight job sites of the Germany pack, for the eight of the Italy pack and for XING. No agent read one of these sites in the build | `scripts/test_job_agent_sources.py` |
 | The leakage sample in the agents search: on by default, 3 sources a week. No agent read a sample in the build | `scripts/test_job_leakage.py`, `scripts/test_job_agent_sources.py` |
 | The run that scores the saved roles again | `scripts/test_job_rescore.py`. No run called a model |
 | The login helper with a password manager | `scripts/test_fill_login.py` uses local login pages and a simulated password manager |
 | The reader for LinkedIn through the library. Its one live search of 2026-12-26 was refused at the first request | The tests of `optional/restricted-sources/` |
 | The two browser readers of the five sites that are off | The tests of `optional/restricted-sources/` |
 
-Some of these parts made live requests in the build: setup tested sources for three countries, the practice run tested sources for Austria and Germany, each reader of the five sites made one live search, and setup tested the browser reader for XING one time. The sections "Regions" and "The five sources whose terms forbid automated reading" of `README.md` have the counts of those days. A count of one day is no promise for the next day.
+Some of these parts made live requests in the build: setup tested sources for three countries, the practice runs tested sources for Austria, Germany and Italy, each reader of the five sites made one live search, and setup tested the browser reader for XING one time. The sections "Regions" and "The five sources whose terms forbid automated reading" of `README.md` have the counts of those days. A count of one day is no promise for the next day.
 
 ## Tested
 
@@ -185,12 +198,13 @@ An automatic test runs each of these parts on invented data.
 | Batch applications with tmux | `scripts/test_batch.py` |
 | The session name of an application | `scripts/test_session_title.py` |
 | The block on a write of a session to a file of the system | `scripts/test_write_guard.py` |
+| The backup of the personal folder: what is in it, what is deleted, each failure. The tests use folders of Linux; one run by hand used a Windows disk, on 2026-12-29. No test used a folder of a cloud service | `scripts/test_backup.py` |
 | The scratch copy of the personal folder, and each refusal of its remove | `scripts/test_scratch_copy.py` |
 | The port way to fill a form. No test starts a browser: a stand-in takes each command of the browser program | `scripts/test_form_port.py` |
 | The interview guide | `scripts/test_interview_guide.py` |
 | The emails to recruiters and the contact log | `scripts/test_outreach.py` |
 | The labour-law tools, for Germany | `scripts/test_law_deadline.py`, `scripts/test_law_norm.py` |
-| The update | `scripts/test_update.py` |
+| The update, and the daily look for a new version. The tests use a remote on the same computer | `scripts/test_update.py` |
 | The checks before a commit: the scan, the hooks, the file list, the fixed values, the writes | `scripts/test_scan.py`, `scripts/test_hooks.py`, `scripts/test_lists.py`, `scripts/test_fixed_values.py`, `scripts/test_writes.py`, `scripts/test_ignore.py` |
 | The fresh reader | `scripts/test_fresh_reader.py` |
 | The texts: the README, the docs, the rule files, the licence, the example persons | `scripts/test_readme.py`, `scripts/test_docs.py`, `scripts/test_rules.py`, `scripts/test_licence.py`, `scripts/test_example.py` |

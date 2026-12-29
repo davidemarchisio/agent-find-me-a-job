@@ -138,7 +138,8 @@ class StartTest(Case):
         self.cards(3)
         self.assertEqual(self.call(batch_herdr.start, ["1", "2", "3"]), 0)
         log = self.log()
-        self.assertIn(f"herdr workspace create --label apply --cwd {ROOT} --env {settings.VARIABLE}={self.my} --no-focus", log)
+        self.assertIn(f"herdr workspace create --label apply --cwd {ROOT} --env {batch.update.NO_LOOK}=1 "
+                      f"--env {settings.VARIABLE}={self.my} --no-focus", log)
         self.assertIn("herdr tab rename w9:t1 1", log)
         self.assertEqual(len(self.log("herdr pane split")), 2)
         self.assertIn("herdr agent start card1 --kind claude --pane w9:p1 -- -n 1 --model a-model --permission-mode auto /apply 1", log)

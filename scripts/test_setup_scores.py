@@ -117,6 +117,33 @@ class List(Case):
         self.assertEqual(len(lines), 12)
         self.assertEqual(self.check()["shown"], ["key-%d" % n for n in range(11, 1, -1)])
 
+    def test_the_line_of_an_ad_that_no_program_can_open_says_that_the_user_opens_it(self):
+        self.ads()
+        con = job_state.connect(settings.path("database"))
+        with con:
+            con.execute("update jobs set urls=? where key='key-11'", (json.dumps(["https://feed.example/go/1"]),))
+        con.close()
+        self.read_all()
+        with mock.patch.object(scores.sources, "load_all",
+                               lambda: [{"address": "https://feed.example/api?q={q}", "feed": {"by_hand": True}}]):
+            self.ok("list")
+        lines = no_reasons(self.out.splitlines())
+        self.assertEqual(lines[1], "1. 71% | Miller | Larch | Town | the user opens this ad by hand")
+        self.assertEqual(lines[10], "10. 62% | Driver | Cedar | Town")
+
+    def test_the_line_of_an_ad_names_the_site_that_gave_it(self):
+        self.ads(2)
+        con = job_state.connect(settings.path("database"))
+        with con:
+            con.execute("update jobs set source='site:Musterjobs' where key='key-1'")
+            con.execute("update jobs set source='manual' where key='key-0'")
+        con.close()
+        self.read_all()
+        self.ok("list")
+        lines = no_reasons(self.out.splitlines())
+        self.assertEqual([line.endswith(" | from Musterjobs") for line in lines[1:3]], [True, False])
+        self.assertNotIn("manual", self.out)
+
     def test_a_reason_that_fits_is_shown_only_with_its_origin_in_the_scoring_rules(self):
         self.ads(2)
         os.makedirs(os.path.dirname(settings.path("scoring-rules")), exist_ok=True)
@@ -157,6 +184,26 @@ class List(Case):
             "   points: the main requirements 30 of 40 (no quote), the daily work 20 of 25 (no quote), the level 5 of 15 (no quote), "
             "the field 3 of 10 (no quote), place and language 3 of 10 (no quote)",
             "2. 60% | " + " | ".join((TITLES[0], COMPANIES[0], "Town"))])
+
+    def test_a_score_below_the_sum_of_its_points_has_one_sentence_with_the_cause(self):
+        self.ads(1)
+        missing = 'missing specialism: customs work (the ad says: "Sie kennen den Zoll.")'
+        for fit, saved, line in (
+                (59, {"gaps": [missing, "small"]}, "71 points, but 59% is the most, because the ad requires customs work and your CV does not show it"),
+                (59, {"gaps": [missing], "flags": ['travel: more than you take (the ad says: "x")', "place: perhaps outside your places (y)"]},
+                 "71 points, but 59% is the most, because the ad requires customs work and your CV does not show it, and because it is "
+                 "not sure that the place is one of yours, and because the ad asks for more travel than you take"),
+                (35, {"gaps": [scores.job_pass.FAR_GAP, missing]}, "71 points, but 35% is the most, because the core of this job is outside your field"),
+                (59, {}, "71 points, but 59% is the most: a rule of the score holds, and its cause is not saved"),
+                (71, {"gaps": [missing]}, None)):
+            con = job_state.connect(settings.path("database"))
+            with con:
+                con.execute("update jobs set fit=?, p_must=30, p_work=20, p_level=12, p_domain=4, p_practical=5, fit_reasons=?",
+                            (fit, json.dumps(saved)))
+                row = con.execute("select * from jobs").fetchone()
+            con.close()
+            for shown in (scores._line(1, row), scores.in_full(1, row, "")):
+                self.assertEqual([part.strip() for part in shown if "is the most" in part], [line] if line else [])
 
     def test_the_list_marks_a_part_with_no_quote_and_the_full_job_shows_the_quotes(self):
         self.ads(1)

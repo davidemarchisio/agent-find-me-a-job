@@ -3,7 +3,8 @@
 
 Python:  works(source, ads, today, check, ...)    the result of one test of one source
          record(source, result, today, country)   save the test of a source in its entry
-         tested(items)                            how many sources passed, and why the others did not
+         tested(items)                            how many sites passed, and why the others did not
+         count_line(items)                        the one count of the sites, for each screen of the user
          region_state(items), count(items)        the state of a region from its saved tests
          save_state(pack, today, country)         find the state of a pack and save it
          follow_search(read, today)               a source that a search read an ad from works
@@ -66,8 +67,9 @@ The state of a region, from the tests that are saved in the sources of the pack:
 - The state is saved as sources.<pack>.state with the date and the country of the test. It
   is the state of the region of one user on one date.
 - The state follows a search (follow_search): a source that is on and that gave a search of
-  scripts at least one ad works from then on, whatever its test said. Its test names that
-  search as its cause. A source that gave a search no ad keeps its test.
+  scripts at least one ad for a title and a place of the user works from then on, whatever its
+  test said. Its test names that search as its cause. An ad that the search dropped does not
+  count, and a source with no other ad keeps its test.
 
 Test: python3 scripts/test_source_works.py
 """
@@ -82,6 +84,7 @@ import settings  # noqa: E402
 import sources  # noqa: E402
 
 RULE = "A source works when it gave at least one open ad in your region for one of your titles."
+COUNT = "Job sites that the search reads: {read}. Passed their test: {passed}. Did not pass: {failed}. Not tested: {untested}."
 NO_CAUSE = "its test is from an earlier version: test it again"
 OPENED = 5  # the pages that one test opens at most
 READY = {"working": 3, "local": 2, "own_titles": 2}
@@ -141,11 +144,13 @@ def _different(ads):
     return list(found.values())
 
 
-def works(source, ads, today, check, closed=(), address=None, links=None, list_only=False, form=False, feed=None):
+def works(source, ads, today, check, closed=(), address=None, links=None, list_only=False, form=False, feed=None, given_all=None):
     """The result of one test (RULE): the state, the cause of a "fails" in one line, the number
     of ads that fit, the live sample link and the date of each ad that fits. links: the links of
     the site, for a website whose search address must be one of them. feed=True: the ads are the
-    items of an API also when the source has no field "feed" or "ats" (a reader of the optional part)."""
+    items of an API also when the source has no field "feed" or "ats" (a reader of the optional part).
+    given_all: the number of ads that the site gave before the title filter of its reader, None when the
+    reader does not count them. So the cause says if the site gave no ad, or ads of other jobs only."""
     result = {"state": "needs a reader", "why": "", "ads": 0, "samples": [], "dates": [],
               "list_only": bool(list_only), "own_titles": False}
     if form:
@@ -155,11 +160,15 @@ def works(source, ads, today, check, closed=(), address=None, links=None, list_o
     result.update(state="fails", ads=len(fits), dates=[ad.get("posted") or "" for ad in fits])
     if not (links is None or from_links(address, links)):
         result["why"] = "the search address is no link of the website"
-    elif not given:
+    elif not given and not given_all:
         result["why"] = "it gave no ad"
     elif not fits:
         jobs, places = (sum(ad.get(mark) is True for ad in given) for mark in ("for_job", "in_region"))
-        result["why"] = f"none of its {len(given)} ads fits: {jobs} for your titles, {places} in your region, none with both"
+        count = max(len(given), given_all or 0)
+        result["why"] = f"it gave {count} ad{'s' if count > 1 else ''}, none for your titles and places"
+        if given:
+            of = f"Of the {len(given)} that the test judged" if count > len(given) else "Of these"
+            result["why"] += f". {of}: {jobs} for your titles, {places} in your region, none with both"
     else:
         feed = ("feed" in source or "ats" in source) if feed is None else feed
         host, opened = sources._host(source.get("address")), 0
@@ -187,16 +196,33 @@ def record(source, result, today, country):
     source["test"] = {name: result[name] for name in ("state", "why", "list_only", "dates", "own_titles")}
 
 
-def tested(items):
-    """(the number of sources that passed, [(name, cause)] of the others): each source that is on and has a test."""
-    passed, others = 0, []
+def sites(items):
+    """{the name of a site in small letters: "" (it passed its test), the cause (it did not), None (no test)}: each
+    site that is on. Two saved lists of one site are one site, and it passed when one of its lists passed."""
+    found = {}
     for source in items:
-        test = source.get("test")
-        if isinstance(test, dict) and sources.on(source.get("status", {}).get(source.get("reader"))):
-            passed += test.get("state") == "works"
-            if test.get("state") == "fails":
-                others.append((source.get("name") or sources._host(source.get("address")), test.get("why") or NO_CAUSE))
-    return passed, others
+        test = source["test"] if isinstance(source.get("test"), dict) else {}
+        if sources.no_reader(source) or not sources.on(source.get("status", {}).get(source.get("reader"))):
+            continue
+        site = (source.get("name") or sources._host(source.get("address"))).casefold()
+        result = {"works": "", "fails": test.get("why") or NO_CAUSE}.get(test.get("state"))
+        if found.get(site) is None or result == "":
+            found[site] = result
+    return found
+
+
+def tested(items):
+    """(the number of sites that passed, [(name, cause)] of the sites that did not): see sites."""
+    names = {name.casefold(): name for name in (s.get("name") or sources._host(s.get("address")) for s in items)}
+    found = sites(items)
+    return list(found.values()).count(""), [(names[site], why) for site, why in found.items() if why]
+
+
+def count_line(items):
+    """The one count of the sources for the user. Each command prints this line, so no two counts differ."""
+    found = list(sites(items).values())
+    passed, untested = found.count(""), found.count(None)
+    return COUNT.format(read=len(found), passed=passed, failed=len(found) - passed - untested, untested=untested)
 
 
 def _platform(source):
@@ -245,10 +271,10 @@ def save_state(pack, today, country):
 
 
 def follow_search(read, today):
-    """The state of a pack follows what a search read. read: {pack: {address: the ads that the search took in}}.
-    A source that is on, that did not pass its test (or has none), and that gave the search an ad works from now
-    on: the search keeps only an ad of the region for a title of the user. A source that gave no ad stays as it
-    is: one search with no ad proves nothing. It gives the names of the sources that changed."""
+    """The state of a pack follows what a search read. read: {pack: {address: the ads for a title and a place of the
+    user}}: the ads that the search scored, not those that it dropped. A source that is on, that did not pass its test
+    (or has none), and that gave the search such an ad works from now on. A source that gave none stays as it is: one
+    search proves nothing. It gives the names of the sources that changed."""
     changed = []
     for pack, counts in read.items():
         items = sources.load(pack)
@@ -258,7 +284,7 @@ def follow_search(read, today):
             test = test if isinstance(test, dict) else {}
             if n and test.get("state") != "works" and sources.on(source.get("status", {}).get(source.get("reader"))):
                 source["test"] = {"list_only": False, "dates": [], **test, "state": "works", "own_titles": True,
-                                  "why": f"the search read {n} ad{'s' if n > 1 else ''} from it on {today.isoformat()}"}
+                                  "why": f"a search found {n} ad{'s' if n > 1 else ''} for your titles and places on it on {today.isoformat()}"}
                 source["tested"] = today.isoformat()
                 found.append(source.get("name") or sources._host(source.get("address")))
         if found:

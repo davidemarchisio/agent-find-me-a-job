@@ -25,7 +25,7 @@ from test_job_alerts import Case  # noqa: E402
 
 FOLDER = "beispiel-logistik-lagerleiter"
 COMPANY, ROLE = "Beispiel Logistik AG", "Lagerleiter"
-NAMED = ("CV_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf", "Cover_Letter_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf")
+NAMED = ("CV_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf", "Anschreiben_Max_Mustermann_Beispiel_Logistik_AG_Lagerleiter.pdf")
 TO = "bewerbung@beispiel-logistik.example"
 BODY = "Guten Tag,\n\nanbei sende ich Ihnen meine Bewerbung als Lagerleiter."
 SIGN_OFF = "Mit freundlichen Grüßen"

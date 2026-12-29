@@ -69,6 +69,13 @@ COMPANY = ("ats:", "site:")  # one employer each: no open job there is normal
 WARN = 0.8  # the part of a week value from which the week gets a warning
 HEADER = ["Run", "Search", "Hours", "Tokens M", "Cost USD", "Sources s/p/f", "Leads", "Cards", "Typed", "Denied",
           "Longest idle h", "Interruptions", "Notes"]
+# The line above each printed table: what its numbers count.
+COUNTED = ("The last searches. Tokens M: the millions of tokens of the model calls of a search and of the whole session that ran "
+           "it, with the text that the session read again from its cache. So a session that also did other work, such as setup, "
+           "gives a high number. Cost USD: these tokens at list prices. It is no bill: a Claude plan does not charge it.")
+WEEKS = ("The searches of each week, counted in the same way, against the two values of your profile that only warn. The limit that "
+         "stops work counts less, only the agents of setup and of the search in a browser: python3 scripts/limits.py status")
+FLAGGED = "The sources of the newest search that need a look:"
 
 
 def session_logs():
@@ -165,6 +172,19 @@ def work(logs=None, since=None):
             if msg.get("id") not in replies or "cache_creation" in usage:  # one reply is in more than one line
                 replies[msg.get("id") or (path, n)] = usage
     return sum(fresh + out + write for fresh, out, _, write, _ in map(counts, replies.values()))
+
+
+def began():
+    """The time of the message of the user that started setup in the running session: the first command /setup, or
+    with no such command the first message. None: no record of the session."""
+    here, first = os.environ.get("CLAUDE_CODE_SESSION_ID"), None
+    for path in sorted(session_logs().parent.glob(f"*/{here}.jsonl")) if here else ():
+        for e in jsonl(path):
+            if e.get("type") == "user" and local(e.get("timestamp")):
+                first = first or e["timestamp"]
+                if "<command-name>/setup<" in json.dumps(e.get("message")):
+                    return e["timestamp"]
+    return first
 
 
 def calls(since=None):
@@ -377,8 +397,8 @@ def render(runs=None, logs=None):
     budget = weeks(folders, cells, cache)
     sources = yields(folders)
     tmp = runs / "runs.md.tmp"
-    tmp.write_text("# The searches\n\nThis file is made by `scripts/run_metrics.py`: a change by hand is lost. Cost: tokens x "
-                   f"list price (prices of {PRICES_DATE}). Typed and Denied: the messages of the user and the tool calls that the "
+    tmp.write_text("# The searches\n\nThis file is made by `scripts/run_metrics.py`: a change by hand is lost.\n\n" + COUNTED +
+                   f" The prices are those of {PRICES_DATE}. Typed and Denied: the messages of the user and the tool calls that the "
                    "user refused. Interruptions: the times that the run stopped to ask.\n\n" + "\n".join(lines) +
                    "\n\n## Tokens of each week\n\n" + "\n".join(budget) +
                    "\n\n## Sources of each search\n\n" + "\n".join(sources) + "\n", encoding="utf-8")
@@ -388,8 +408,8 @@ def render(runs=None, logs=None):
     # The file keeps each row. The printed table leaves out a row that it cannot fill: a search with no measured
     # hours, tokens and cost (a session log that is gone). With no row that it can fill, no table is printed.
     full = [line for line, c in zip(lines[2:], cells) if c[2:5] != ["?", "?", "?"]]
-    return "\n".join((lines[:2] + full[-4:] + [""] if full else []) + budget[:2] + budget[2:][-2:] +
-                      ([""] + sources[:2] + flagged if flagged else []))
+    return "\n".join(([COUNTED] + lines[:2] + full[-4:] + [""] if full else []) + [WEEKS] + budget[:2] + budget[2:][-2:] +
+                      (["", FLAGGED] + sources[:2] + flagged if flagged else []))
 
 
 def record(run, sid):

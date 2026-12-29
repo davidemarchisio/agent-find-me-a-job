@@ -17,13 +17,16 @@ Intake, for each lead:
   hand: a lead whose place field names a country and no place of the user (job_flags.outside) is not
   taken in. Its ad is not read and no model is called for it. A lead with no place, with a place that
   names no known country or with a word for remote work is taken in: the scorer judges it by its ad.
+- A lead with no ad text whose title names a level that the user excluded (job_flags.not_opened) is not taken in: its
+  page is not read. When the source gives the text of the ad, the text decides, see below.
 - The profile has no age limit by default (profile.search.max_ad_days is 0). When the user sets a
   number, a lead from a source (not a lead by hand, the source HAND) with an ad that is older
   (job_flags.too_old) is not taken in.
 - The check for instructions in an ad (job_guard) removes hidden text and flags instructions. They
   are flagged, not cut.
 - A lead with no ad text gets its page read: fetch(url) -> (status, page), the page reader of
-  job_fetch by default. A page that cannot be read leaves the role at no_jd with the reason. It is
+  job_fetch by default. A page that cannot be read leaves the role at no_jd with the reason, and so
+  does a link to a site that the user switched off: the role keeps its title and its link. It is
   not scored, and the next pass tries again. The ad is the whole text of the page.
 - `applied` holds employer|title keys (job_applied.title_key), or {key: date or None}
   (job_applied.fetch), so that dated applications count for the company limit (job_spacing).
@@ -58,10 +61,11 @@ other stated pay is judged by the scorer, against the pay floor, as a hard requi
 ("pay_top" of the answer) is below the pay floor by job_scorer.PAY_MARGIN percent or less is no hard requirement: it
 is scored, and it gets the flag NEAR_PAY. An ad that states only a lowest pay ("pay_lowest" of the answer, or the words
 of the pay: job_flags.lowest_only) states no highest pay: it is no hard requirement too, and it gets the flag LOW_PAY
-when that amount is below the pay floor. The
+when that amount is below the pay floor. An ad that states its pay after tax only ("pay_net" of the answer, or the words
+of the pay: job_flags.net_pay) is no hard requirement too, and it gets the flag NET_PAY: the pay floor is before tax. The
 level of a job is the ad_level of the answer when its quote is in the ad and is no part of the title. A job
 of a level that the user excluded is then dropped. When only the title names such a level (job_levels.excluded),
-the job goes to the roles that the user must judge: no title alone drops a job. A job by hand stays.
+the job goes to the roles that the user must judge: the title alone drops no job whose ad was read. A job by hand stays.
 Each saved flag has the sentence of the ad that says it, or the words "not stated in the ad".
 
 The cards are made by scripts/job_cards.py. Test: python3 scripts/test_job_pass.py
@@ -115,10 +119,13 @@ MIN_QUOTE = 15  # visible characters of the quote of a hard requirement, so that
 JD_MAX = 20_000  # characters of an ad that the scorer gets: BATCH of them fit in one prompt
 MIN_PAGE = 500  # visible characters of a page that was read for its ad: fewer is a cut page or a block
 CARD = ("contact", "pay", "relocation")
-NEAR_PAY = "pay: just below your lowest pay"  # the two flags for a pay: this file makes them (_pay_flag), never the model
+NEAR_PAY = "pay: just below your lowest pay"  # the three flags for a pay: this file makes them (_pay_flag), never the model
 LOW_PAY = "pay: the ad states only a lowest pay, and it is below yours"
+NET_PAY = "pay: the ad states it after tax, and your lowest pay is before tax"
 TRAVEL = "travel: more than you take"  # this file makes it too (_write_score)
-FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY, LOW_PAY, TRAVEL)  # the start of each flag that a job can have
+NOT_SURE = "place: perhaps outside your places"  # a flag of this file (_write_score)
+MISSING = "missing specialism: "  # the start of the gap for a special field that the ad requires (_missing)
+FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY, LOW_PAY, NET_PAY, TRAVEL)  # the start of each flag that a job can have
 NO_QUOTE, TITLE_ONLY = "no quote", "from the title only"  # the marks of a score part with no sentence of the ad
 REASONS = ("flags", "strengths", "gaps")  # kept in fit_reasons, up to 3 short texts each
 HAND = "inbox"  # the source name of the leads by hand: a person chose them, so an age limit of the profile does not apply
@@ -193,6 +200,8 @@ def verify(score, jd):
             return "the stated pay reaches the lowest pay or is just below it: no hard requirement"
         if floor and job_flags.about_pay(f"{hard['quote']} {hard['why']}") and _lowest_only(hard, hard["quote"]):
             return "the ad states only a lowest pay: no hard requirement"
+        if floor and job_flags.about_pay(f"{hard['quote']} {hard['why']}") and _net(hard, hard["quote"]):
+            return "the ad states a pay after tax, and the lowest pay is before tax: no hard requirement"
         return None
     parts = score.get("parts")
     if not isinstance(parts, dict) or set(parts) != set(CAPS) or any(
@@ -211,12 +220,19 @@ def _lowest_only(score, pay):
     return type(score.get("pay_lowest")) in (int, float) and score.get("pay_top") is None or job_flags.lowest_only(pay)
 
 
+def _net(score, pay):
+    """True when the ad states its pay after tax only: by the answer of the scorer, or by the words of the pay."""
+    return score.get("pay_net") is True or job_flags.net_pay(pay)
+
+
 def _pay_flag(score, pay):
-    """The flag of a scored job whose highest pay is just below the lowest pay, or whose ad states only a lowest pay
-    that is below it, with the pay that the ad states; else None."""
+    """The flag of a scored job whose highest pay is just below the lowest pay, whose ad states only a lowest pay
+    that is below it, or whose ad states a pay after tax, with the pay that the ad states; else None."""
     top, floor = score.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
     if not floor:
         return None
+    if _net(score, pay):
+        return {"flag": NET_PAY, "quote": pay or ""}
     if _lowest_only(score, pay):
         low = top if score.get("pay_lowest") is None else score["pay_lowest"]
         return {"flag": LOW_PAY, "quote": pay or ""} if type(low) in (int, float) and low < floor else None
@@ -282,7 +298,7 @@ def _flags(score, jd):
     for flag in score.get("flags") if isinstance(score.get("flags"), list) else []:
         flag = flag if isinstance(flag, dict) else {"flag": flag}
         text, quote = _field(flag.get("flag")) or "", _said(flag.get("quote"), jd)
-        if text in (NEAR_PAY, LOW_PAY):  # a pay is short: "ab EUR 2.535" is a quote too
+        if text in (NEAR_PAY, LOW_PAY, NET_PAY):  # a pay is short: "ab EUR 2.535" is a quote too
             short = _plain(flag.get("quote"))
             quote = quote or (short if short and _norm(short) in _norm(jd) else None)
         if text.casefold().startswith(FLAGS) and not (remote and text.casefold().startswith(("relocation", "remote"))):
@@ -294,7 +310,7 @@ def _missing(score, jd):
     """The special field that the ad requires and the person has not, with its quote; None with no quote of the ad."""
     got = score.get("missing_specialism") if isinstance(score.get("missing_specialism"), dict) else {}
     what, quote = _field(got.get("what")), _said(got.get("quote"), jd)
-    return f'missing specialism: {what} (the ad says: "{quote}")' if what and quote else None
+    return f'{MISSING}{what} (the ad says: "{quote}")' if what and quote else None
 
 
 def _far(parts):
@@ -344,6 +360,8 @@ def _fetch_jd(fetch, url):
     try:
         status, page = fetch(url)
     except Exception as e:  # blocked, forbidden, no answer: the role waits, the pass goes on
+        if str(e) == job_fetch.SITE_OFF:
+            return None, None, f"ad page not read: {e}"
         return None, None, f"ad page not read: {_plain(repr(e))[:REASON_MAX]}"
     if status != 200:
         return None, None, f"ad page answered {status}"
@@ -353,6 +371,11 @@ def _fetch_jd(fetch, url):
     return text, flag, None
 
 
+def _for_user(check):
+    """The page reader for a link that the user gave: the leads by hand (job_fetch.make_check)."""
+    return getattr(check, "asked", check)
+
+
 def _save_jd(jd_dir, key, jd):
     path = Path(jd_dir) / f"{re.sub(r'[^a-z0-9]+', '-', key)[:80].strip('-')}-{hashlib.sha1(key.encode()).hexdigest()[:8]}.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -360,12 +383,16 @@ def _save_jd(jd_dir, key, jd):
     return str(path.resolve())  # absolute: the application command reads it from each folder
 
 
+def _has_jd(lead):
+    return isinstance(lead.get("jd"), str) and lead["jd"].strip()
+
+
 def _take(con, lead, source, applied, stamp, tried, aliases, fetch, jd_dir, pack):
     location = lead.get("location") if isinstance(lead.get("location"), str) else None
     key = dedup_key(lead["company"], lead["title"], location)
     if lead.get("stand_in") is True and isinstance(lead.get("url"), str) and lead["url"]:
         key = job_state.stand_in_key(key, lead["url"])  # no employer is known: another link is another job
-    has_jd = isinstance(lead.get("jd"), str) and lead["jd"].strip()
+    has_jd = _has_jd(lead)
     pack = lead["pack"] if isinstance(lead.get("pack"), str) else pack
     # before the duplicate check, so that a duplicate with an instruction is flagged too
     jd, flag = gate(lead["jd"], lead.get("jd_format") or "html") if has_jd else ("", None)
@@ -602,7 +629,7 @@ def _write_score(con, key, jd, flag, score):
         return
     # The marks of this file come first: only three flags are saved. A place that is not sure is one: the job stays.
     travels = _travels(score, jd)
-    marks = [{"flag": "place: perhaps outside your places", "quote": f"{HEAD}{_plain(row['location'] or '')}"} if outside == "" else None,
+    marks = [{"flag": NOT_SURE, "quote": f"{HEAD}{_plain(row['location'] or '')}"} if outside == "" else None,
              {"flag": TRAVEL, "quote": travels} if travels else None, _pay_flag(score, pay)]
     score = {**score, "flags": [*filter(None, marks), *(score.get("flags") if isinstance(score.get("flags"), list) else [])]}
     p, total = score["parts"], sum(score["parts"].values())
@@ -640,9 +667,10 @@ def _fetched(src, today):
     usable = [ln for ln in formed if not ln.get("refused")]
     kept = [ln for ln in usable
             if not (src.get("place_filter") is True and job_flags.foreign(ln.get("location")))
-            and not (src["name"] != HAND and (job_flags.too_old(ln.get("posted"), today) or job_flags.outside(ln.get("location"))))]
+            and not (src["name"] != HAND and (job_flags.too_old(ln.get("posted"), today) or job_flags.outside(ln.get("location"))
+                                              or not _has_jd(ln) and job_flags.not_opened(ln["title"], ln.get("location"))))]
     if len(kept) != len(usable):  # no mistake of the source: said on the screen, not in its note
-        print(f"{src['name']}: {len(usable) - len(kept)} leads not taken in (a place abroad, or older than the age limit)",
+        print(f"{src['name']}: {len(usable) - len(kept)} leads not taken in (a place abroad, older than the age limit, or a level that you excluded)",
               file=sys.stderr)
     return kept, "; ".join(notes) or None, False
 
@@ -673,10 +701,10 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False):
     address that can be read and is open, stays. A page that is gone is read again RECHECK_GAP seconds
     after its first read, and the role expires only when the page is still gone. The words of a page
     that say "closed" come from the packs (closed_words).
-    Each address of a role goes to check, whatever its source is: also the address of a role whose
-    source is off now. The page reader behind check says for each address if it gets a request. An
-    address that it does not read, and a page that the site refused, is "not gone": the role stays
-    open. No age limit closes a role.
+    Each address of a role goes to check, whatever its source is. The page reader behind check says for
+    each address if it gets a request: a site that the user switched off gets none, but for a job by
+    hand. An address that it does not read, and a page that the site refused, is "not gone": the role
+    stays open. No age limit closes a role.
     cards is {card id: status} of the board: the page of a row whose card is done or not on the board
     is not read (a passed deadline still expires it); None reads for each row.
     Up to SWEEP_WORKERS roles are read at the same time: check must be safe for threads. Each write
@@ -688,7 +716,7 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False):
     today, closed = now.date().isoformat(), _closed_words()
 
     def gone(r):
-        found = [_gone(check, u, closed) for u in json.loads(r["urls"] or "[]")]
+        found = [_gone(_for_user(check) if r["source"] == HAND else check, u, closed) for u in json.loads(r["urls"] or "[]")]
         return f"url gone: {found[0]}" if found and all(found) else None
 
     def first(r):
@@ -698,7 +726,7 @@ def expiry_sweep(con, now, check, cards=None, run_at=None, dry=False):
         r, at = look
         time.sleep(max(0.0, at + RECHECK_GAP - time.monotonic()))
         return gone(r)
-    swept = con.execute("select key, urls, deadline, card_id, status, drop_reason from jobs"
+    swept = con.execute("select key, urls, deadline, card_id, status, drop_reason, source from jobs"
                         " where status='open' or (card_id is not null and status!='expired')").fetchall()
     expired = {r["key"]: f"deadline passed {r['deadline']}" for r in swept if r["deadline"] and r["deadline"] < today}
     looked = [r for r in swept if r["key"] not in expired  # a done card, or one off the board, needs no read
@@ -770,7 +798,8 @@ def run_pass(db, sources_, scorer, applied, now, *, backup_dir=None, sweep=None,
             for ln in usable:
                 if isinstance(ln.get("location"), str):
                     places.add(job_state._fold(ln["location"].split(",")[0]))
-                _take(con, ln, src["name"], applied, stamp, tried, aliases, fetch, jd_dir, pack)
+                _take(con, ln, src["name"], applied, stamp, tried, aliases,
+                      _for_user(fetch) if src["name"] == HAND else fetch, jd_dir, pack)
             with con:
                 con.execute("insert into source_runs values(?,?,?,?,?)",
                             (stamp, src["name"], int(not failed), len(usable), error))

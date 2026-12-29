@@ -107,11 +107,14 @@
       "state": "confirmed"
     },
     "letter_counts": {
-      "rule": "A letter has 3 to 4 paragraphs: a read page of Norway and a read page of Finland say so. In Finland the model is four paragraphs: the start, the skills, the work personality, the closing. The pages give a range and not one number, so this rule has no value for the paragraphs. For the words, one read page only, of Norway, gives a number: 300 to 350 words at most. No read page of Sweden, Denmark or Iceland gives a number of paragraphs or of words.",
+      "rule": "A letter has 3 to 4 paragraphs: a read page of Norway and a read page of Finland say so. In Finland the model is four paragraphs: the start, the skills, the work personality, the closing. The pages give a range: the value is 4, the number of the model of Finland and of the template of this system. For the words, one read page only, of Norway, gives a number: 300 to 350 words at most. No read page of Sweden, Denmark or Iceland gives a number of paragraphs or of words.",
       "links": [
         "https://www.uia.no/english/studies/job-and-career/how-to-write-a-job-application.html",
         "https://www.aalto.fi/en/student-guide/writing-a-cover-letter"
       ],
+      "values": {
+        "paragraphs": "4"
+      },
       "state": "confirmed"
     },
     "greeting_closing": {

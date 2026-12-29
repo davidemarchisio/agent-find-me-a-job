@@ -311,6 +311,17 @@ class TitleFilter(Case):
         self.assertTrue(fetch_ats.on_track("Buchhalter", [], ["junior"]))
         self.assertFalse(fetch_ats.on_track("Junior Buchhalter", [], ["junior"]))
 
+    def test_an_unwanted_title_drops_whole_words_only_and_the_longest_title_decides(self):
+        unwanted = ["Leiter Logistik", "Stellvertretender Lagerleiter"]
+        values = {"profile.targets.titles": ["Lagerleiter", "Stellvertretender Leiter Logistik"], "profile.targets.unwanted_titles": unwanted}
+        with mock.patch.object(fetch_ats, "_optional", lambda key, default: values.get(key, default)):
+            for skip in ([], unwanted):  # a profile of an older accept holds the unwanted titles in the skip words too
+                for title in ("Lagerleiter Logistik (m/w/d)", "Leiter Logistikzentrum", "Lagerleiter / Leiter Logistik",
+                              "Stellvertretender Leiter Logistik", "Teamleiter Logistik"):
+                    self.assertTrue(fetch_ats.on_track(title, ["leiter"], skip), title)
+                for title in ("Leiter Logistik (m/w/d)", "LEITER  LOGISTIK Nord", "Stellvertretender Lagerleiter", "Leiter - Logistik"):
+                    self.assertFalse(fetch_ats.on_track(title, ["leiter"], skip), title)
+
     def test_the_reader_filters_the_titles_and_all_titles_turns_the_filter_off(self):
         jobs = json.dumps({"jobs": [{"title": t, "absolute_url": "http://g/" + t, "first_published": day}
                                     for t, day in (("Lagerleiter", "2030-06-01"), ("Buchhalter", "2030-06-01"),
@@ -318,7 +329,7 @@ class TitleFilter(Case):
         items = [board("greenhouse", "http://ats-one/v1/boards/one/jobs", name="Musterlager")]
         net = Net({"http://ats-one/v1/boards/one/jobs": (200, jobs.encode())})
         lines = read(items, net, words=["lager"], since="2030-05-01")
-        self.assertEqual(lines[0], {"source": "Musterlager", "status": "ok", "jobs": 2, "error": ""})
+        self.assertEqual(lines[0], {"source": "Musterlager", "status": "ok", "jobs": 2, "error": "", "all": len(json.loads(jobs)["jobs"]), "old": 1})
         self.assertEqual([(line["source"], line["title"]) for line in lines[1:]],
                          [("Musterlager", "Lagerleiter"), ("Musterlager", "Lagerhelfer")])  # no date: kept
         robots.SEEN.clear()

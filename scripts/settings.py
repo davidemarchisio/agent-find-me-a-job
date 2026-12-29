@@ -7,6 +7,7 @@ Commands: settings.py get KEY | set KEY VALUE | clear KEY | check [NAME] | folde
           folder: the full path of the personal folder. Never print the environment to find it: it holds secrets
           set, for a field that is a map (a name and its value): one entry at a time, with the name after the last
           dot: settings.py set region.<pack>.city_names.Vienna Wien. A list: set KEY "one, two" or set KEY '["one", "two"]'
+          The kind "answers" (profile.targets.wanted, unwanted) keeps "one, two" as one text
           check NAME: the problems of one file only, for example profile or region.<pack>: a step of setup checks
           what it wrote, and no value of a later step
 
@@ -66,7 +67,9 @@ DEFAULTS = {
     "profile.limits.agents_week_tokens": 60_000_000,
     "profile.limits.week_tokens": 0,  # the aim of one week: a warning from 80% of it; 0: no warning
     "profile.limits.week_max_tokens": 0,  # the most of one week: a warning from 80% of it; 0: no warning
+    "profile.update_look": "on",  # one look a day for a new version of this folder (scripts/update.py)
     "profile.search.max_ad_days": 0,  # 0: no age limit. With a number, an ad that is older is dropped
+    "profile.search.first_days": 30,  # the days that the first search of the user looks back (scripts/job_run.py)
     "profile.board.actor": "job-search",  # the name that the board writes beside each change of a card
     "profile.search.leakage_sample": 3,  # the sources of one leakage sample (scripts/job_leakage.py); 0: off
     "computer.loops.batch_wait_seconds": 600,  # the longest wait for one session of a batch (scripts/batch.py)
@@ -95,6 +98,7 @@ FIELDS = {
     "profile.person.country": ("country", True),
     # the name of the country as the header of the CV prints it after the city; none: the name of the pack of the country
     "profile.person.country_name": ("text", False),
+    "profile.person.print_country": ("switch", False),  # off: the user gave no country of the address, so no document and no form gets one; none: on
     # the default line below the name on the CV, only when the person has one; one application can show its own line
     "profile.person.tagline": ("text", False),
     # The optional lines of the header of the CV: three web addresses, with or without https:// before them,
@@ -112,17 +116,18 @@ FIELDS = {
     "profile.targets.titles": ("list", True),
     "profile.targets.title_words": ("list", False),  # the title filter of the readers: a title holds one of these
     "profile.targets.skip_words": ("list", False),  # and none of these
-    "profile.targets.unwanted_titles": ("list", False),  # the titles that the user removed in setup: they are skip words too
+    "profile.targets.unwanted_titles": ("list", False),  # the titles that the user removed in setup: the title filter drops them as whole words
     "profile.targets.levels": ("levels", False),  # the one list of title levels: each entry a level and its words
     "profile.targets.excluded_levels": ("items", False),  # the numbers of the levels that the user takes no job of; an empty list: none is excluded
     "profile.targets.senior_level": ("count", False),  # from this level a role is a senior role (.claude/commands/apply.md); none: the highest level of the list
     "profile.targets.tracks": ("map", False),  # each career track of the person and its description, for the title list
-    "profile.targets.wanted": ("list", False),  # the work that the user wants more of; a source of the scoring rules
-    "profile.targets.unwanted": ("list", False),  # the work that the user wants no more
+    "profile.targets.wanted": ("answers", False),  # the work that the user wants more of; a source of the scoring rules
+    "profile.targets.unwanted": ("answers", False),  # the work that the user wants no more
     "profile.targets.pay_floor.amount": ("count", False),
     "profile.targets.pay_floor.currency": ("text", False),
     "profile.targets.pay_floor.period": ("period", False),
     "profile.search.max_ad_days": ("count", True),
+    "profile.search.first_days": ("count", False),
     "profile.search.leakage_sample": ("count", False),
     "profile.cv_photo": ("text", False),  # yes or no: the user wants a photo on the CV; asked only where it is usual
     "profile.licences": ("list", False),  # each licence or registration of the person, by its name
@@ -155,6 +160,7 @@ FIELDS = {
     "profile.board.actor": ("text", True),
     "profile.form_answers": ("map", False),
     "profile.form_questions": ("map", False),  # the question of each form answer, in plain words (scripts/apply_form.py)
+    "profile.update_look": ("switch", False),  # off: no look for a new version (scripts/update.py); none: on
     "profile.interview.stories": ("list", False),  # the stories of the career that the user tells first in an interview
     "computer.system": ("text", True),
     "computer.folders": ("map", False),  # a folder outside the personal folder, by its use: transcripts
@@ -190,16 +196,19 @@ FIELDS = {
     "computer.tracker.lists_tab": ("text", False),
     "computer.cowork.copy_folder": ("text", False),  # the folder of the copy hook (scripts/setup_cowork.py); none: the hook does nothing
     "setup-state.steps": ("steps", False),
+    "setup-state.started": ("text", False),  # the time of the message that started setup: the measure of the tokens starts there
     "setup-state.cv_accepted": ("text", False),  # the day on which the user accepted the compiled CV
     "setup-state.cv_checked": ("text", False),  # the day on which the CV step passed its check, after the documents part
     "setup-state.hooks_on": ("text", False),  # the day on which the computer step turned on the hooks and proved it
     "setup-state.pdf_tested": ("text", False),  # the day on which the test PDF of the computer step compiled
     "setup-state.browser_tested": ("text", False),  # the day on which the search browser of the computer step started
+    "setup-state.update_looked": ("text", False),  # the day of the last look for a new version (scripts/update.py)
     "setup-state.agents_approved": ("text", False),  # the day of the yes for the costly steps: region and sources
     "setup-state.tokens": ("map", False),  # the measured tokens of each step of setup (scripts/setup_state.py)
     "setup-state.tokens_at": ("count", False),  # the measured sum at the last measure
     "setup-state.region_tokens": ("count", False),  # the tokens that the region step reported (scripts/setup_pack.py)
     "setup-state.region_accepted": ("text", False),  # the day on which the user accepted the rules of the region
+    "setup-state.score_check_ended": ("text", False),  # the day on which the sources step ended: after the score check and the job cards
     # The trial of setup (scripts/setup_trial.py): the days of its approvals, its token counts, the plan share.
     "setup-state.trial": ("map", False),
     "region.countries": ("countries", True),
@@ -209,6 +218,7 @@ FIELDS = {
     "region.paper": ("paper", False),  # the paper size of each document (scripts/latex_build.py); none: a4
     "region.latex_language": ("text", False),  # the name of the language of the documents for LaTeX; none: english
     "region.section_order": ("list", False),  # the sections of a CV, in their order: each a file name of sections/
+    "region.cv_closing_line": ("map", False),  # the last line of a CV, for each language of a CV as babel names it; none: no line
     "region.page_limits": ("map", False),  # the most pages of a document, by the name of its file: cv, cover-letter
     "region.country_names": ("list", False),  # the countries of the pack as job boards write them
     # the country as the header of a document prints it, in the language of the documents; none: the first of country_names
@@ -232,6 +242,7 @@ FIELDS = {
     "region.shared_first_words": ("list", False),  # a first word that many employers share
     "region.platforms": ("list", False),  # the job platforms that post a job of a client under their own name
     # The phrases that the check of an application searches for in a letter and a CV (scripts/verify_application.py).
+    "region.example_letter": ("list", False),  # the paragraphs of a good letter of an invented person, for the tone only
     "region.avoid_phrases": ("list", False),  # a phrase of a sample letter, or one that shows doubt
     "region.gap_phrases": ("list", False),  # a phrase that says that the person lacks a requirement of the ad
     "region.offer_phrases": ("list", False),  # a statement that is good only when the ad asks for it: a pay, a start date
@@ -403,7 +414,9 @@ def _checked(kind, value):
     """The value in its saved form. ValueError when it is not of the kind."""
     if kind == "rule":
         return _rule(value)
-    if kind in ("list", "packs", "countries", "items", "levels"):
+    if kind in ("list", "answers", "packs", "countries", "items", "levels"):
+        if kind == "answers" and isinstance(value, str) and not value.lstrip().startswith("["):
+            value = [value]  # one answer of the user is one text, also with a comma in it
         if isinstance(value, str):
             value = json.loads(value) if value.lstrip().startswith("[") else [v.strip() for v in value.split(",")]
         if not isinstance(value, list) or (kind not in ("items", "levels") and not value):
@@ -412,7 +425,7 @@ def _checked(kind, value):
             if not all(isinstance(v, dict) and sorted(v) == ["level", "words"] for v in value):
                 raise ValueError
             return [{"level": _number(v["level"], 0, 99), "words": _checked("list", v["words"])} for v in value]
-        entry = {"list": "text", "packs": "pack", "countries": "country"}.get(kind)
+        entry = {"list": "text", "answers": "text", "packs": "pack", "countries": "country"}.get(kind)
         return [_checked(entry, v) for v in value] if entry else value
     if kind == "count":
         return _number(value, 0, 10 ** 12)

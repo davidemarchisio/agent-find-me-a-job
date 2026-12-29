@@ -143,18 +143,19 @@ class Lists(unittest.TestCase):
                 and (optional or not path.startswith("optional/"))]
         self.assertEqual(gone, [])
 
-    def test_the_place_with_no_path_names_its_setting_and_its_tool(self):
+    def test_each_place_with_no_path_names_its_setting_and_its_tool(self):
         with open(os.path.join(ROOT, "scripts", "write-places.json"), encoding="utf-8") as f:
             data = json.load(f)
         rule = next(line for line in data["rules"] if line.startswith("path null"))
-        key = "computer.cowork.copy_folder"
-        self.assertIn(key, rule)
-        self.assertIn("scripts/setup_cowork.py", rule)
+        for key, tool in (("computer.cowork.copy_folder", "setup_cowork.py"), ("computer.backup_folder", "backup.py")):
+            self.assertIn(key, rule)
+            self.assertIn(f"scripts/{tool}", rule)
+            with open(os.path.join(ROOT, "scripts", tool), encoding="utf-8") as f:
+                self.assertIn(f'"{key}"', f.read())
         self.assertNotIn("no tool writes there yet", rule)
-        with open(os.path.join(ROOT, "scripts", "setup_cowork.py"), encoding="utf-8") as f:
-            self.assertIn(f'"{key}"', f.read())
         self.assertEqual([entry["place"] for entry in data["places"] if entry["path"] is None],
-                         ["the folder of the copy hook for Claude Desktop, when the user turned the hook on"])
+                         ["the folder of the copy hook for Claude Desktop, when the user turned the hook on",
+                          "the backup folder, when the user named one"])
 
 
 class Examples(unittest.TestCase):

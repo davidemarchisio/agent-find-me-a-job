@@ -157,6 +157,13 @@ def read(path):
 
 
 class RulesTest(unittest.TestCase):
+    def test_the_writer_and_the_verifier_keep_a_licence_of_the_same_field_of_work(self):
+        for name in SKILLS[:2]:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                text = f.read()
+            self.assertRegex(text, "of the same field of work as the role stays|belongs to the same field of work as the role stays", name)
+            self.assertIn("also when the ad does not name it", text, name)
+
     def test_each_path_of_a_rule_file_exists(self):
         known = shared()
         found = instructions(known)
@@ -314,7 +321,7 @@ class RulesTest(unittest.TestCase):
                 self.assertNotIn(old, read(name), name)
 
     def test_the_system_does_not_change_the_setup_of_the_agent_program_of_the_user(self):
-        # The settings file of the system holds its two hooks and nothing else: no switch of the memory,
+        # The settings file of the system holds its three hooks and nothing else: no switch of the memory,
         # no permission rule, no plugin, no environment value.
         self.assertEqual(list(json.loads(read(CLAUDE_SETTINGS))), ["hooks"])
         part = next(s for s in re.split(r"(?m)^## ", read("AGENTS.md")) if s.startswith("9. "))

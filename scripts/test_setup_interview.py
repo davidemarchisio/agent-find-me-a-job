@@ -222,7 +222,8 @@ class End(Case):
             with open(os.path.join(settings.path("sections"), name + ".tex"), "w", encoding="utf-8") as f:
                 f.write("\\section*{x}\n")
         self.assertEqual(self.run_command("open"), 0)
-        self.assertEqual([line.split(":")[0] for line in self.out.splitlines()], ["certificates"])
+        # The CV can hold a certificate in the section of the skills, so the line does not ask if the user has one.
+        self.assertEqual(self.out, "certificates: a licence, a registration or a certificate that is not on your CV yet\n")
         with open(os.path.join(settings.path("sections"), "certifications.tex"), "w", encoding="utf-8") as f:
             f.write("\\section*{x}\n")
         self.assertEqual(self.run_command("open"), 0)

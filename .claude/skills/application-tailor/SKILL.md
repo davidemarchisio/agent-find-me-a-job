@@ -52,7 +52,7 @@ Each limit of a document comes from the region file. Use no number from memory. 
 
 The levels of job titles are in the profile, not in this file. Run `python3 scripts/settings.py get profile.targets.levels`. Each entry is a level and its words. A higher number is a more senior level.
 
-1. Find the level word in the title of the ad. A level word matches as a whole word. When words of two levels match, the higher level holds. That gives the level of the role.
+1. Find the level word in the title of the ad. A level word matches as a whole word, also in its plural and its female form. When words of two levels match, the higher level holds. That gives the level of the role.
 2. Find the level of the title of the newest employment of the user in the same way.
 3. Decide what the documents show first:
    - The role is at the level of the user or higher: put first the results that show responsibility. Examples of the kind: people led, a unit or a budget in the care of the user, a decision and its result.
@@ -105,12 +105,13 @@ A gap stays a gap. When the user gives a new fact in the answer, ask for its ori
    - Each line names its fact. Before you write a line, choose the line of `my/sections/` or the row of `my/facts.md` that it comes from. Write one row for each line into the work file `my/applications/<folder>/lines.md`, a table with two columns: the line as you wrote it, and its fact, copied word for word. Two facts of one line stand in the second cell with ` // ` between them. The line says no more than its fact: the same number, the same size, the same result. Direct reports are not a whole team. The check of step 10 fails a line with no row, a fact that the personal folder does not hold, and a number that the fact of the line does not hold. A line that stays word for word needs no row.
    - Read the facts for useful ones that the plan left out: a fact that serves a point of the ad and stands in no line is a loss. Put it into a line now, and not after the check.
    - The fact stays the same. Never change a number, a title, an employer or a date, and add no fact that the user did not give: no result, no tool, no size of a team.
-   - A copy is no tailoring. The check of step 10 counts the lines that are word for word a line of the master, and it fails the application when they are more than half of the lines. A new order of the lines of the master fails too.
+   - A copy is no tailoring. The check of step 10 counts the lines that are a line of the master, word for word or with one changed word, and it fails the application when they are more than half of the lines. A new order of the lines of the master fails too.
    - Keep the form of a job: the line `\cvrole{title}{employer and place}{dates}`, then the list, then `\vspace{0.3em}`. Do not write a heading of a job by hand.
    - Each line of a list has this form: `\item \textbf{action}`, then the task, then `\textbf{the result or the number}`. The action is one verb or one noun at the start. A line with no result that the facts show has the bold action only: never add a result to fill the form. The check of step 10 fails a line with no bold part.
    - A comment line above a line is its tag. A line below `% ALWAYS INCLUDE` is the main result of its job: it stays in each tailored CV, with its tag above it. The check of step 10 fails a CV that lost one. The other tags help the choice: `% STRATEGIC` and `% PEOPLE` for a role with responsibility for a team or a budget, `% TACTICAL` and `% TECHNICAL` for a role that does the work itself, `% DOMAIN` when the industry of the employer is the same.
 4. Rules for the copy of the skills. The skills section is made new for each ad: a new order of the list of the master is not tailoring.
    - Remove each skill that does not serve this role. For a role that leads people or a product, remove the tools of the daily detail work.
+   - A licence or a certificate of the same field of work as the role stays in the CV, also when the ad does not name it, and also when the section must differ more from the master: a forklift licence stays in each CV for a warehouse. When the line that holds it goes, write it into another line.
    - Make new groups that fit the ad, and name each group with words of the ad. Put first the group that the ad asks for most.
    - Add no skill that the master does not hold.
    - The two limits are the values of the rule `skills` of the region file: the count of lines, and the count of skills in one line. The check of step 10 fails a skills section that breaks one of them. Keep only the skills that a reader or a search of the employer looks for: no long list of words.
@@ -130,23 +131,26 @@ Check before you go on:
 
 - The line below the name holds no role and no title that the facts do not show.
 - Each employment of the master is in the CV.
+- Each licence and each certificate of the master that belongs to the field of the role is in the CV.
 - No number, title, employer or date differs from the master.
 - No sentence fits any person at any employer.
-- Each kept line of the experience is written toward one point of the ad, and half of the lines or fewer are a line of the master word for word.
+- Each kept line of the experience is written toward one point of the ad, and half of the lines or fewer are a line of the master, word for word or with one changed word.
 
 ## Step 7: Make the letter
 
 1. Copy `latex/cover-letter.tex` to `my/applications/<folder>/cover-letter.tex`, or the file that `python3 scripts/latex_build.py template latex/cover-letter.tex` prints when it is a file of the personal folder. Keep the name. Use the same style as in the CV. When your agent program has the skill `writing-process:cover-letter`, use it for the writing of the letter: it changes only the words, and the template and each rule of this step hold.
-2. Replace each word in capital letters with its text. The subject line follows the rule `greeting_closing` of the region file. The parts of the letter have this order: the subject in bold, the place and the date, the salutation in bold, the four paragraphs, the closing and the name. The letter has no address block of the employer: add none, also when a rule of the region names one. The date is the command `\today` of the template: LaTeX writes it in the language of the document. For a letter in another language than that of the region, remove the sign `%` before the line `\newcommand{\documentlanguage}{...}` of the template and write the name of the language as the package babel names it: `english`, `ngerman`, `french`. Do the same in the CV file. Keep the two lines that start with `%%`: the check counts the text between them. The line below the name is the same as in the CV: when the CV has a line `\cvtagline{...}`, write the same line before `\cvheader` in the letter, and when the CV has none, write none. The check of step 10 fails two different lines. The letter ends with the name: add no line for attachments. Change nothing else of the template.
-3. The count of paragraphs and the limits of words are the values of the rule `letter_counts` of the region file. The counts of sentences are those of the comments of the template: 2 or 3 for the problem, 3 or 4 for the fit, 2 or 3 for the value, 1 or 2 for the close. The fit paragraph names 2 or 3 results of the CV, each with its number and each for one requirement of the ad. When the facts hold fewer results with a number that fit the ad, name those and add no number: the check of step 10 then asks the verifier, and it passes. The greeting and the closing follow the rule `greeting_closing`. The tone follows the rules `formality`, `self_promotion` and `words_to_avoid`.
+2. Replace each word in capital letters with its text. The subject line follows the rule `greeting_closing` of the region file. The parts of the letter have this order: the subject in bold, the place and the date, the salutation in bold, the paragraphs, the closing and the name. The letter has no address block of the employer: add none, also when a rule of the region names one. The date is the command `\today` of the template: LaTeX writes it in the language of the document. For a letter in another language than that of the region, remove the sign `%` before the line `\newcommand{\documentlanguage}{...}` of the template and write the name of the language as the package babel names it: `english`, `ngerman`, `french`. Do the same in the CV file. Keep the two lines that start with `%%`: the check counts the text between them. The line below the name is the same as in the CV: when the CV has a line `\cvtagline{...}`, write the same line before `\cvheader` in the letter, and when the CV has none, write none. The check of step 10 fails two different lines. The letter ends with the name: add no line for attachments. Change nothing else of the template.
+3. The count of paragraphs and the limits of words are the values of the rule `letter_counts` of the region file. The template has four paragraphs: with another value, change their count as the list below says. With no value `paragraphs`, write four, or the count that the text of the rule names. The counts of sentences are those of the comments of the template: 2 or 3 for the problem, 3 or 4 for the fit, 2 or 3 for the value, 1 or 2 for the close. The fit paragraph names 2 or 3 results of the CV, each with its number and each for one requirement of the ad. When the facts hold fewer results with a number that fit the ad, name those and add no number: the check of step 10 then asks the verifier, and it passes. The greeting and the closing follow the rule `greeting_closing`. The tone follows the rules `formality`, `self_promotion` and `words_to_avoid`.
 4. Pass text that comes from the ad or from the user through `python3 scripts/latex_build.py escape` before you put it into a `.tex` file. The command reads the text from the standard input.
 
-The letter has three parts: the problem, the reason why this person can solve it, and the request for a talk. When the region gives four paragraphs, they are these:
+The letter has three parts: the problem, the reason why this person can solve it, and the request for a talk. Four paragraphs are these:
 
 - **Problem.** Read the full ad and say why the employer hires for this role: the problem that the role must solve, in the words of the ad. Cover the full problem, not one line of the ad. Do not tell the employer its own news, do not praise the employer, and do not say that the user uses its product.
 - **Fit.** Two or three results of the career, not a second list of the CV. Each result answers one requirement of the ad. Each number in it is in `my/sections/` or in `my/facts.md`.
 - **Value.** How this person works, and what this team gets from it. Give a fact for each quality.
 - **Close.** Ask for a talk, in plain words. No word of large feeling.
+
+With another count in the region: for three, the value and the close are one paragraph. For five or six, the fit is two or three paragraphs, each with one result for one requirement. For more, split the value too. The order stays, and the limits of words hold for the whole letter.
 
 More rules of the letter:
 
@@ -154,6 +158,9 @@ More rules of the letter:
 - State a pay, a start date or a notice period only when the ad asks for it. Take the value from the profile or from the user.
 - Never offer a move to another place: not in the letter, not in the CV and not in an email, also when the ad asks for it. The check of step 10 fails a document that offers one. A question of a form about a move gets its answer in the form.
 - When a sentence fits any person at any employer, write it new with a fact.
+- When the region file has the field `example_letter`, read it first: it is a good letter of an invented person. Take from it the tone, the length of a sentence and the plain words. Copy no sentence and no fact of it.
+- Start each sentence of the letter with another word: no two of them start with the same one.
+- A statement about the employer or the role is in the ad: `my/applications/<folder>/ad.md`. So is a number or a code of the ad that the letter names. When the ad does not hold it, leave it out.
 
 ## Step 8: Compile
 
@@ -172,11 +179,16 @@ Run `python3 scripts/tracker.py add --company "EMPLOYER" --role "ROLE" --stage "
 
 ## Step 10: Run the verifier
 
-This step is a duty. Start the agent `application-verifier` with the path of the folder of the application. An agent program that has no such agent: read `.claude/skills/application-verifier/SKILL.md` and do each of its checks yourself, in a new pass over the files.
+First test your own draft, so that the verifier finds nothing:
+
+1. Run `python3 scripts/verify_application.py my/applications/<folder> --draft`. Correct each line with `FAILED`. For a line with `CHECK`, read the place and correct it, or be sure that it is good. Run the command again until no line fails. This run is no check round.
+2. Read the CV and the letter one time against the checks 3, 4 and 5 of `.claude/skills/application-verifier/SKILL.md`: each statement has its fact, and the text is written for this ad. Correct what you find, and compile again.
+
+The verifier is a duty. Start the agent `application-verifier` with the path of the folder of the application. An agent program that has no such agent: read `.claude/skills/application-verifier/SKILL.md` and do each of its checks yourself, in a new pass over the files.
 
 When the verifier fails the application, correct each problem, compile again and run the verifier again. Show the user no application that failed.
 
-A normal application needs one writing round and one check. Correct all problems of one report in one pass, and write the work file of the lines in step 6, not after a failed check. Each run of the script check adds one line to `my/applications/<folder>/checks.jsonl`: the count of its lines is the count of the check rounds. Tell the user this count in step 11 when it is more than 1.
+A normal application needs one writing round and one check. Correct all problems of one report in one pass, and write the work file of the lines in step 6, not after a failed check. Each run of the script check with no `--draft` adds one line to `my/applications/<folder>/checks.jsonl`: the count of its lines is the count of the check rounds. Tell the user this count in step 11 when it is more than 1.
 
 ## Step 11: Show the result
 

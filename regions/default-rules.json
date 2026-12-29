@@ -19,6 +19,57 @@
       "letter": ["US", "CA", "MX"]
     }
   },
+  "payments_year": {
+    "AT": {
+      "count": "14",
+      "note": "A collective agreement gives most employees a holiday pay and a Christmas pay of one month each. With no collective agreement, only the contract can give them.",
+      "links": [
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-austria_en",
+        "https://wien.arbeiterkammer.at/beratung/arbeitundrecht/arbeitsvertraege/Weihnachts-___Urlaubsgeld.html"
+      ]
+    },
+    "BR": {
+      "count": "13",
+      "note": "The law gives each employee a 13th pay.",
+      "links": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l4090.htm",
+        "https://www.contabeis.com.br/noticias/49430/13o-salario-saiba-quem-tem-direito-e-quando-serao-os-pagamentos-da-primeira-e-segunda-parcela/"
+      ]
+    },
+    "ES": {
+      "count": "14",
+      "note": "The law gives each employee two more payments in one year. The collective agreement sets their amount, and it can spread them over the 12 months.",
+      "links": [
+        "https://www.boe.es/buscar/act.php?id=BOE-A-2015-11430",
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-spain_en"
+      ]
+    },
+    "GR": {
+      "count": "14",
+      "note": "An employee gets one more pay at Christmas, a half pay at Easter and a half pay for the holiday.",
+      "links": [
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-greece_en",
+        "https://wageindicator.org/labour-laws/labour-law-around-the-world/minimum-wages-regulations/minimum-wages-regulations-greece"
+      ]
+    },
+    "IT": {
+      "count": "13",
+      "note": "Each employee gets a 13th pay. Some collective agreements add a 14th, for example the one for trade.",
+      "links": [
+        "https://www.confcommercio.it/-/ccnl-terziario-distribuzione-servizi-testo-unico-2019",
+        "https://www.lexplain.it/perche-la-quattordicesima-non-spetta-a-tutti-i-lavoratori-mentre-la-tredicesima-si/",
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-italy_en"
+      ]
+    },
+    "PT": {
+      "count": "14",
+      "note": "The law gives each employee a holiday pay and a Christmas pay of one month each.",
+      "links": [
+        "https://eures.europa.eu/living-and-working/living-and-working-conditions-europe/living-and-working-conditions-portugal_en",
+        "https://www.montepio.org/ei/pessoal/emprego-e-formacao/subsidio-de-natal-o-que-diz-a-lei-e-como-calcular/"
+      ]
+    }
+  },
   "rules": {
     "cv_length": {
       "rule": "A CV has 2 pages or fewer. The limit is the value page_limits.cv. The user can set another limit."
@@ -62,7 +113,7 @@
       "rule": "Send a certificate or a reference only when the ad asks for it. The system does not make these documents: the user gives them."
     },
     "salary": {
-      "rule": "State a pay only when the ad asks for it. The search counts a pay that an ad states for one month 12 times for one year (the value payments_year), until a read page gives another count for the country.",
+      "rule": "State a pay only when the ad asks for it. The search counts a pay that an ad states for one month as many times for one year as the value payments_year says. An ad that names its own number of payments counts with that number.",
       "values": {"payments_year": "12", "lowest_pay": "not usual"}
     },
     "follow_up": {

@@ -16,7 +16,9 @@
                                                      named fields and the files of the application
                                                      my/applications/FOLDER to its file ANSWER_FILE. The user
                                                      fills the form with it. A saved answer that no KEY names
-                                                     is not in the file.
+                                                     is not in the file: one line names it, with no
+                                                     answer. The file is in English. The agent writes it in the
+                                                     language of the ad after this command, and changes no fact.
   python3 scripts/apply_form.py page                 show the local test form at a free port of this computer.
                                                      The first line is its address. Stop it with a signal: the
                                                      last line is the count of submissions, and exit 1 says
@@ -47,6 +49,7 @@ import sys
 sys.dont_write_bytecode = True
 import latex_build  # noqa: E402
 import settings  # noqa: E402
+import setup_cv  # noqa: E402
 
 PERSON = ("name", "email", "phone", "street", "postcode", "city", "country",
           "linkedin", "github", "website")  # the three web addresses are optional: a user can have none
@@ -89,6 +92,8 @@ def usable(key):
 
 def answer(key):
     """The answer of the user for one field. None when the profile holds none."""
+    if key == "country":  # the country of the address, as the header prints it. The profile field `country` is the one of the search
+        return setup_cv.country_name()
     return _value(f"profile.person.{key}" if key in PERSON else f"profile.form_answers.{_place(key)}")
 
 
@@ -121,15 +126,19 @@ def by_hand(folder, keys=()):
     person, block = saved()
     files = sorted(name for name in os.listdir(place) if name.lower().endswith(".pdf"))
     # A plain file is left out only when its copy with the name for an employer is in the folder.
-    files = [name for name in files if not any(other.startswith(latex_build.PLAIN.get(name, "\0") + "_") for other in files)]
+    files = [name for name in files if not any(latex_build.sent(other, name) for other in files)]
+    person.setdefault("country", "not known: ask the user")  # a form asks for it, and the country of the search is no answer
     unknown = [key for key in keys if key not in person and key not in block]
+    left = [key.replace("_", " ") for key in block if key not in keys]
     block = {key: value for key, value in block.items() if key in keys}
     unsure = [key for key in block if not question(key)]
     lines = [f"# Form answers: {folder}", "", "Fill the form yourself with these answers. Nothing was sent.", "",
              "## Contact", *(f"- {key}: {value}" for key, value in person.items()), "",
              "## Saved answers", *(f"- {key} ({question(key)}): {value}" for key, value in block.items() if key not in unsure)]
+    if left:
+        lines += ["", f"You saved these answers too. The form does not ask for them, so they are not here: {', '.join(left)}."]
     if unsure:
-        lines += ["", "## Confirm first", "These answers were saved with no question. Check what each one means "
+        lines +=["", "## Confirm first", "These answers were saved with no question. Check what each one means "
                   "before you use it.", *(f"- {key}: {block[key]}" for key in unsure)]
     if unknown:
         lines += ["", "## No answer is saved", "Give these answers yourself at their fields.",
@@ -220,7 +229,9 @@ def main(args):
                 print("apply_form: a password, a code or a key is never saved", file=sys.stderr)
                 return 2
             if rest[0] in PERSON:
-                print(f"apply_form: {rest[0]} is a contact value of the profile, not a form answer", file=sys.stderr)
+                field = setup_cv.LAND if rest[0] == "country" else rest[0]
+                print(f"apply_form: {rest[0]} is a contact value of the profile, not a form answer. Save the answer of the user "
+                      f"with `python3 scripts/setup_cv.py line {field} '<value>'`", file=sys.stderr)
                 return 2
             if not rest[1].strip() or not rest[2].strip():
                 print("apply_form: an answer needs its question in plain words: remember KEY VALUE QUESTION", file=sys.stderr)
@@ -237,6 +248,8 @@ def main(args):
             print(f"saved: profile.form_answers.{keys[0]}, with its question")
         elif command == "by-hand":
             print(by_hand(rest[0], keys))
+            print("Now write this file in the language of the ad: each heading, sentence, label and answer. Change no fact, "
+                  "no number, no name and no file name (step 7B of the application command).", file=sys.stderr)
         elif not keys:
             print(json.dumps(listed(), ensure_ascii=False, indent=2))
         else:

@@ -3,7 +3,7 @@
   "rules": [
     "root: my is the personal folder, home is the home folder of the user, repo is this folder.",
     "path: under the root. A path that ends with a slash is a folder with all that it holds. Another path is one file.",
-    "path null: the user names the place, and the list can hold no path for it. The one such place is the folder of the copy hook: it is the value computer.cowork.copy_folder of the computer file, and scripts/setup_cowork.py writes there only when the user turned the hook on."
+    "path null: the user names the place, and the list can hold no path for it. There are two such places. The folder of the copy hook is the value computer.cowork.copy_folder of the computer file, and scripts/setup_cowork.py writes there only when the user turned the hook on. The backup folder is the value computer.backup_folder, and scripts/backup.py writes there only its own ZIP files."
   ],
   "places": [
     {"place": "the personal folder", "root": "my", "path": "/"},
@@ -21,6 +21,7 @@
     {"place": "the settings file of rustup, on a computer that has rustup and no such file yet: pip asks the Rust compiler for its version each time that it starts, and the starter of rustup then makes the file. It holds no value of the user", "root": "home", "path": ".rustup/settings.toml"},
     {"place": "the timer unit, when it is on", "root": "home", "path": ".config/systemd/user/"},
     {"place": "the folder of the copy hook for Claude Desktop, when the user turned the hook on", "root": null, "path": null},
+    {"place": "the backup folder, when the user named one", "root": null, "path": null},
     {"place": "the tools that setup installs for the user only: the browser of agent-browser. The other installs are in the Python environment, in the Node.js packages, in the cache of the page reader and in the cache of Playwright", "root": "home", "path": ".agent-browser/"},
     {"place": "TeX Live for the user only", "root": "home", "path": "texlive/"},
     {"place": "the plugin", "root": "home", "path": ".claude/plugins/"},

@@ -26,10 +26,10 @@
   "login_submit_words": ["anmelden", "einloggen", "weiter"],
   "login_create_words": ["konto", "erstellen"],
   "login_failure_words": ["gesperrt", "sperr", "ungültig", "falsch", "konnte nicht", "nicht korrekt", "erneut", "-fehler", "-fehlgeschlagen"],
-  "city_names": {"München": "Munich", "Köln": "Cologne", "Nürnberg": "Nuremberg"},
+  "city_names": {"Munich": "München", "Cologne": "Köln", "Nuremberg": "Nürnberg"},
   "big_cities": [
-    "Berlin", "Hamburg", "Munich", "Cologne", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig", "Dortmund",
-    "Essen", "Bremen", "Dresden", "Hannover", "Nuremberg", "Bonn", "Mannheim", "Karlsruhe"
+    "Berlin", "Hamburg", "München", "Munich", "Köln", "Cologne", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig", "Dortmund",
+    "Essen", "Bremen", "Dresden", "Hannover", "Nürnberg", "Nuremberg", "Bonn", "Mannheim", "Karlsruhe"
   ],
   "no_city_words": ["dach", "mobile arbeit", "bundesweit"],
   "low_competition_languages": ["German"],
@@ -81,7 +81,7 @@
         "address": "city"
       },
       "state": "confirmed",
-      "not_applied": "This version puts no photo on a CV. The header of the CV shows the town, and no street and no postcode, until the value address of this rule is \"full\"."
+      "not_applied": "This version puts no photo on a CV. The header of the CV shows the town, and no street and no postcode, until you change this rule to the full address."
     },
     "dates": {
       "rule": "A CV is a table with a column for the time and a column for the content. In each part the newest entry is first. Each entry has its start and its end. Leave no time without an entry when the facts permit it: a gap brings a question in the interview. The CV ends with the place, the date and the signature.",

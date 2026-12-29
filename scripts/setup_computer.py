@@ -11,7 +11,8 @@ Commands:
   setup_computer.py rules write                        write them into the local settings file, after the yes of the user
   setup_computer.py rules off                          remove them
   setup_computer.py backup FOLDER|none                 save the backup folder; it is outside this folder. A path in the
-                                                       form of Windows (a drive letter first) is taken on WSL
+                                                       form of Windows (a drive letter first) is taken on WSL.
+                                                       The tool scripts/backup.py makes the backups in it
   setup_computer.py pdf [LANGUAGE [TEXT]]              compile a test PDF in the language of the CV
   setup_computer.py browser                            start the search browser on a local test page
 
@@ -24,6 +25,15 @@ of that second list, and no admin line is needed for LaTeX.
 LANGUAGE is the name of the language, or its name for the LaTeX package babel. It is needed only when
 the list has no entry for the language of the CV; then TEXT is a line in that language with its special
 letters. With an entry, TEXT replaces the test line of the list.
+
+Examples:
+  setup_computer.py look --no-admin timer          no admin line, and the programs of the timer too
+  setup_computer.py install --no-admin timer       the same words as the `look` before it
+  setup_computer.py backup "D:/<folder>"           a folder outside this folder, here in the form of Windows
+  setup_computer.py backup none                    no backup
+  setup_computer.py pdf                            the language of the CV has an entry in the list
+  setup_computer.py pdf Deutsch                    the language by its name
+  setup_computer.py pdf icelandic "Þetta er próf"  a language with no entry: its name for babel, and a line in it
 
 On Windows with no WSL each command stops. No output holds a value of the user.
 
@@ -58,6 +68,9 @@ QUIET = {"NODE_DISABLE_COMPILE_CACHE": "1"}
 NONE = "none"
 INSTALL_LOG = "install.log"
 WHOLE = f"The whole output is in the file {INSTALL_LOG} of the folder my/logs/"
+NETWORK = (r"could not resolve|name resolution|network is unreachable|network error|connection (broken|refused|reset|error|timed out)"
+           r"|timed out|newconnectionerror|certificate verify failed|ENOTFOUND|ETIMEDOUT|ECONNRE|EAI_AGAIN")
+ERRORS = r"\b(error|failed|fatal)\b|ERR!|cannot|could not|not found"
 WARNINGS = (r"missing dependencies|missing librar", r"\bwarn(ing)?\b")
 WINDOWS = """Setup stops here: Windows with no WSL is not supported.
 What to do: install the Windows Subsystem for Linux, open this folder in it, then type /setup again."""
@@ -130,8 +143,11 @@ def language(name=None):
 
 
 def _has_language(entry):
+    """LaTeX has the file of an entry. For a language the data of babel are enough: the style uses them (cvstyle.sty)."""
     tool = find("kpsewhich")
-    return bool(tool) and subprocess.run([tool, entry["file"]], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+    names = [entry["file"], *([f"babel-{entry['babel']}.tex"] if "babel" in entry else [])]
+    return bool(tool) and any(subprocess.run([tool, name], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+                              for name in names)
 
 
 def _unique(words):
@@ -271,11 +287,20 @@ def install(features=(), no_admin=False, run=None):
             lines.append(f"FAILED: {program}. {WHOLE}" if code else f"installed: {program}")
             # the line that names what is missing says more than the first line with the word "warning"
             warning = next((line for word in WARNINGS for line in said if re.search(word, line, re.I)), None)
+            if code:
+                spoken = [line for line in said if line]
+                why = next((line for word in (NETWORK, ERRORS) for line in reversed(spoken) if re.search(word, line, re.I)),
+                           spoken[-1] if spoken else "")
+                if why:
+                    lines.append(f"  the installer said: {why[:200]}")
+                if re.search(NETWORK, why, re.I):
+                    lines.append("  this looks like a fault of the network: test your connection, then run the install again")
             if warning and not code:
                 warned = True
                 lines.append(f"  a warning of the installer: {warning[:200]}")
     if warned:
-        lines.append(f"A warning stops nothing now: the test of the search browser shows if the installs work. {WHOLE}")
+        lines.append("You need to do nothing about a warning. A later part of this step starts the search browser: if a library is "
+                     f"missing, that part names the one line to run. {WHOLE}")
     return lines or ["nothing to install"], failed
 
 
@@ -368,7 +393,7 @@ def backup(place):
     if place == NONE:
         settings.set(BACKUP, NONE)
         return ["saved: no backup folder",
-                "WARNING: with no backup, a broken disk loses the CV, the applications and the tracker"]
+                "WARNING: with no backup, a broken disk or a deleted personal folder loses the CV, the applications and the tracker"]
     if re.match(r"[A-Za-z]:[\\/]", place):  # a path in the form of Windows: WSL has the program that changes it
         done = subprocess.run(["wslpath", "-u", place], capture_output=True, text=True) if shutil.which("wslpath") else None
         if not done or done.returncode:
@@ -383,7 +408,10 @@ def backup(place):
         raise ComputerError("the backup folder must be outside this folder and outside the personal folder")
     settings.set(BACKUP, folder)
     return [f"saved: {BACKUP}",
-            "say to the user: a folder of a cloud service stores the CV and the applications at that service"]
+            "say to the user: the first daily or weekly search of a day makes one backup of the personal folder there, as one "
+            "ZIP file. The newest 7 stay",
+            "say to the user: the file is not encrypted, and it holds the CV and the applications. A folder of a cloud service "
+            "sends them to that service"]
 
 
 def pdf(name=None, text=None):

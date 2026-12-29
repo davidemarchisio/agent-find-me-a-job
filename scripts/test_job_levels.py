@@ -101,6 +101,34 @@ class LevelsTest(unittest.TestCase):
         self.assertIsNone(job_levels.excluded("Teamleiter und Head of Lager"))  # the highest level counts
         self.assertIsNone(job_levels.excluded("Kommissionierer"))  # no level word: the level is not known
 
+    def test_a_level_word_finds_its_plural_its_female_form_and_its_short_forms(self):
+        cases = {"addetto": ("Addetti magazzino", "Addetta alle pulizie", "addetto/a", "addettoa magazzino", "ADDETT* MAGAZZINO", "Addett@", "Addette"),
+                 "Addetto alla vendita": ("Addetti alla vendita", "Addetto/a alla vendita"),
+                 "magazziniere": ("Magazzinieri addetti al picking", "magazzinieri-mulettisti", "Magazziniera", "magazzinierea"),
+                 "operaio": ("Operai/e", "Operaia", "Operaie", "operaio/a"), "tecnico": ("Tecnici",),
+                 "operatore": ("Operatrice", "Operatori"),
+                 "Lagermitarbeiter": ("Lagermitarbeiter/in", "Lagermitarbeiterin", "Lagermitarbeiter*in (m/w/d)", "LagermitarbeiterInnen"),
+                 "Mitarbeiterin": ("Mitarbeiter Lager",), "Fachkraft": ("Fachkräfte",), "Praktikant": ("Praktikanten",),
+                 "Auszubildende": ("Auszubildender",),
+                 "assistant": ("Assistants",), "deputy": ("Deputies",),
+                 "operador": ("Operadora", "Operador(a) de caixa", "Operadores"), "estagiário": ("Estagiária", "Estagiários"),
+                 "auxiliar": ("Auxiliares",)}
+        for word, titles in cases.items():
+            for title in titles:
+                self.assertTrue(job_levels.named(word, title), (word, title))
+        for word, title in (("Leiter", "Teamleiter"), ("Leiter", "Leitung"), ("Lead", "Leader"), ("Intern", "Interne Revision"),
+                            ("magazziniere", "Responsabile magazzino"), ("operaio", "Direttore operativo"), ("capo", "CAP"),
+                            ("VP", "VPs"), ("", "Leiter"), ("Head", None)):
+            self.assertFalse(job_levels.named(word, title), (word, title))
+        self.assertEqual(job_levels.short(["addetto", "addetti", "addetta", "operaio", "operai"]), ["addetto", "operaio"])
+
+    def test_two_forms_of_a_title_have_one_level_and_the_same_level_words(self):
+        levels = [{"level": 0, "words": ["addetto", "addetti", "magazziniere"]}, {"level": 2, "words": ["responsabile"]}]
+        with mock.patch.object(job_levels, "_list", side_effect=lambda key=job_levels.KEY: levels if key == job_levels.KEY else [0]):
+            self.assertEqual(job_levels.excluded("Magazzinieri notturni"), "magazziniere")
+            self.assertEqual(job_levels.words("Addetti magazzino"), job_levels.words("Addetto magazzino"))
+            self.assertIsNone(job_levels.excluded("Responsabili addetti logistica"))  # the highest level counts, in each form
+
     def test_place_6_the_filter_of_the_higher_levels_starts_at_the_lowest_target_title(self):
         titles = profile()["targets"]["titles"]
         self.assertEqual(job_levels.floor(), min(job_levels.level(title) for title in titles))

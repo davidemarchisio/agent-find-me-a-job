@@ -16,10 +16,20 @@
 \providecommand{\documentlanguage}{\regionlanguage}
 
 % ---------- Page & typography ----------
+% babel needs the TeX package of the language of the document. Without that package babel still has the words
+% and the dates of the language, but no hyphenation: then no word of the document is divided.
+\IfFileExists{\documentlanguage.ldf}{\edef\cvbabel{[\documentlanguage]}}{\let\cvbabel\empty}
 \edef\cvload{%
   \noexpand\RequirePackage[\regionpaper,margin=1.8cm,top=3cm,bottom=2.4cm]{geometry}%
-  \noexpand\RequirePackage[\documentlanguage]{babel}}
+  \noexpand\RequirePackage\cvbabel{babel}}
 \cvload
+\ifx\cvbabel\empty
+  \ifcsname l@\documentlanguage\endcsname\else
+    \expandafter\let\csname l@\documentlanguage\endcsname\l@nohyphenation
+  \fi
+  \edef\cvload{\noexpand\babelprovide[import,main]{\documentlanguage}}
+  \cvload
+\fi
 \RequirePackage[T1]{fontenc}
 \RequirePackage[utf8]{inputenc}
 \RequirePackage{microtype}
@@ -138,6 +148,11 @@
 % A section with no file in the personal folder and no empty file in latex/sections is left out.
 \newcommand{\cvsections}{%
   \@for\cv@section:=\regionsections\do{\InputIfFileExists{sections/\cv@section}{}{}}}
+
+% The last line of a CV, when the region asks for one in the language of the document, for example the consent to the
+% use of the personal data. The compile script gives it as \regionclosing-<language>. With none, nothing is printed.
+\newcommand{\cvclosing}{\ifcsname regionclosing-\documentlanguage\endcsname
+  \par\vspace{1.5em}{\color{TextGray}\small\csname regionclosing-\documentlanguage\endcsname\par}\fi}
 
 % The heading of a job: the title, then the employer and, after a bar, the place and the dates.
 % A part with no text leaves no empty line and no bar.

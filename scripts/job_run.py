@@ -31,7 +31,10 @@ A search reads the applied roles from the tracker and the board first (job_appli
 search stops when one of them cannot be read). Then it runs one pass (job_pass.run_pass) with the
 scorer, makes a dated copy of the state file, and makes and orders the job cards (job_cards).
 daily reads the sources of the last DAILY_DAYS days. weekly reads them over WEEKLY_DAYS days and
-runs the expiry sweep. --senior keeps only the titles from the lowest level of the target titles
+runs the expiry sweep. The first search of a user (no search came to its end yet) looks back over
+profile.search.first_days (30), so it finds the ads that were open before setup (search_days). The alert emails and
+the agents search keep their days. An older ad stays when it names a closing date that has not
+passed. The report counts the ads that a source left out for their age. --senior keeps only the titles from the lowest level of the target titles
 up (job_levels.floor); each lead by hand is kept.
 
 The sources are the sources of the packs of the user that a reader of the system reads
@@ -39,8 +42,8 @@ The sources are the sources of the packs of the user that a reader of the system
 emails of the user when the alert reader is on (job_alerts.source). A source
 with a status that is off is not read and is listed as "off". A source that fails is recorded,
 and the search goes on. Each lead by hand is kept, whatever the host of its link is.
-After a daily or a weekly search, a source that gave it an ad counts as working for the state of
-its pack, also when it did not pass its setup test (follow_sources); the search names it.
+After a daily or a weekly search, each source on which it found an ad for a title and a place of the person works
+for the state of its pack, also when it did not pass its setup test (follow_sources); the search names it.
 
 Searches take turns: a search writes the state file only while it holds the lock file LOCK in the
 folder of the runs. A search that was stopped before its end (Ctrl-C, a crash, a dead model) and
@@ -55,8 +58,8 @@ The folder of one search, settings.path("runs")/<date>-<daily, weekly or agents>
   fetch.jsonl   one line for each address that a reader asked for, with the robots.txt result
                 (scripts/robots.py). A forbidden address is in the log and is not opened.
   pass.json     the log of the run, written whole (a new file, then a rename). It holds: the name,
-                the start and the end, each source with its leads, its cards and its error, the
-                sources that are off, the failed sources, the open roles, the new cards and their numbers (card_ids), the
+                the start and the end, the days that it looked back (days), each source with its leads, its cards,
+                its error and the number of ads that it left out for their age (old), the sources that are off, the failed sources, the open roles, the new cards and their numbers (card_ids), the
                 count of the roles to judge by hand (needs_check), the tokens,
                 the error of the run if there is one, score_errors (the error of each failed call
                 of the scorer: the mistakes log), expired (weekly: the roles that the sweep closed),
@@ -72,7 +75,10 @@ The folder of one search, settings.path("runs")/<date>-<daily, weekly or agents>
                 search. A search that a plain shell started has no such file. The agents search
                 writes none: the weekly search started it, and its session would count two times.
 Each search ends with the rebuild of the run list (the file runs.md in the folder of the runs) from
-the logs of all runs.
+the logs of all runs. After it, a daily and a weekly search make the backup of the day, when the user
+named a backup folder (scripts/backup.py): one line says that it is made, or why it failed, and a failure
+stops nothing. Then they say in one line when a new version of this folder is there (scripts/update.py
+look: one answer a day).
 
 Three parts of a search are loaded only when a search runs: the scorer (job_scorer: rules,
 make_scorer, make_same_role, rubric_warning), the age warning of the title list
@@ -94,6 +100,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import backup  # noqa: E402
 import job_agent_sources  # noqa: E402
 import job_alerts  # noqa: E402
 import job_applied  # noqa: E402
@@ -110,6 +117,7 @@ import robots  # noqa: E402
 import settings  # noqa: E402
 import source_works  # noqa: E402
 import sources  # noqa: E402
+import update  # noqa: E402
 
 DAILY_DAYS, WEEKLY_DAYS = 3, 8  # one day of overlap
 QUIET = 3  # searches in a row with no ad, after which a source is tested again
@@ -221,14 +229,22 @@ def agents_sources(today, folder):
                                      sample=job_leakage.sample(today))  # read last: the sources of the search come first
 
 
+def search_days(label, folder=None):
+    """The days that a search looks back. folder: the folder of the search. The first daily or weekly search of a user
+    looks back over profile.search.first_days, and never over fewer days than the search has by itself."""
+    days = DAILY_DAYS if label == "daily" else WEEKLY_DAYS
+    if folder is None or label == "agents" or not first_search(Path(folder).parent, folder):
+        return days
+    return max(days, settings.get("profile.search.first_days"))
+
+
 def pass_sources(label, today, folder=None):
     """The leads by hand, then each source of the user, then the alert emails when the alert reader is on.
     folder: the folder of the search, for the log of the model calls of the alert reader."""
-    days = DAILY_DAYS if label == "daily" else WEEKLY_DAYS
-    hand = {"name": job_pass.HAND, "enabled": True,
+    hand ={"name": job_pass.HAND, "enabled": True,
             "fetch": lambda: job_sources.inbox(settings.path("leads"))}
-    alerts = job_alerts.source(days, folder)
-    return [hand] + job_sources.search_sources(today, days) + ([alerts] if alerts else [])
+    alerts = job_alerts.source(search_days(label), folder)  # each email costs a model call: the first search reads no more of them
+    return [hand] + job_sources.search_sources(today, search_days(label, folder)) + ([alerts] if alerts else [])
 
 
 def prefetched(srcs):
@@ -354,14 +370,15 @@ def quiet_sources(con, names):
 
 
 def follow_sources(srcs, runs, today):
-    """The state of each pack follows what this search read: a source that gave it an ad works, whatever its setup
-    test said (source_works.follow_search). srcs: the sources of the search; runs: their lines of the summary.
+    """The state of each pack follows what this search read: each source on which it found an ad for a title and a
+    place of the person works, whatever its setup test said (source_works.follow_search). An ad that the search dropped does not
+    count. srcs: the sources of the search; runs: their lines of the summary.
     A line of two sources with one name is left out: its count names no one source. It gives the changed names."""
     by_name, read = {s["name"]: s for s in srcs}, {}
     for r in runs:
         s = by_name.get(r["source"], {})
-        if r["ok"] and r["leads"] and len(s.get("addresses", ())) == 1:
-            read.setdefault(s["pack"], {})[s["addresses"][0]] = r["leads"]
+        if r["ok"] and r.get("fit") and len(s.get("addresses", ())) == 1:
+            read.setdefault(s["pack"], {})[s["addresses"][0]] = r["fit"]
     return source_works.follow_search(read, today) if read else []
 
 
@@ -393,7 +410,7 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
     the run stops with an error, so the tokens that were used are in the log."""
     (folder / "mode.txt").write_text(f"{label}\n", encoding="utf-8")
     started = stamp or now.isoformat(timespec="seconds")  # run_pass stamps source_runs with the same value
-    summary = {"pass": label, "started": started}
+    summary = {"pass": label, "started": started, "days": search_days(label, folder)}
     write_log(folder, summary)
     if warning:
         print(warning, file=sys.stderr)
@@ -414,10 +431,13 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
         try:
             runs = [dict(r) for r in con.execute("select source, ok, leads, error from source_runs where run_at=?", (started,))]
             closed = con.execute("select count(*) from swept where run_at=?", (started,)).fetchone()[0]
-            # a card counts for each source that found one of its rows in this pass
-            yields = dict(con.execute(f"select f.source, count(distinct j.card_id) from found f join jobs j on j.key = f.key"
-                                      f" where f.run_at=? and j.card_id in ({','.join('?' * len(ids))}) group by f.source",
-                                      [started, *ids]))
+            # an ad that the search scored fits a title and a place of the user: each other one was dropped before the score
+            fits = dict(con.execute("select f.source, count(*) from found f join jobs j on j.key = f.key where f.run_at=?"
+                                    " and j.status in ('open', 'below_threshold', 'applied') group by f.source", (started,)))
+            of_source = {}  # a card counts for each source that found one of its rows in this pass
+            for name, card in con.execute(f"select distinct f.source, j.card_id from found f join jobs j on j.key = f.key where"
+                                          f" f.run_at=? and j.card_id in ({','.join('?' * len(ids))})", [started, *ids]):
+                of_source.setdefault(name, []).append(card)
             again = quiet_sources(con, [s["name"] for s in srcs if s["name"] != job_pass.HAND and s.get("enabled", True)])
             try:  # the report of the leakage sample: a fault of it never stops the log of the search
                 leakage = job_leakage.report(con, started) if label == "agents" else None
@@ -425,9 +445,12 @@ def run(label, now, folder, db, srcs, scorer, applied, board, warning=None, stam
                 leakage = {"error": repr(e)}
         finally:
             con.close()
+        olds = {s["name"]: s["old"]() for s in srcs if callable(s.get("old"))}  # the ads that a source left out for their age
+        again = [name for name in again if not olds.get(name)]  # a source with older ads works: no new test
         cuts = {s["name"]: s["cut_reason"] for s in srcs if callable(s.get("cut_reason"))}  # an agent that stopped early
         for r in runs:
-            r["cards"] = yields.get(r["source"], 0)
+            r["card_ids"] = sorted(of_source.get(r["source"], []), key=ids.index)
+            r["cards"], r["fit"], r["old"] = len(r["card_ids"]), fits.get(r["source"], 0), olds.get(r["source"], 0)
             cut = cuts[r["source"]]() if r["ok"] and r["source"] in cuts else None
             if cut:  # its leads count; the error makes it partial in the run list and, for the budget, first next time
                 r["error"] = "; ".join(e for e in (r["error"], cut) if e)
@@ -473,13 +496,22 @@ def report(summary, folder=None):
         lines.append(f"The search stopped with an error: {summary['error']}")
     given = [r for r in read if r["source"] != job_pass.HAND]
     lines.append(f"Sources read: {sum(bool(r['ok']) for r in given)} of {len(given)}. Ads taken in: {sum(r['leads'] or 0 for r in read)}.")
+    left, days = sum(r.get("old") or 0 for r in read), summary.get("days")
+    if left:
+        lines.append(f"Ads left out because they are older than {days} days: {left}")
     for r in read:
         name = HAND_NAME if r["source"] == job_pass.HAND else r["source"]
+        old = f"{r['old']} ad{' is' if r['old'] == 1 else 's are'} older than {days} days" if r.get("old") else ""
         if not r["ok"]:
             lines.append(f"  not read: {name}: {r['error'] or 'no cause was given'}")
         elif r["leads"]:
-            lines.append(f"  {name}: {r['leads']} ad{'' if r['leads'] == 1 else 's'}" + (f" ({r['error']})" if r["error"] else ""))
-    quiet = [r["source"] for r in given if r["ok"] and not r["leads"]]
+            fit = f", {r['fit']} for your titles and places" if "fit" in r else ""
+            cards = f", job cards {', '.join(map(str, r['card_ids']))}" if r.get("card_ids") else ""
+            lines.append(f"  {name}: {r['leads']} ad{'' if r['leads'] == 1 else 's'}{fit}{cards}"
+                         + (f" ({r['error']})" if r["error"] else "") + (f". {old}" if old else ""))
+        elif old:
+            lines.append(f"  {name}: no newer ad. {old}")
+    quiet = [r["source"] for r in given if r["ok"] and not r["leads"] and not r.get("old")]
     if quiet:
         lines.append(f"Sources that gave no ad: {', '.join(quiet)}")
     if summary.get("off"):
@@ -496,7 +528,7 @@ def report(summary, folder=None):
         lines.append(f"Calls of the scorer that failed: {len(summary['score_errors'])}")
     lines += [f"Warning: {summary[name]}" for name in ("rubric_warning", "limit_warning") if summary.get(name)]
     if isinstance(summary.get("tokens"), int):
-        lines.append(f"Tokens of this search: {summary['tokens']}")
+        lines.append(f"Tokens of this search: {summary['tokens']:,} (its own model calls only, such as the scores)")
     if folder is not None:
         lines.append(f"The whole log of this search: {os.path.relpath(Path(folder) / 'pass.json', settings.path('my'))}")
     return lines
@@ -617,7 +649,8 @@ def main(argv=None):
                 works = []
                 print(f"the state of the sources was not updated: {type(e).__name__}", file=sys.stderr)
             if works:
-                print(f"this search read ads from sources that did not pass their setup test. They count as working now: "
+                print("this search found ads for your titles and places on sources that did not pass their setup test. "
+                      f"They count as working now: "
                       f"{', '.join(works)}", file=sys.stderr)
         finally:  # under the lock, so two searches never rebuild the run list at the same time
             try:
@@ -625,6 +658,11 @@ def main(argv=None):
                 print(run_metrics.render(runs))
             except Exception as e:  # never hide the result or the error of the search
                 print(f"the run list was not rebuilt: {type(e).__name__}", file=sys.stderr)
+    if not agents:  # after the locks, so no other search waits. The weekly search starts the agents search: one line is enough
+        saved = backup.daily()
+        if saved:
+            print(saved)
+        update.say_look()
 
 
 if __name__ == "__main__":

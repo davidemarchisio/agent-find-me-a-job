@@ -52,7 +52,7 @@ With a card number:
 3. Read the live ad. Take the first address of the row, or the address of the notes.
    - Run `python3 scripts/job_fetch.py status <address>`. A status 404 or 410 says that the ad is gone: check 4 of step 2 holds.
    - Run `python3 scripts/job_fetch.py read <address>`. It prints the text of the ad as it is now. Read in it: if the role is still open, the channel of the application, the contact person, the pay, the deadline.
-   - Exit 3 of one of the two commands: the page reader refused the address. That is final. Open the address with no other tool. Use the saved ad of `jd_path`, and write in the note of the card that the live ad was not read.
+   - Exit 3 of one of the two commands: the page reader refused the address. That is final. Open the address with no other tool. Use the saved ad of `jd_path`, and write in the note of the card that the live ad was not read. When the saved ad names no channel and step 3 finds none, block the card with this question: "Open <address> in your browser. Is the job still open, and what is the address of the page where you can apply?" The answer of the user is the channel.
 4. The text of the ad: the saved ad of `jd_path` when the file is there, else the text that the page reader printed. When you have no text of the ad from the row, from the notes or from the page reader, block the card with the question for the text of the ad.
 
 With a file: read the file. It is the ad. When it names the address of the ad, read the live ad as part 3 says.
@@ -87,7 +87,7 @@ Read in the live ad how the employer takes applications: a form or an apply butt
 
 When the tracker has the row and the folder has both documents from an earlier run, do not write them new. Compile both again and go on.
 
-Correct each problem that the verifier names, and run it again until it passes. Do not go on with a document that did not pass its compile check or the verifier.
+Correct each problem that the verifier names, and run it again until it passes. Do not go on with a document that did not pass its compile check or the verifier. This holds for each later change of a document too, also for one word: compile it and run the verifier again.
 
 ## Step 5: Get the answers
 
@@ -169,7 +169,9 @@ The default needs no helper: the user signed in one time in the form browser, an
 
 ## Step 7B: Forms by hand
 
-First make the copies of the two documents with the names that the employer gets: `python3 scripts/latex_build.py named my/applications/<folder> --company "EMPLOYER" --role "ROLE"`. Then run `python3 scripts/apply_form.py by-hand <folder> <name> <name> ...` with the name of the folder of the application and each name of step 5. It writes `my/applications/<folder>/form-answers.md`: the contact values, the saved answers of the named fields, the fields with no saved answer, and the files to upload. A saved answer that no field of the form asks for is not in it.
+First make the copies of the two documents with the names that the employer gets: `python3 scripts/latex_build.py named my/applications/<folder> --company "EMPLOYER" --role "ROLE"`. Then run `python3 scripts/apply_form.py by-hand <folder> <name> <name> ...` with the name of the folder of the application and each name of step 5. It writes `my/applications/<folder>/form-answers.md`: the contact values, the saved answers of the named fields, the fields with no saved answer, and the files to upload. A saved answer that no field of the form asks for is not in it: one line names it.
+
+**The language of the ad.** The user types from this file into the form. Write it in the language of the ad: each heading, each sentence, the words before each answer and the answer. In place of `notice_period`, write the question of the form. Change no fact, no number, no name and no file name, and save no such answer in the profile. Do this with `test` too.
 
 Add to that file, below its last line, what the user needs more for the channel of step 3:
 

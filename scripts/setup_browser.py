@@ -32,6 +32,10 @@ The job browser is the form browser: the browser in which the form of an applica
                                      computer in the form browser, and the helper makes the test item in the
                                      vault and types its login there. One line. Exit 1: the line names the
                                      one step that repairs it. No password is printed, asked or saved.
+  setup_browser.py switches [mail]   the screen "Sending and submitting": only the switches that do something in
+                                     this setup now, and that the user did not answer. With the word mail:
+                                     the session has a mail connection that sends an email. The last line
+                                     names the field of each switch, for the session and not for the user.
 
 The marker tab: the extension of the agent program opens the marker address in one browser. The form
 browser lists its tabs on its own port. The browser whose tab is in that list is the form browser.
@@ -73,6 +77,16 @@ TEST_ITEM = "agent-find-me-a-job test login"  # the item that the test makes in 
 TEST_PAGE = (b'<!doctype html><title>Test page</title><form method="post" action="/"><input type="email" name="email">'
              b'<input type="password" name="p1"><input type="password" name="p2">'
              b'<button type="submit">Create account</button></form>')
+# The screen "Sending and submitting": what each switch does.
+SWITCHES = {
+    "profile.apply.submit": "Submit: I fill the form of the employer and submit it. Off: I stop before the last button, and you submit.",
+    "profile.apply.consent": "Consent: I tick a required box of the data and privacy policy of the employer. Off: I tick none. "
+                             "I never tick a box that the form does not require.",
+    "profile.apply.accounts": "New accounts: with the login helper and your password manager, I make a new account on a portal that "
+                              "needs one. Off: I ask you before each new account.",
+    "profile.email.send": "Email: when an ad asks for the documents by email, I send that email with your mail connection. "
+                          "Off: I prepare it, and you send it.",
+}
 # The one step that repairs a failed test, for each code of the helper.
 REPAIRS = {
     "no-playwright": "Install the package of the helper after the yes of the user: npm install --no-save playwright",
@@ -164,6 +178,21 @@ def defaults():
                          if setup_state.tested("tracker-timer") else
                          "the scheduled tracker update is not a part of setup yet. /setup timer turns it on"),
     ]
+
+
+def switches(mail=False):
+    """The lines of the screen of the switches: one that does nothing in this setup, or that has an answer, is left out."""
+    fills = value(FORMS) in (BROWSER, OWN, PORT_WAY)
+    works = {"profile.apply.submit": fills, "profile.apply.consent": fills,
+             "profile.apply.accounts": fills and helper_state() == "on", "profile.email.send": mail}
+    shown = [key for key, does in works.items() if does and value(key) is None]
+    if not shown:
+        return ["no switch does something now, or each one has its answer: show no screen and ask nothing"]
+    return ["I make an application with no question at each step. This is on, and you can switch it off:",
+            *(f"{number}. {SWITCHES[key]}" for number, key in enumerate(shown, 1)),
+            *(["I solve no captcha: that stays your step. I never read, type or copy a password."] if fills else []),
+            ("Keep this on?" if len(shown) == 1 else "Keep all of them on?") + " (ok / change / later)",
+            "for you, not for the screen: " + ", ".join(f"{number} = {key}" for number, key in enumerate(shown, 1))]
 
 
 def look(find=system.find, save=system.save, ask=ask, port_is_free=port_is_free, form_port=system.form_port):
@@ -396,6 +425,8 @@ def main(args):
             lines = own(rest[0], *(int(n) for n in rest[1:]), say=lambda line: print(line, flush=True))
         elif command == "defaults" and not rest:
             lines = defaults()
+        elif command == "switches" and rest in ([], ["mail"]):
+            lines = switches(mail=bool(rest))
         elif command == "look" and not rest:
             lines = look()
         elif command == "list" and not rest:

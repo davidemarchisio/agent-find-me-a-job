@@ -19,6 +19,8 @@ The tool does six steps and no more:
 5. It runs the check of the settings.
 6. If a check fails, it shows what failed and the one command that returns to the commit of step 2.
 
+A session starts this command only when the user types it. The line "A new version is there" at the start of a session or at the end of a search is news for the user: say it one time, and run no update by yourself.
+
 ## Rules
 
 1. **Run no git command by yourself.** Never run `git add`, `git stash`, `git clean`, `git reset`, `git checkout` or `git merge` in this command. The tool runs the one pull.

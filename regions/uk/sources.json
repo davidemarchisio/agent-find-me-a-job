@@ -7,11 +7,22 @@
     "working": "4",
     "state": "ready"
   },
+  "last_test": {
+    "date": "2026-12-26",
+    "titles": "a nurse",
+    "worked": [
+      "NHS Jobs",
+      "Priory",
+      "Indeed",
+      "LinkedIn"
+    ]
+  },
   "sources": [
     {
       "reader": "api",
       "name": "NHS Jobs",
-      "address": "https://www.jobs.nhs.uk/api/v1/search_rss?keyword=Nurse",
+      "address": "https://www.jobs.nhs.uk/api/v1/search_rss?keyword={q}",
+      "place_address": "https://www.jobs.nhs.uk/api/v1/search_rss?keyword={q}&location={place}",
       "country": "GB",
       "local": true,
       "feed": {
@@ -20,13 +31,13 @@
       "status": {
         "api": {
           "state": "allowed",
-          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the terms name no automated reading; the service documents this feed as its Self-Serve API)",
+          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the service documents this feed as its Self-Serve API)",
           "link": "https://www.jobs.nhs.uk/candidate/acceptable-use",
           "read": "2026-12-26"
         },
         "pages": {
           "state": "allowed",
-          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the terms of the whole site name no automated reading; the site has no robots.txt file: its address gives a page of the site)",
+          "quote": "You may print and download extracts from NHS Jobs for personal non-commercial use (the sentence permits the download for this use; the site has no robots.txt file: its address gives a page of the site)",
           "link": "https://www.jobs.nhs.uk/candidate/acceptable-use",
           "read": "2026-12-26"
         }
@@ -174,6 +185,7 @@
     {
       "reader": "pages",
       "name": "Priory",
+      "field": "mental health care",
       "address": "https://jobs.priorygroup.com/postings.json",
       "country": "GB",
       "local": true,
@@ -189,7 +201,7 @@
       "status": {
         "pages": {
           "state": "allowed",
-          "quote": "This website or any material part may be reproduced providing the material is not amended or modified in anyway, and providing Priory is acknowledged as the source. (the terms of the whole site name no automated reading; robots.txt permits the list and the ad pages that are read)",
+          "quote": "This website or any material part may be reproduced providing the material is not amended or modified in anyway, and providing Priory is acknowledged as the source. (the sentence permits the copy; robots.txt permits the list and the ad pages that are read)",
           "link": "https://jobs.priorygroup.com/legal",
           "read": "2026-12-26"
         }

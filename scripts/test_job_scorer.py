@@ -99,7 +99,8 @@ class ScorerTest(Case):
         for part in ("must (max 40)", "32-40:", "24-31:", "16-23:", "0-15:", "work (max 25)", "level (max 15)",
                      "domain (max 10): direct domain 8-10, adjacent 4-7, unrelated 0-3", "practical (max 10)",
                      "Pay never changes points.", job_scorer.PAY_RULE, "before tax",
-                     "For a pay that the ad states for one month, count the payments of one year that the facts of the person give.",
+                     'For a pay that the ad states for one month, count the payments of one year that the ad names ("14 monthly '
+                     'payments"). When it names none, count the payments that the facts of the person give.',
                      "An ad with no stated pay is not checked for pay.",
                      "Score the fit to the real experience of the person, not the chance of an offer."):
             self.assertIn(part, system)
@@ -191,12 +192,39 @@ class ScorerTest(Case):
         with open(os.path.join(ROOT, "scripts", "job_scorer.py"), encoding="utf-8") as f:
             self.assertIsNone(re.search(r"\b1[2-4]\b", f.read().split("def payments_year")[1].split("\ndef ")[0]))  # no count in code
 
+    def test_a_country_with_a_13th_or_a_14th_pay_has_its_own_count_and_the_screen_says_what_it_means(self):
+        rule = {"rule": "State a pay only when the ad asks for it.", "links": [], "state": "not confirmed"}
+        for country, values, count, said in (
+                ("AT", {}, 14, "Christmas"), ("AT", {"payments_year": "12"}, 14, "Christmas"),  # 12 with no link: the old default
+                ("IT", {}, 13, "14th"), ("DE", {}, 12, "no rule of the region"), ("DE", {"payments_year": "15"}, 15, "the rule of the region")):
+            make_person(self, add={"countries": [country], "rules": {"salary": {**rule, "values": values}}})
+            self.assertEqual(job_scorer.payments_year(), count, (country, values))
+            self.assertIn(said, job_scorer.payments()[1], (country, values))
+        read = {**rule, "values": {"payments_year": "12"}, "links": ["https://one.example/pay"]}
+        make_person(self, add={"countries": ["AT"], "rules": {"salary": read}})
+        self.assertEqual(job_scorer.payments_year(), 12)  # a count of the pack with a read page wins
+
+    def test_each_count_of_a_country_has_two_hosts_and_the_shipped_packs_agree_with_it(self):
+        with open(os.path.join(ROOT, "regions", "default-rules.json"), encoding="utf-8") as f:
+            table = json.load(f)["payments_year"]
+        for country, entry in table.items():
+            self.assertRegex(entry["count"], r"^1[34]$", country)
+            self.assertGreaterEqual(len({settings.LINK.fullmatch(link).group(1) for link in entry["links"]}), 2, country)
+        for name in os.listdir(os.path.join(ROOT, "regions")):
+            path = os.path.join(ROOT, "regions", name, "region.json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    pack = json.load(f)
+                for country in set(pack["countries"]) & set(table):
+                    self.assertEqual(pack["rules"]["salary"]["values"]["payments_year"], table[country]["count"], name)
+
     def test_the_scorer_is_told_what_a_lowest_pay_of_an_ad_is(self):
         system = " ".join(job_scorer.RULES.split())
         self.assertIn('An ad that states only a lowest pay ("from", "at least", the lowest pay of a collective agreement, "more by '
                       'experience") states no highest pay: it is no hard requirement, also when the scoring rules name the pay '
                       'floor.', system)
         self.assertIn('add "pay_lowest" to its object', system)
+        self.assertIn('add "pay_net": true to its object', system)
         self.assertIn("An ad that states only a lowest pay is kept", job_scorer.PAY_RULE)  # the user reads the same rule
         rule = {"rule": "An ad states the pay for one month.", "links": [], "state": "not confirmed"}
         for value, said in (("usual", True), ("not usual", False)):

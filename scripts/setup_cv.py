@@ -4,7 +4,8 @@
 Commands:
   setup_cv.py text FILE              print the text of the CV file: a PDF, a DOCX or text
   setup_cv.py read                   take the read of the CV as JSON from stdin, and save it as the draft
-  setup_cv.py flagged                each flagged fact that has no answer yet: its number and its flag
+  setup_cv.py flagged                each flagged fact that has no answer yet: its number and its flag. Then the
+                                     count of years that the dates of the jobs give, for a question about such a count
   setup_cv.py answer ID --keep       the user says that the fact is correct as it is
   setup_cv.py answer ID --drop       the user removes the fact
   setup_cv.py answer ID TEXT         the user gives the new text of a line
@@ -46,7 +47,9 @@ The read is one JSON object:
              is optional: the country as the header of the CV writes it after the city. With none, the
              header shows the name that the pack of the country gives (its value `header_country`, the
              name in the language of the documents, or the first of its `country_names`), and `read`
-             prints that name for the contact screen
+             prints that name for the contact screen. With no such pack, `read` prints one question.
+             For the answer "leave it out", run `line country_name` with no value after `contact`: then
+             no document and no form gets a country, also when a pack of the country comes later
   tagline    one line below the name, only when the CV has one. The profile keeps it as the
              default, and an application can print another line
   languages  one object: the name of each language, and its level as the value
@@ -66,6 +69,34 @@ of its jobs give is "unclear": the line conflicts with the dates.
 A read of another form is refused, and the message names the first wrong part: a field, or the number
 of a section, an entry or a line. A field that this form does not name is refused too, at each level
 of the read: its value would be lost with no word.
+
+One full read, with invented values:
+  {"origin": "lebenslauf.pdf",
+   "person": {"name": "Max Mustermann", "email": "max.mustermann@mustermann.example", "phone": "+49 176 04069001",
+              "street": "Musterstraße 12", "postcode": "12345", "city": "Musterstadt",
+              "linkedin": "linkedin.com/in/max-mustermann-example", "extra": ["Führerschein: Klasse B"]},
+   "tagline": "Zwölf Jahre Erfahrung in Lager und Versand",
+   "languages": {"Deutsch": "Muttersprache", "Englisch": "gut"},
+   "sections": [
+     {"name": "summary", "heading": "Profil", "plain": true,
+      "entries": [{"lines": ["Führung eines Teams im Schichtbetrieb, Bestandsführung und Arbeitssicherheit."]}]},
+     {"name": "experience", "heading": "Berufserfahrung",
+      "entries": [{"title": "Lagerleiter", "where": "Musterlager GmbH, Musterstadt", "dates": "seit 2019",
+                   "lines": [{"text": "**Leitung** des Lagers mit **25 Mitarbeitenden**", "tag": "always include"},
+                             {"text": "**Weniger** Fehler in der Kommissionierung", "tag": "tactical", "flag": "unclear"},
+                             "Schichtplanung und Unterweisungen"]}]},
+     {"name": "languages", "heading": "Sprachen", "entries": [{"lines": ["Deutsch: Muttersprache", "Englisch: gut"]}]}],
+   "sensitive": [{"kind": "nationality", "text": "deutsch"}]}
+
+One example of each command that takes an ID or a PLACE, for that read:
+  setup_cv.py answer 2.1.2 --keep
+  setup_cv.py answer 2.1.2 "**Weniger** Fehler durch Kontrolle mit Scanner"
+  setup_cv.py answer 2.1 dates "2019 bis 2024"
+  setup_cv.py add 2.1 "**Einführung** fester Lagerplätze"
+  setup_cv.py fact experience.1 "**Einarbeitung** neuer Mitarbeitender"
+  setup_cv.py line city "Musterstadt"
+  setup_cv.py line website                       (no value: the field is removed)
+  setup_cv.py line country_name                  (no value: no document and no form gets a country)
 
 Sensitive data is listed, not saved: the draft keeps the kinds only. A line of the read that holds a
 sensitive value is left out, and a field that holds one stops the read. The languages are not
@@ -144,6 +175,7 @@ CV_FILE = """% The CV that setup made. scripts/setup_cv.py writes this file: nev
 \\cvheader
 
 SECTIONS
+\\csname cvclosing\\endcsname
 \\end{document}
 """
 
@@ -211,6 +243,37 @@ def _facts(draft, live=True):
 
 def flagged(draft):
     return [(number, fact["flag"]) for number, fact, _ in _facts(draft) if fact.get("flag") in FLAGS]
+
+
+YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+# An end year of two digits, such as "2012-14" or "2012/14".
+SHORT_END = re.compile(r"((?:19|20)(\d\d))\s*[-–—/]\s*(\d\d)\s*$")
+# The dates of a job with one year that has no end yet: a dash after the year with no number behind it, or a word such as
+# "since" or "today".
+NO_END = re.compile(r"(?:19|20)\d{2}\s*[-–—](?!\s*\d)|\b(?:since|from|seit|ab|dal|desde|depuis|sinds|sedan|siden|"
+                    r"today|present|now|current|ongoing|heute|aktuell|laufend|oggi|presente|hoy|actualidad|hoje|atual|"
+                    r"aujourd|présent|heden|nu|nuvarande)\b", re.I)
+
+
+def _years(text):
+    """The years of the dates of one job. A text such as "2012-14" gives two years."""
+    years, short = [int(year) for year in YEAR.findall(text)], SHORT_END.search(text)
+    if len(years) == 1 and short and int(short[3]) > int(short[2]):
+        years.append(int(short[1]) - int(short[2]) + int(short[3]))
+    return years
+
+
+def job_years(draft, today=None):
+    """(the first year, the last year or "today", the count) of the jobs of the read, or None with no year. A year of a
+    training is not in it. The tool counts, so that no session works out a number for the question about a count of years."""
+    dates = [entry.get("dates") or "" for section in draft["sections"] if section["name"] == JOBS
+             for entry in section["entries"] if not entry.get("dropped")]
+    years = [int(year) for text in dates for year in _years(text)]
+    if not years:
+        return None
+    going = any(len(_years(text)) == 1 and NO_END.search(text) for text in dates)
+    last = (today or datetime.date.today()).year if going else max(years)
+    return min(years), "today" if going else last, last - min(years)
 
 
 def _fact(draft, number, entry):
@@ -574,7 +637,7 @@ def identity_text():
         except settings.SettingsError:
             if name == "name":
                 raise
-            value = _country_name() if name == LAND else None
+            value = country_name() if name == LAND else None
             if not value:
                 continue
         kind = "address" if name in WEB else "list" if name == MORE else "text"
@@ -594,8 +657,24 @@ def identity_text():
     return IDENTITY_HEAD + "".join(lines)
 
 
+def _optional(field):
+    """One optional value of the contact data. None: the profile holds none."""
+    try:
+        return settings.get(f"profile.person.{field}")
+    except settings.SettingsError:
+        return None
+
+
+def country_name():
+    """The name of the country of the address, for the header and for a form. None: the user gave none."""
+    return _optional(LAND) or _country_name()
+
+
 def _country_name():
-    """The name of the country of the person for the header, from a pack of this one country. None: no such pack."""
+    """The name of the country of the address from a pack of this one country: the contact screen shows it, and the user
+    approves it. None: no such pack, or the user gave no country and wants none."""
+    if _optional("print_country") == "off":
+        return None
     try:
         pack, country = _region()[0], settings.get("profile.person.country")
     except settings.SettingsError:
@@ -611,13 +690,14 @@ def _country_question(person):
     if "city" not in person:  # the header prints the country after the city only
         return None
     if LAND not in person:
-        return "In which country is your address? The header of your CV and of your letters prints it after the city."
+        return ("In which country is your address? The header of your CV and of your letters prints it after the city. "
+                "(its name / leave it out)")
     words, search = job_flags._shipped("country_words"), settings.get("profile.person.country")
     codes = {code for code, names in words.items() if person[LAND].casefold() in map(str.casefold, names)}
     if not codes or search in codes:
         return None
     return (f"Your address is in {person[LAND]}, and you look for work in {words.get(search, [search])[0]}. "
-            f"Does the header print {person[LAND]}?")
+            f"Does the header print {person[LAND]}? (yes / another country / leave it out)")
 
 
 def identity(over=False):
@@ -638,6 +718,8 @@ def line(field, value=None):
         settings.clear(f"profile.person.{field}")
     else:
         settings.set(f"profile.person.{field}", value)
+    if field == LAND:  # with no country of the user, the name of a pack does not take its place
+        settings.set("profile.person.print_country", "off" if value is None else "on")
     identity()
 
 
@@ -650,6 +732,8 @@ def contact(over=False):
         raise CvError("the read has no " + " and no ".join(missing) + ": ask the user, and give the read again")
     for name, value in draft["person"].items():
         settings.set(f"profile.person.{name}", value)
+    if not country_name():  # the user gave no country: a pack that comes later adds none
+        settings.set("profile.person.print_country", "off")
     for name, level in draft["languages"].items():
         settings.set(f"profile.languages.{name}", level)
     identity(over)
@@ -1005,8 +1089,12 @@ def main(args):
                 raise CvError("stdin does not hold JSON") from None
             print("\n".join(read(data)))
         elif command == "flagged" and not rest:
-            found = flagged(_draft())
+            draft = _draft()
+            found, years = flagged(draft), job_years(draft)
             print("\n".join(f"{number}: {flag}" for number, flag in found) or "no flagged fact is open")
+            if found and years:
+                print("for a question about a count of years: the jobs of the CV run from {} to {}, that is about {} years. "
+                      "The years of a training are not in this count".format(*years))
         elif command == "answer" and len(rest) in (2, 3):
             print(f"saved. Flagged facts with no answer: {answer(*rest)}")
         elif command == "skip" and not rest:

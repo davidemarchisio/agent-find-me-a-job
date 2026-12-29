@@ -191,6 +191,14 @@ class Api(Case):
         read([source(API, {**API_ENTRY, "newest_first": True})], net, since="2030-06-10")
         self.assertEqual(len(net.asked()), 1)
 
+    def test_an_older_ad_stays_until_its_closing_date_and_each_other_one_is_counted(self):
+        entry = {**API_ENTRY, "deadline": "due"}
+        old = [remote(1, "Lagerleiter", due="2030-12-01"), remote(2, "Lagerleiter"), remote(3, "Lagerleiter", due="2030-06-01")]
+        for more in ({}, {"newest_first": True}):  # the list ends at the first page with no new day, and that page counts too
+            net = Net({API.replace("{n}", "0"): answer({"jobs": old}), API.replace("{n}", "2"): answer({"jobs": []})})
+            lines = read([source(API, {**entry, **more})], net, since="2030-06-10")
+            self.assertEqual(([job["url"][-1] for job in jobs(lines)], lines[0]["old"]), (["1"], 1), more)
+
     def test_an_address_with_a_search_word_is_read_one_time_for_each_title(self):
         address = "https://api.fernarbeit.example/search?q={q}"
         net = Net({address.replace("{q}", "Lagerleiter"): answer({"jobs": [remote(1, "Lagerleiter")]}),
@@ -200,6 +208,24 @@ class Api(Case):
         self.assertEqual(len(net.asked()), 2)
         self.assertEqual([job["title"] for job in jobs(lines)], ["Lagerleiter", "Teamleiter Lager"])
         self.assertEqual(statuses(read([source(address, API_ENTRY)], net, titles=[])), [("Quelle", "failed")])
+
+    def test_a_feed_and_an_api_with_a_place_address_are_read_for_each_title_and_each_town(self):
+        api = {**source("https://api.fernarbeit.example/search?q={q}", API_ENTRY),
+               "place_address": "https://api.fernarbeit.example/search?q={q}&where={place}"}
+        feed = {**source("https://stellen.amt.example/rss?q={q}", {"kind": "rss", "pause": 0}, name="Amt"),
+                "place_address": "https://stellen.amt.example/rss?q={q}&where={place}"}
+        item = FEED_ITEM % ("Lagerleiter", 1, "Tue, 04 Jun 2030 08:00:00 +0200", "30.06.2030")
+        where = "?q=Lagerleiter&where="
+        net = Net({"https://api.fernarbeit.example/search" + where + "Musterstadt": answer({"jobs": [remote(1, "Lagerleiter")]}),
+                   "https://api.fernarbeit.example/search" + where + "Bad%20Probe": answer({"jobs": [remote(2, "Lagerleiter")]}),
+                   "https://stellen.amt.example/rss" + where + "Musterstadt": rss(item),
+                   "https://stellen.amt.example/rss" + where + "Bad%20Probe": rss(item)})
+        lines = read([api, feed], net, titles=["Lagerleiter"], towns=["Musterstadt", "Bad Probe"])
+        self.assertEqual(net.asked(), list(net.pages))
+        self.assertEqual([(line["status"], line["jobs"]) for line in lines if "status" in line], [("ok", 2), ("ok", 1)])
+        net = Net({"https://stellen.amt.example/rss?q=Lagerleiter": rss(item)})
+        self.assertEqual(len(jobs(read([feed], net, titles=["Lagerleiter"]))), 1)  # no town: the address with no place
+        self.assertEqual(statuses(read([feed], net, titles=[])), [("Amt", "failed")])
 
     def test_the_days_of_the_search_are_a_part_of_the_address_and_the_offset_grows_by_the_step(self):
         """A search interface that takes the age of an ad in days, a word and an offset: one address for each page."""
@@ -422,7 +448,9 @@ class Search(Case):
         self.assertEqual(board, [{"company": "Kranwerk", "title": "Teamleiter Lager", "location": "Musterstadt",
                                   "url": "https://boards.kranwerk.example/jobs/1", "posted": "2030-06-05", "deadline": None,
                                   "jd": None, "pack": "de"}])  # the title filter of the profile, and the employer as the company
+        self.assertEqual(found["feed:Amt"]["old"](), 0)
         feed = found["feed:Amt"]["fetch"]()  # the last 3 days: the item of 2030-06-01 is left out
+        self.assertEqual((found["feed:Amt"]["old"](), found["ats:Kranwerk"]["old"]()), (1, 0))  # and it is counted
         self.assertEqual([(lead["company"], lead["title"], lead["posted"], lead["deadline"]) for lead in feed],
                          [("Hafenamt Musterstadt", "Lagerleiter (m/w/d)", "2030-06-04", "2030-06-30")])
         with self.assertRaisesRegex(RuntimeError, "^failed: "):
@@ -623,6 +651,17 @@ class Part(Case):
         self.assertEqual(check(BOARD), (200, "page"))
         self.assertEqual(asked, [BOARD])
         self.assertIsNone(job_sources.part_reader(self.items, "https://lists.xing/jobs/1"))  # the switch of one source opens no other
+
+    def test_the_page_reader_of_a_search_opens_a_link_of_the_user_on_a_site_that_is_off(self):
+        self.person()
+
+        def closed(url):
+            raise PermissionError("off")
+        closed.asked = lambda url: (200, "page")
+        check = job_sources.page_check(self.items, closed)
+        self.assertRaises(PermissionError, check, BOARD)
+        self.assertEqual(check.asked(BOARD), (200, "page"))
+        self.assertEqual(check.asked(self.JOB), (404, self.JOB))  # a job page of the part goes to its reader in both cases
 
     def test_a_refusal_of_the_reader_is_a_block_with_no_other_try(self):
         self.person(reader=(3, "ok", 0))

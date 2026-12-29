@@ -211,7 +211,7 @@ class BatchTest(Case):
     def test_the_command_of_a_session_comes_from_the_settings(self):
         settings.set("computer.models.default", "a-model")
         settings.set("computer.tools.claude", "an agent program")
-        self.assertEqual(batch.command("7"), f"env {settings.VARIABLE}={self.my} 'an agent program' -n 7 "
+        self.assertEqual(batch.command("7"), f"env {batch.update.NO_LOOK}=1 {settings.VARIABLE}={self.my} 'an agent program' -n 7 "
                                              "--model a-model --permission-mode auto '/apply 7'")
         self.assertTrue(batch.command("7", test=True).endswith("'/apply 7 test'"))
 

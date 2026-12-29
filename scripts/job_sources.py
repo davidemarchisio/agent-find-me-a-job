@@ -11,12 +11,13 @@ For each source the command prints one status line as JSON
     {"source", "status", "jobs", "error"}
 and then one line for each job: {"source", "title", "url", "location", "posted"}, with
 "company" and "deadline" when the source gives them. "posted" is YYYY-MM-DD, or "" when the
-source gives no date. --since keeps the jobs of that day and later, and each job with no
-date. One source that fails never stops the others.
+source gives no date. --since keeps the jobs of that day and later, each job with no date, and an
+older job with a closing date that has not passed. "old" in the status line is the number of the
+older jobs that fit and that were left out. One source that fails never stops the others.
 
 The status of a source:
     ok          it was read
-    truncated   it was read up to the page limit of its entry
+    truncated   it was read up to the page limit of its entry, or up to the limit of the searches by town
     off         no request was made: the error says why
     forbidden   the service sends the reader on to a host that is not read
     blocked     the service refused the request of this source; the next source is read
@@ -38,22 +39,29 @@ The three kinds of "feed", and the address of each:
              milliseconds. An address with {n} is a paged list: n starts at "first" (0) and
              grows by "step" (1), for "max_pages" (10) pages, and the list ends at a page with
              no new job. With "newest_first": true it ends also at a page with no job of the
-             wanted days. An address with {q} has a search by word: it is read one time for
-             each title of the user (profile.targets.titles). {days} in an address is the
+             wanted days. {days} in an address is the
              number of days of the search (30 in a read with no first day). "ignored": one
              path or a list of paths of the answer where the service names a part of the
              address that it did not use; a value there fails the source, because the
              answer is then not the search. A utm part is removed from the link of a job.
+             "by_hand": true: robots.txt of the service forbids the links of its jobs, and the
+             answer gives no address of the employer. The job stays, its card and its line in a
+             list say that the user opens the ad by hand, and the trial takes another job first.
     rss      The address of an RSS feed. The title, the link and the date are the ones of
              each item. Optional: "company" and "location", each an expression with one
              group, for the description of the item; "deadline", an expression with the
              groups y, m and d; "text": true when the description is the full ad text.
+             A feed has no pages: {n} has no meaning here.
              With no "company", or when it finds nothing, the company is the field author
              or creator of the item. With no "deadline", the closing date is the field
              closingDate of the item.
     adzuna   The search address of one country, as the service documents it, with no page
              number. The reader adds the page, the two keys of the user and one title of the
              user for each search. Optional: "max_pages" (5).
+For json and rss: an address with {q} has a search by word: it is read one time for each title of
+the user (profile.targets.titles). With the field "place_address" of the source, the same search with
+{place}, it is read one time for each title and each town of the user, with the limit and the rules
+that the head of scripts/job_employer.py names. A user with no town gets "address".
 For each kind: "pause", the seconds between two requests to one host (0.5). The entry holds the limit that the service names: 30 for a feed that
 asks for 30 seconds between two calls.
 
@@ -77,7 +85,7 @@ The rules:
   page of the employer. Its keys are profile.keys.adzuna_id and profile.keys.adzuna_key: no
   key is in a shared file. The reader is built and it is off: no live call was made yet.
   --live-test reads it for the one live test with a real key. After that test passes, the
-  kind leaves the list UNTESTED of this file.
+  kind leaves the list UNTESTED of scripts/sources.py.
 - The title filter is the one of scripts/fetch_ats.py: profile.targets.title_words and
   profile.targets.skip_words. With no title words, the titles of the user are the words: so
   a feed with no search by word gives only the items for the titles of the user.
@@ -96,6 +104,8 @@ The sources of one search (search_sources), for scripts/job_pass.py:
 - Each source is read by its own call of its reader, for that source only. The search runs these
   calls at the same time, each in its own thread, so one slow source holds back no other source.
   A source that was forbidden, blocked or failed raises its status as the error.
+- "old" of an entry of the three kinds is a function: after the read it gives the number of ads that
+  fit and that were left out for their age. The report of the search names it (scripts/job_run.py).
 - "place_filter": True is on the entry of a feed of the kind json that has no field "countries"
   and no search by word: a list of each job of a board, where only the place text of a job says
   where it is. The search drops a lead of such a source with a place abroad (job_flags.foreign).
@@ -142,13 +152,14 @@ sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import fetch_ats  # noqa: E402
 import job_employer  # noqa: E402
 import job_fetch  # noqa: E402
+import job_flags  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
 
 READER = fetch_ats.READER
 PAUSE = 0.5  # seconds between two requests to one host, for an entry that names no pause
-UNTESTED = ("adzuna",)  # the kinds that never ran against the real service: off
+UNTESTED = sources.UNTESTED  # the kinds that never ran against the real service: off
 CREDIT = {"adzuna": "Adzuna"}  # the source name that the service asks for
 KEYS = {"adzuna": ("adzuna_id", "adzuna_key")}
 ADZUNA_PAGE, ADZUNA_MAX_PAGES = 20, 5
@@ -255,13 +266,11 @@ def parse_adzuna(body):
     return found
 
 
-def fetch(source, http, titles=(), keys=None, since=None, today=None):
+def fetch(source, http, titles=(), keys=None, since=None, today=None, towns=()):
     """(jobs, truncated) of one source. http(url) gives the text of an address. since and today are
     days as YYYY-MM-DD: the first day of the search, and the day of the search."""
     address, feed = source["address"], source["feed"]
     kind = feed["kind"]
-    if kind == "rss":
-        return list(parse_rss(http(address), feed).values()), False
     words = [urllib.parse.quote(title) for title in titles]
     if (kind == "adzuna" or "{q}" in address) and not words:
         raise ValueError("the source has a search by word, and the profile has no title")
@@ -279,27 +288,39 @@ def fetch(source, http, titles=(), keys=None, since=None, today=None):
             else:
                 cut = True
         return list(jobs.values()), cut
+    urls, left_out = job_employer.searches(source, titles, towns, page=False)
+    by_town = bool(towns and source.get("place_address"))
+    if kind == "rss":
+        found, _ = job_employer.read_searches(urls, lambda url: (parse_rss(http(url), feed), False), by_town)
+        return list(found.values()), left_out
     if kind != "json":
         raise ValueError("unknown kind of feed")
 
-    def one(url):
-        body = http(url)
-        ignored = feed.get("ignored") or []
-        for path in [ignored] if isinstance(ignored, str) else ignored:
-            if job_employer._dig(json.loads(body), path):  # the answer is then the whole list of the service, not the search
-                raise NotAsked("the service ignored a part of the address of this source: the entry needs a repair")
-        found = parse_json(body, feed, url)
-        if feed.get("newest_first") and since:  # a page with no job of the wanted days is the end
-            found = {link: job for link, job in found.items() if not job["posted"] or job["posted"] >= since}
-        return found
+    def pages():
+        """The reader of the pages of one search."""
+        ended = False
+
+        def one(url):
+            nonlocal ended
+            if ended:
+                return {}
+            body = http(url)
+            ignored = feed.get("ignored") or []
+            for path in [ignored] if isinstance(ignored, str) else ignored:
+                if job_employer._dig(json.loads(body), path):  # the answer is then the whole list of the service, not the search
+                    raise NotAsked("the service ignored a part of the address of this source: the entry needs a repair")
+            found = parse_json(body, feed, url)
+            # a page with no job of the wanted days is the last one. Its older jobs are given: read() keeps or counts them
+            ended = bool(feed.get("newest_first") and since) and not any(
+                not job["posted"] or job["posted"] >= since for job in found.values())
+            return found
+        return one
 
     days = (dt.date.fromisoformat(today or dt.date.today().isoformat()) - dt.date.fromisoformat(since)).days if since else DAYS
-    address = address.replace("{days}", str(max(1, days)))
-    jobs, cut = {}, False
-    for word in words if "{q}" in address else [""]:
-        found, more = job_employer._paged(address.replace("{q}", word), feed, one, lambda seconds: None)
-        jobs, cut = {**found, **jobs}, cut or more
-    return list(jobs.values()), cut
+    found, cut = job_employer.read_searches(
+        [url.replace("{days}", str(max(1, days))) for url in urls],
+        lambda url: job_employer._paged(url, feed, pages(), lambda seconds: None), by_town)
+    return list(found.values()), cut or left_out
 
 
 def refusal(items, source, keys=None, live_test=False):  # noqa: A002 - the same name as in scripts/sources.py
@@ -317,7 +338,7 @@ def refusal(items, source, keys=None, live_test=False):  # noqa: A002 - the same
 
 
 def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None, since=None, all_titles=False,  # noqa: A002
-         live_test=False, today=None, get=fetch_ats._get, sleep=time.sleep, only=None):
+         live_test=False, today=None, get=fetch_ats._get, sleep=time.sleep, only=None, towns=()):
     """One status dict for each feed and API of the sources, each followed by its jobs. only: the
     name of the one source to read; each other source gets no line and no request."""
     wanted = frozenset(str(value).casefold() for value in (*countries, *names))
@@ -355,7 +376,7 @@ def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None,
             return robots.fetch(url, robots.INTERFACE, door).decode("utf-8", "replace")
 
         try:
-            jobs, truncated = fetch(source, http, titles, keys, since, today)
+            jobs, truncated = fetch(source, http, titles, keys, since, today, towns)
         except robots.Blocked as error:
             yield line("blocked", error=str(error))
             continue
@@ -366,12 +387,14 @@ def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None,
             kind = type(error).__name__  # with a key no text is printed: the text of an error can hold an address
             yield line("failed", error=kind if feed["kind"] in KEYS else f"{kind}: {error}")
             continue
-        jobs = [job for job in jobs
-                if (not since or not job["posted"] or job["posted"] >= since)
-                and (not job.get("deadline") or job["deadline"] >= today)
+        given = len(jobs)
+        fits = [job for job in jobs
+                if (not job.get("deadline") or job["deadline"] >= today)
                 and (all_titles or fetch_ats.on_track(job["title"], words, skip))
                 and fetch_ats.in_place(job.get("countries") or (), wanted)]
-        yield line("truncated" if truncated else "ok", len(jobs))
+        jobs = [job for job in fits if fetch_ats.in_time(job, since, today)]
+        yield {**line("truncated" if truncated else "ok", len(jobs)), "all": given,  # all: before the filters
+               **fetch_ats.too_old(len(fits) - len(jobs))}
         for job in jobs:
             yield {"source": name, **{key: value for key, value in job.items()
                                       if key != "countries" and (value or key in ("title", "url", "location", "posted"))}}
@@ -381,7 +404,8 @@ def run(pack, since=None, all_titles=False, **more):
     optional = fetch_ats._optional
     return read(sources.load(pack), optional(f"region.{pack}.countries", []), optional(f"region.{pack}.country_names", []),
                 optional("profile.targets.titles", []), optional("profile.targets.title_words", []),
-                optional("profile.targets.skip_words", []), optional("profile.keys", {}), since, all_titles, **more)
+                optional("profile.targets.skip_words", []), optional("profile.keys", {}), since, all_titles,
+                **{"towns": job_flags.search_towns(pack), **more})
 
 
 FAILED = ("forbidden", "blocked", "failed")  # the status of a source that gave no list
@@ -506,14 +530,15 @@ def kept(pack, address, today, days):
 def page_check(items, check=None, run=subprocess.run):
     """The page reader of a search: check(url) -> (status, text). The page of a job of a source of the
     optional part goes to the reader of that source, one call at a time. Each other address goes to
-    the page reader of scripts/job_fetch.py, which refuses a host that is not read."""
+    the page reader of scripts/job_fetch.py, which refuses a host that is not read. check.asked is the
+    same reader for a link that the user gave (job_fetch.make_check)."""
     check = check or job_fetch.make_check(items)
     one_at_a_time = threading.Lock()
 
-    def read(url):
+    def read(url, other=check):
         path = part_reader(items, url)
         if not path:
-            return check(url)
+            return other(url)
         with one_at_a_time:
             code, text = _part(path, "page", url, run=run)
         if code == 3:
@@ -524,6 +549,7 @@ def page_check(items, check=None, run=subprocess.run):
         except (ValueError, TypeError, KeyError):
             raise OSError("the reader of the optional part gave no page") from None
 
+    read.asked = lambda url: read(url, getattr(check, "asked", check))
     return read
 
 
@@ -550,17 +576,22 @@ def search_sources(today, days):
                 if field == "page" and isinstance(source[field].get("company"), str):
                     employer = source[field]["company"]  # a recruiter, or the job page of one employer
 
-                def fetch(lines=lines, name=name, employer=employer, pack=pack):
+                old = {"count": 0}
+
+                def fetch(lines=lines, name=name, employer=employer, pack=pack, old=old):
+                    given = list(lines(pack, name))
+                    old["count"] = sum(line.get("old", 0) for line in given if "status" in line)
                     return [{"company": job.get("company") or employer or name, "title": job.get("title") or "",
                              "location": job.get("location") or "", "url": job.get("url"), "posted": job.get("posted") or None,
                              "deadline": job.get("deadline") or None, "jd": job.get("jd") or None, "pack": pack,
                              **({} if job.get("company") or employer else {"stand_in": True})}
-                            for job in _jobs(lines(pack, name))]
+                            for job in _jobs(given)]
 
                 label = prefix + name
                 if found.get(label, {"pack": pack})["pack"] != pack:  # the same name in two packs: two sources
                     label = f"{label} ({pack})"
-                entry = found.setdefault(label, {"name": label, "enabled": False, "fetch": fetch, "pack": pack, "addresses": []})
+                entry = found.setdefault(label, {"name": label, "enabled": False, "fetch": fetch, "pack": pack, "addresses": [],
+                                                 "old": lambda old=old: old["count"]})  # the ads that its last read left out for their age
                 entry["addresses"].append(source["address"])  # for the state of the pack after a search (job_run.follow_sources)
                 if field == "feed" and source[field].get("kind") == "json" and not source[field].get("countries") \
                         and "{q}" not in source["address"]:

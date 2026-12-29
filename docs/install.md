@@ -63,7 +63,7 @@ For: the programs that the system needs. Long when LaTeX is not installed. You g
 - **Approval 2** is one list of installs for you only: the local page reader, its browser, the browser tool of the search agents.
 - Setup turns on the three hooks of the repo. The hook before a commit refuses a file of `my/`.
 - Setup shows the allow rules by purpose and writes them only after your yes. They let Claude Code run the commands of this system with no question for each one. The list never holds these acts: send, submit, make an account, install, push. Claude Code asks before each of those, unless the session runs in the automatic permission mode, as each session of a batch does. `/setup permissions off` removes the rules.
-- Setup asks for a backup folder outside the repo. "none" is a valid answer.
+- Setup asks for a backup folder outside the repo. "none" is a valid answer: then there is no second copy of your data. With a folder, the first daily or weekly search of each day saves one copy of `my/` there, as one ZIP file, and the last step of setup makes one too. The file is not encrypted.
 - The step is done when a test PDF compiles in the language of your CV, a search browser starts on a local page, the hooks are on, and your answer about the backup folder is saved.
 
 ### 3. cv
@@ -87,7 +87,7 @@ For: the rules and the tone of applications in your country. Long: it is agent w
 - When a folder of `regions/` names your country, setup copies that pack to `my/region/<pack>/`. Each change that you make is saved in your copy.
 - When no pack is shipped for your country, setup builds one on your computer: it reads how people apply, on the pages of the employment service, of universities and of employers. Each rule keeps the links of the pages that were read.
 - You see the weak rules first: those with one source or none. For a shipped pack, you accept the rules, or you change them.
-- For a pack that setup builds, you judge no rule: setup shows the rules that it uses, each with its links. It asks you only where two sources do not agree (one question with the two versions), and for a personal choice such as a photo on the CV. You can change each rule at any time: say the rule and its new text, or type `/setup region`.
+- For a pack that setup builds, you judge no rule: setup shows the rules that it uses, each with its links. It asks you only where two sources do not agree and no document can follow both (one question with the two versions), and for a personal choice such as a photo on the CV. You can change each rule at any time: say the rule and its new text, or type `/setup region`.
 - You read one sample letter and say if the tone is right.
 
 ### 5. targets
@@ -96,9 +96,9 @@ For: the job titles that the search looks for, and your own rules. Short, six qu
 
 - Setup proposes the titles from your CV. You accept them or change them.
 - It asks which work you want more of and which you want no more.
-- It asks for the levels that you do not want. A job of such a level gets no job card.
+- It asks for the levels that you do not want. A job of such a level gets no job card, and the search does not open an ad whose title names it.
 - It asks how much of the working time you travel for a job, at the most. A job that asks for more gets a flag and a score of 59 at most.
-- It asks for the lowest pay before tax that you take. You can skip it. A job is dropped when the highest pay that its ad states is more than 10 percent below the lowest pay. It is kept with a flag when its highest pay is below the lowest pay by 10 percent or less. It is kept with no flag when the stated range includes the lowest pay or lies above it. An ad that states only a lowest pay is kept: with a flag when that amount is below your lowest pay. An ad that states no pay is kept. A pay that an ad states for one month is counted for one year by the rule of your region: the region pack holds how many payments one year has.
+- It asks for the lowest pay before tax that you take. You can skip it. A job is dropped when the highest pay that its ad states is more than 10 percent below the lowest pay. It is kept with a flag when its highest pay is below the lowest pay by 10 percent or less. It is kept with no flag when the stated range includes the lowest pay or lies above it. An ad that states only a lowest pay is kept: with a flag when that amount is below your lowest pay. An ad that states its pay only after tax (net) is kept with a flag. An ad that states no pay is kept. A pay that an ad states for one month is counted for one year by the rule of your region: the region pack holds how many payments one year has.
 - It writes the first scoring rules to `my/search/scoring-rules.md`. Without scoring rules no job is scored.
 - It makes `my/rules.md` and asks one time for your rules. Each agent reads this file last.
 
@@ -138,7 +138,7 @@ For: the answers that many forms ask for. One optional screen.
 
 ### 9. trial
 
-For: one small search and one application on a local test form, stopped before submission. Long: it is the first full cost.
+For: one application on a local test form, stopped before submission, with a job of the search of the same day, or of one small search when none ran today. Long: it is the first full cost.
 
 - One approval starts it. The trial opens no real form, makes no account, and sends and submits nothing.
 - Setup asks you for two values of `/usage` before and after, because no script can read the share of your plan.

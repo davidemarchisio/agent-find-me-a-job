@@ -243,6 +243,17 @@ class RunListTest(Case):
             "| 2026-11-15-daily | inbox | ok | 0 | 0 | 0.00 |  |",  # no lead by hand is no gap
             "| 2026-11-15-daily-2 | (no sources logged) | ? | ? | ? | ? |  |"])
 
+    def test_each_printed_table_says_what_it_counts(self):
+        searches, weeks, flagged = run_metrics.render(self.runs, self.logs).split("\n\n")
+        self.assertEqual(searches.splitlines()[:2], [run_metrics.COUNTED, "| " + " | ".join(run_metrics.HEADER) + " |"])
+        for words in ("the whole session that ran it", "read again from its cache", "such as setup", "It is no bill"):
+            self.assertIn(words, run_metrics.COUNTED)
+        self.assertTrue(weeks.startswith(run_metrics.WEEKS + "\n| Week from |"), weeks)
+        self.assertIn("The limit that stops work counts less", run_metrics.WEEKS)  # why its number is another one
+        self.assertIn("python3 scripts/limits.py status", run_metrics.WEEKS)
+        self.assertTrue(flagged.startswith(run_metrics.FLAGGED + "\n| Run | Source |"), flagged)
+        self.assertIn(run_metrics.COUNTED, (self.runs / "runs.md").read_text(encoding="utf-8"))
+
     def test_render_writes_the_file_and_returns_the_newest_rows(self):
         printed = run_metrics.render(self.runs, self.logs)
         table = (self.runs / "runs.md").read_text(encoding="utf-8")

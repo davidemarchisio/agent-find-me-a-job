@@ -32,11 +32,14 @@ import job_flags  # noqa: E402
 import job_same  # noqa: E402
 import job_state  # noqa: E402
 import settings  # noqa: E402
+import sources  # noqa: E402
 from board import ROLE_CLOSED, SWEEP_UNDONE, card_title, parse_title, title_language  # noqa: E402
 from board import cli as board_cli  # noqa: E402
 
 ORDER = {"now": 0, "next": 1, "later": 2}
 ISO = "%Y-%m-%d"
+BY_HAND = ("Open this ad by hand: the site forbids a program to open its link. The link leads to the page of the employer, "
+           "which says if the job is still open and how to apply.")
 NO_EMPLOYER = "The company of this card is the name of the job source: read the name of the employer in the ad."
 
 
@@ -56,7 +59,10 @@ def _day(text, fmt):
 
 def _note(row, now, c, fmt):
     urls = json.loads(row["urls"])
-    parts = [f"Ad: {urls[0] if urls else 'none'} (job-search {now.strftime(fmt)})."]
+    first = next((url for url in urls if not sources.by_hand([url])), urls[0] if urls else "none")
+    parts = [f"Ad: {first} (job-search {now.strftime(fmt)})."]
+    if sources.by_hand(urls):
+        parts.append(BY_HAND)
     if row["deadline"]:
         parts.append(f"Deadline {_day(row['deadline'], fmt)}.")
     if not row["posted"]:

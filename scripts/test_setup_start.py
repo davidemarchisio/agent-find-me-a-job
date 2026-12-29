@@ -21,6 +21,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
+import run_metrics  # noqa: E402
 import settings  # noqa: E402
 import setup_start  # noqa: E402
 import setup_state  # noqa: E402
@@ -50,6 +51,10 @@ class Case(unittest.TestCase):
         old = os.environ.get(settings.VARIABLE)
         os.environ[settings.VARIABLE] = self.my
         self.addCleanup(lambda: os.environ.pop(settings.VARIABLE) if old is None else os.environ.update({settings.VARIABLE: old}))
+        away = mock.patch.dict(os.environ)  # no test reads the record of the session that runs it
+        away.start()
+        self.addCleanup(away.stop)
+        os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
 
     def git(self, folder, *args, **more):
         return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, **more)
@@ -138,6 +143,33 @@ class Guard(Case):
         self.assertEqual(self.run_command("repo"), 0)
         self.assertEqual(self.git(self.my, "rev-list", "--count", "HEAD").stdout, "1\n")
 
+    def test_the_measure_of_setup_starts_with_the_message_of_the_user_that_started_it(self):
+        logs = os.path.join(self.top, "projects")
+        os.makedirs(os.path.join(logs, "a-folder"))
+        rows = [("user", "2030-06-01T07:00:00Z", "another work of this session"),
+                ("user", "2030-06-01T08:00:00Z", "<command-name>/setup</command-name>"),
+                ("user", "2030-06-01T08:05:00Z", "<command-name>/setup</command-name>")]
+        for sid, some in (("one", rows), ("two", rows[:1])):  # with no command, the first message counts
+            with open(os.path.join(logs, "a-folder", f"{sid}.jsonl"), "w", encoding="utf-8") as f:
+                f.write('{"type": "summary"}\nno JSON\n')
+                f.writelines(json.dumps({"type": kind, "timestamp": when, "message": {"content": text}}) + "\n" for kind, when, text in some)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.top, "CLAUDE_CODE_SESSION_ID": "two"}):
+            self.assertEqual(run_metrics.began(), "2030-06-01T07:00:00Z")
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.top, "CLAUDE_CODE_SESSION_ID": "one"}):
+            self.assertEqual(self.run_command("repo"), 0)
+            self.assertEqual(run_metrics.local(settings.get("setup-state.started")), run_metrics.local("2030-06-01T08:00:00Z"))
+            settings.set("setup-state.started", "2030-05-01T08:00:00Z")
+            self.assertEqual(self.run_command("repo"), 0)  # a repo that is there keeps its start
+        self.assertEqual(setup_state.since(), "2030-05-01T08:00:00Z")
+
+    def test_with_no_record_of_a_session_the_measure_starts_with_the_first_record(self):
+        self.assertEqual(self.run_command("repo"), 0)
+        self.assertIsNone(setup_state.since())
+        self.write("profile.json")
+        self.git(self.my, "add", "profile.json")
+        self.git(self.my, "commit", "--quiet", "-m", "a record")
+        self.assertEqual(setup_state.since(), self.git(self.my, "log", "--format=%cI").stdout.strip())
+
     def test_when_git_makes_no_repo_the_outer_repo_gets_no_identity(self):
         failed = subprocess.CompletedProcess([], 1, b"", b"")
         with mock.patch.object(setup_start.subprocess, "run", lambda *a, **m: failed):
@@ -197,6 +229,12 @@ class Script(Case):
                 ("Responsable de logística en la empresa. Gestión de los pedidos y de las entregas para clientes.", None),
                 ("Leiding over het magazijn met twee ploegen. Verantwoordelijk voor de planning en de voorraad.", None),
                 ("Responsable logistique dans une entreprise de transport, avec la gestion des commandes.", None),
+                # a short CV of lists has few common words: a clear lead over the next language decides
+                (open(os.path.join(ROOT, "examples", "person-de", "documents", "cv.txt"), encoding="utf-8").read(), "German"),
+                ("Como jefe de almacén dirijo un equipo de 25 personas en dos turnos. Soy responsable de la planificación y "
+                 "del control de las existencias en el almacén. Con un sistema nuevo se han reducido los errores.", None),
+                ("Som lagerchef leder jeg et team på 25 medarbejdere i to skift. Jeg har ansvar for planlægning og for "
+                 "lageret. Uddannelse i logistik på skolen i Aarhus. Det er en god arbejdsplads.", None),
                 ("Lagerleiter, Musterstadt. Schichtplanung, Inventur.", None)):
             self.assertEqual(setup_start.language(text), name, text)
         self.assertEqual(self.run_command("script", "cv", "Lagerleiter"), 0)

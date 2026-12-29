@@ -235,6 +235,16 @@ HELD = {"name": ("profile.person.name",), "contact": ("profile.person.email", "p
         "languages": ("profile.languages", "languages"), "skills": ("skills",)}
 
 
+MORE = "a licence, a registration or a certificate that is not on your CV yet"
+
+
+def _sections():
+    try:
+        return os.listdir(settings.path("sections"))
+    except OSError:  # no CV yet
+        return []
+
+
 def _held(key):
     """True when the profile or a section of the career holds what the question asks for."""
     for place in HELD.get(key, ()):
@@ -249,8 +259,12 @@ def _held(key):
 
 
 def open_points(data):
-    """What the user can add later: each question with no answer that the CV does not hold, and each job with no number."""
-    found = [f"{key}: {question}" for key, question, _ in _keys(data) if key not in data["answers"] and not _held(key)]
+    """What the user can add later: each question with no answer that the CV does not hold, and each job with no number.
+    A CV can hold a certificate in another section, such as the skills. With a CV, the line about them names only
+    those that are not on it."""
+    more = {"certificates": MORE} if any(name.endswith(".tex") for name in _sections()) else {}
+    found = [f"{key}: {more.get(key, question)}" for key, question, _ in _keys(data)
+             if key not in data["answers"] and not _held(key)]
     found += [f"job.{number}.did: a number or a result for this job" for number in jobs(data)
               if f"job.{number}.did" in data["answers"] and not re.search(r"\d", data["answers"][f"job.{number}.did"])]
     return found
