@@ -16,9 +16,6 @@ Fill the form yourself with these answers. Nothing was sent.
 - notice_period (What is your notice period?): drei Monate zum Monatsende
 - earliest_start (On which day can you start at the earliest?): nach Absprache
 - work_permit (Do you need a visa or a work permit to work in the country of the job?): Ich brauche kein Visum und keine Arbeitserlaubnis
-- driving_licence (Which driving licence do you have?): Klasse B
-- relocation (Do you move for a job, and to which places?): Ich ziehe für eine Stelle nicht um
-- right_to_work (May you work in the countries of your search with no permit, and on what ground?): Ich darf in Deutschland ohne Erlaubnis arbeiten, als Bürger eines EU-Staates
 
 ## Files to upload
 - cover-letter.pdf

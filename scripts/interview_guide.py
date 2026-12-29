@@ -118,7 +118,7 @@ def main(args):
         return 0
     if len(args) == 2 and args[0] == "render":
         try:
-            pdf, count = render(args[1])
+            pdf, count = render(settings.given(args[1]))
         except (Problem, settings.SettingsError) as problem:
             print(f"not made: {problem}", file=sys.stderr)
             return 1

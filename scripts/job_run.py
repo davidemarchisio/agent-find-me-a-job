@@ -487,7 +487,7 @@ def report(summary, folder=None):
     if "open_roles" in summary:
         ids = ", ".join(str(card) for card in summary.get("card_ids", []))
         lines.append(f"Open jobs: {summary['open_roles']}. New job cards: {summary.get('new_cards', 0)}"
-                     + (f" (card numbers: {ids})" if ids else "") + f". Jobs that you must judge: {summary.get('needs_check', 0)}.")
+                     + (f" (card numbers: {ids})" if ids else "") + f". {job_cards.to_judge(summary.get('needs_check', 0))}")
     if "expired" in summary:
         lines.append(f"Jobs that were closed as expired: {summary['expired']}")
     if summary.get("test_again"):
@@ -554,6 +554,10 @@ def main(argv=None):
         return
     if args.label == "cards":
         print(f"new job cards: {new_cards(now)}")
+        db = settings.path("database")
+        judge = len(job_cards.needs_check(db)) if os.path.exists(db) else 0
+        if judge:
+            print(job_cards.to_judge(judge))
         return
     import job_aliases  # here: only a search needs the title warning and the scorer
     import job_scorer

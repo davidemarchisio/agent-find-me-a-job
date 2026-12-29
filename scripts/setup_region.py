@@ -44,7 +44,10 @@ Commands:
                               free: "guard_phrases": {"Portuguese": ["a regular expression"]},
                               the phrases of an instruction to an agent in a language that the
                               check for instructions in an ad does not know. It says when that
-                              check is weaker for a language of the pack.
+                              check is weaker for a language of the pack. A second free field:
+                              "city_names": {"Vienna": "Wien"}, the name of a city as the user
+                              writes it, and its name in the language of the country. An ad
+                              with one of the two names then fits a place with the other one.
     rules PACK [all]          the screen of the region step, with the name of each rule in plain
                               words: the rules on which two sources do not agree, each one time as
                               its question, then the rules that are not confirmed, each group below
@@ -74,8 +77,8 @@ The rules:
   are one source.
 - A value of a rule has one of the names of its topic in regions/default-rules.json: a script
   reads a value by its name. A topic with no value there takes none. A value is one whole
-  number in digits, because its readers count with it: "4", never "4-6". Two values are
-  words: photo (usual, not usual) and address (full, city). Each other form is refused.
+  number in digits, because its readers count with it: "4", never "4-6". Three values
+  are words: photo and lowest_pay (usual, not usual) and address (full, city). Each other form is refused.
 - Each `rule` saves at once, with one new file that replaces the old one. A forced stop loses
   no saved rule. `start` goes on with the same topics, the same tokens and the same record.
 - The limit is profile.limits.agents_week_tokens (60M at the start). The run counts the
@@ -109,6 +112,7 @@ import sys
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import job_fetch  # noqa: E402
+import job_flags  # noqa: E402
 import job_guard  # noqa: E402
 import latex_build  # noqa: E402
 import robots  # noqa: E402
@@ -134,6 +138,7 @@ LIMIT = "profile.limits.agents_week_tokens"
 # the ads (scripts/job_language.py), the words of a login page (scripts/fill_login.js), and the words of a
 # mail about an application (the skill tracker-update).
 WORDS = ("language_words", "login_submit_words", "login_create_words", "login_failure_words", "mail_words")
+CITIES = "city_names"  # a city as the user writes it, and its local name (scripts/job_state.py: cities)
 GUARD = job_guard.FIELD  # the phrases of an instruction in an ad, for a language that the check does not know yet
 # The fixed sentences of the screen of the region step.
 ONE_SOURCE = "I found only one source for these rules. I use a careful value until you change it."
@@ -358,10 +363,12 @@ def words(pack, entry):
     """Save the word lists of the pack. It gives the languages for which the check of an ad is weaker."""
     if not _optional(f"region.{pack}.countries", []):  # also after the end of a run: `end` names a missing list
         raise SetupError("not saved: the personal folder has no pack with this name")
-    if not isinstance(entry, dict) or set(entry) - {GUARD} != set(WORDS) or not all(entry.values()):
+    if not isinstance(entry, dict) or set(entry) - {GUARD, CITIES} != set(WORDS) or not all(entry.values()):
         raise SetupError("not saved: give each of these word lists, and no other field: " + ", ".join(WORDS)
-                         + f". One more field is free: {GUARD}")
-    languages, phrases = entry["language_words"], entry.get(GUARD, {})
+                         + f". Two more fields are free: {GUARD}, {CITIES}")
+    languages, phrases, cities = entry["language_words"], entry.get(GUARD, {}), entry.get(CITIES, {})
+    if not isinstance(cities, dict) or not all(isinstance(text, str) and text.strip(" .") for pair in cities.items() for text in pair):
+        raise SetupError(f'not saved: {CITIES} holds a city as the user writes it, with its local name: {{"Vienna": "Wien"}}')
     try:
         if not isinstance(phrases, dict) or not all(LANGUAGE.fullmatch(name) for name in phrases):
             raise ValueError
@@ -387,6 +394,8 @@ def words(pack, entry):
         settings.set(f"region.{pack}.language_words.{name}", value)
     for name, lines in phrases.items():  # the phrases of a language stay until a call gives new ones for it
         settings.set(f"region.{pack}.{GUARD}.{name}", lines)
+    for name, local in cities.items():  # a dot separates the parts of a key: "St. Gallen" is saved as "St Gallen"
+        settings.set(f"region.{pack}.{CITIES}.{' '.join(name.replace('.', ' ').split())}", local)
     return weaker(pack)
 
 
@@ -445,6 +454,15 @@ def tokens(pack, number=None):
     return total
 
 
+def no_local_name(pack):
+    """The places of the user with no entry in the city names of the pack. A place for remote work has none."""
+    fold = job_flags._fold
+    known = {fold(text) for pair in _optional(f"region.{pack}.{CITIES}", {}).items() for text in pair}
+    work = job_flags.job_state.folded("work_words")
+    return [place for place in _optional("profile.places", [])
+            if fold(place) not in known and not job_flags._holds(fold(place), work)]
+
+
 def end(pack, today=None):
     """Give each topic with no rule its careful default, save the values that the scripts need, and end the run."""
     run = _run(pack)
@@ -481,6 +499,7 @@ def end(pack, today=None):
             "not confirmed": [topic for topic in TOPICS if rules[topic]["state"] != settings.RULE_STATES[0]],
             "documents that the system cannot make": _by_user(pack), "tokens": int(run["tokens"]),
             "word lists that are missing": [name for name in WORDS if not _optional(f"region.{pack}.{name}", None)],
+            "places with no local name": no_local_name(pack),
             "the check for instructions in an ad is weaker for": weaker(pack),
             "problems": problems}
 

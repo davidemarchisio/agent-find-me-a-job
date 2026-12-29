@@ -40,45 +40,33 @@ Two practice runs were made on 2026-12-29. The first one found 41 faults, and 38
 | What it did | Austria, a country with no shipped pack: all nine steps in a real session of Claude Code, to "Setup is finished", in 1 hour and 17 minutes. The search took in 24 ads and made 4 job cards. The browser part was put off, so the trial filled no form |
 | The 42 rows of the first run (41 faults and one open test) | 18 are gone, 12 are gone in part, 2 are still there, 8 were not reached or not checked. One is the planned behaviour, and one was the open test: the command that opens the CV works |
 | New faults of the product | 16 |
-| Open faults of the run | 32 |
+| Faults that were open at the end of the run | 32 |
+| Repaired after the run | 16, each with an automatic test. No practice run has checked these repairs |
+| Open faults of the run | 16 |
 | Not tested by the run | The mail parts, the form browser and the test form, the timer, the login helper, a shipped pack (the first run did the steps start to sources with the pack for Germany), the readers of the five large job sites, a CV as PDF or DOCX, a user with no CV |
 
-The 32 open faults are the 16 new ones, the 12 that are gone in part, the 2 that are still there, and 2 of the first run that need a decision about a default. Seven more faults of the first run are repaired, each with an automatic test, but no practice run has checked these repairs.
+At the end of the run, 32 faults were open: the 16 new ones, the 12 that are gone in part, the 2 that are still there, and 2 of the first run that need a decision about a default. After the run, 16 of them got a repair with an automatic test: 14 of the new ones, one that was still there and one that was gone in part. No practice run has checked these repairs. The other 16 are open. Seven more faults of the first run are repaired, each with an automatic test, but no practice run has checked these repairs.
 
 The token measure of setup worked with a real session. It gave 2,252,759 tokens for the eight steps before the trial (input, output and cache writes): 1,656,781 of them for the sources step and 284,350 for the region step. The application of the trial used 303,726 tokens. The records of the whole session give 2,489,225, and the cause of the difference is not known. The trial step itself was "not measured".
 
-The new faults, the most harmful first:
+The 16 open faults:
 
-- **The lowest pay of an ad is read as its highest pay.** An ad that states only "from EUR 2,535" is dropped when that value is below your lowest pay. The run lost at least 4 jobs in this way. Ads in Austria state the lowest pay.
-- **The score does not use your places and your travel answer.** A job on the road in the whole country got 89 percent and became the job of the trial, for a user who wanted Vienna and at most 10 percent travel. The screen warned only after the documents were made.
-- **The link check of the source test fails a job site that has the search word in the path of its address**, for example `/jobs/{q}`. A good source can fail its test, and the region can then be "limited".
-- **No command names the personal folder when it is not `my/`.** The session searched the environment values of the computer for it, and an access token came into the record of that session.
-- With another personal folder, the tools do not agree on the form of a path: one takes the full path only, another one the short path only.
-- The region builder saves no local name of a city: "Vienna" did not match "Wien".
-- The words that a title must hold can drop titles of your own list.
-- The rough size of the cost in the approval is too low: it names 0.6 to 0.8 million tokens, and the region and the sources used 1.9 million. The last screen shows 0 for a search and "not measured" for the trial.
-- The CV names no country when the address and the country of the search differ, and setup does not ask. The CV and the letter print different address lines.
-- The count of the job cards comes only on the last screen, and that screen has a raw command.
-- The right to work has two names in the form tools. The answers for a form by hand hold more answers than the form asks for. The check of the writing plugin does not look for the skill that the application command uses.
-- The one command that tests all sources asks a source a second time on the same day.
+New in the last run:
+
 - One setup sent 418 requests, 76 of them to one job site whose terms forbid automated reading. There is no limit for one site.
 - The sources step does not name the large job sites that it reads before its first request.
-- The ranked list of the score check is hard to read.
-- The tools make a cache folder of Python in the folder of the scripts, and git shows it as new.
 
 Still there from the first run:
 
-- The assistant opens files of the system in the sources step to learn a tool: 9 files in this run.
 - The table that a search prints does not say what it counts, and its numbers do not fit the numbers of the limits.
 
 Gone in part:
 
-- A source that finds one title only: the reader now asks one page for each title, but the test of such a source can fail (the link check above).
 - The user still gets two questions about rules of the country whose versions are nearly the same.
 - The check of the trial application needed two rounds.
 - The last screen has lines that are hard to understand.
 - The question about a count of years that does not fit the dates does not name the count of the dates.
-- The screen of the sources is too long, and it shows counts that do not agree (two of the 12).
+- The screen of the sources shows counts that do not agree (two of the 16). The same screen was too long, and that half is repaired: it has one line for each group now.
 - The list of the levels still shows a title that the user removed.
 - Three cases with no fixed rule: the chat language after a command alone, the language of a short CV, and the question about a licence.
 - A warning of an installer does not say that you need to do nothing.
@@ -89,6 +77,25 @@ A decision about a default:
 
 - A source whose terms forbid automated reading is switched on by default for an agent in a browser. This is the rule of this version, and you can switch each source off. The screen of the sources names such a source first.
 - The same holds for a site whose robots.txt refused the page reader.
+
+The 16 faults with a repair, the most harmful first. Each line says what the run saw. The repair came after the run, with an automatic test, and no practice run has checked it:
+
+- Repaired: **The lowest pay of an ad is read as its highest pay.** An ad that states only "from EUR 2,535" is dropped when that value is below your lowest pay. The run lost at least 4 jobs in this way. Ads in Austria state the lowest pay.
+- Repaired: **The score does not use your places and your travel answer.** A job on the road in the whole country got 89 percent and became the job of the trial, for a user who wanted Vienna and at most 10 percent travel. The screen warned only after the documents were made.
+- Repaired: **The link check of the source test fails a job site that has the search word in the path of its address**, for example `/jobs/{q}`. A good source can fail its test, and the region can then be "limited".
+- Repaired: **No command names the personal folder when it is not `my/`.** The session searched the environment values of the computer for it, and an access token came into the record of that session.
+- Repaired: with another personal folder, the tools do not agree on the form of a path: one takes the full path only, another one the short path only.
+- Repaired: the region builder saves no local name of a city: "Vienna" did not match "Wien".
+- Repaired: the words that a title must hold can drop titles of your own list.
+- Repaired: the rough size of the cost in the approval is too low: it names 0.6 to 0.8 million tokens, and the region and the sources used 1.9 million. The last screen shows 0 for a search and "not measured" for the trial.
+- Repaired: the CV names no country when the address and the country of the search differ, and setup does not ask. The CV and the letter print different address lines.
+- Repaired: the count of the job cards comes only on the last screen, and that screen has a raw command.
+- Repaired: the right to work has two names in the form tools. The answers for a form by hand hold more answers than the form asks for. The check of the writing plugin does not look for the skill that the application command uses.
+- Repaired: the one command that tests all sources asks a source a second time on the same day.
+- Repaired: the ranked list of the score check is hard to read.
+- Repaired: the tools make a cache folder of Python in the folder of the scripts, and git shows it as new.
+- Repaired: the assistant opens files of the system in the sources step to learn a tool: 9 files in this run.
+- Repaired: a source that finds one title only. The reader asked one page for each title in the run, but the test of such a source could fail (the link check above).
 
 ### Parts that are not in this version
 

@@ -77,6 +77,11 @@ class IgnoreTest(unittest.TestCase):
             self.make(path)
             self.assertTrue(self.ignored(path), path)
 
+    def test_the_cache_of_python_is_ignored_in_each_shared_folder(self):
+        for path in ("scripts/__pycache__/settings.cpython-312.pyc", "optional/restricted-sources/__pycache__/x.pyc"):
+            self.make(path)
+            self.assertTrue(self.ignored(path), path)
+
     def test_shared_paths_are_not_ignored(self):
         for path in SHARED:
             self.make(path)

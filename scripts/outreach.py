@@ -148,7 +148,7 @@ def main(args):
         return 2 if stop.code else 0
     try:
         if given.command == "check":
-            problems, count, most = check(given.kind, given.file)
+            problems, count, most = check(given.kind, settings.given(given.file))
             for problem in problems:
                 print(f"FAILED: {problem}")
             if not problems:

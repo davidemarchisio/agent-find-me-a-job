@@ -86,7 +86,7 @@ def add(kind, where):
     if not KIND.fullmatch(kind):
         raise CareerError("the kind is a short name in small letters, for example: linkedin, github, blog, talk, other")
     if not _is_link(where):
-        where = os.path.abspath(os.path.expanduser(where))
+        where = os.path.abspath(os.path.expanduser(settings.given(where)))
         if not os.path.isfile(where):
             raise CareerError("not a link and not a file: give a web address, or the path of a file of the user")
     data = _load()

@@ -35,6 +35,7 @@ The file is <personal folder>/region/<pack>/sources.json. Setup writes it. One s
      "page": {"kind": "list", ...},      only for a site that is read by its pages (scripts/job_employer.py)
      "feed": {"kind": "json", ...},      only for a feed or a job API; it needs "name" (scripts/job_sources.py)
      "local": true,                      only for a source of the country; with no mark it is global
+     "links_page": "https://...",         only for a website with a search by word: a page of the site with a link of that search
      "platform": "...",                  only when sources on other hosts are one platform: they count as one
      "test": {"state": "works", ...},    the result of the test "a source works" (scripts/source_works.py)
      "default": true,                    only for a source of a shared pack that setup switches on by default
@@ -106,7 +107,7 @@ READERS = ("api", "pages", "browser", "alert", "connector", "hand")
 STATES = ("allowed", "unclear", "forbidden", "blocked")
 SWITCH = ("unclear", "forbidden")  # the states that the user can switch on
 TESTS = ("works", "fails", "needs a reader")  # the states of the test of a source
-OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default")
+OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default", "links_page")
 VALID_DAYS = 90
 RESTRICTED = ("linkedin", "indeed", "glassdoor", "xing", "arbeitsagentur")  # a part of the host name, between two dots
 NEVER_SAMPLED = ("linkedin",)  # of RESTRICTED: no agent in a browser reads the whole job list of such a site
@@ -351,6 +352,7 @@ def problems(items):
             "platform": lambda v: isinstance(v, str) and v.strip(),
             "test": _test,
             "default": lambda v: v is True,
+            "links_page": _host,
         }
         for field, good in checks.items():
             if field not in source:

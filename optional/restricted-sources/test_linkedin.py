@@ -309,6 +309,14 @@ class Library(Case):
                 self.assertEqual([lead["url"][-4:] for lead in leads], ["4001", "4003"])
                 self.assertFalse(conditions.blocked_today("linkedin", TODAY))
 
+    def test_each_text_of_this_part_says_that_the_guest_search_also_follows_a_refusal(self):
+        for name in ("README.md", "linkedin.py", "script_reader.py", "texts.json"):
+            with self.subTest(file=name):
+                with open(os.path.join(HERE, name), encoding="utf-8") as f:
+                    text = " ".join(f.read().split())
+                self.assertRegex(text, r"also (?:after|when)[^.]*refus[^.]*one guest search of the same site")
+                self.assertNotIn("no other endpoint", text)
+
     def test_a_refusal_for_one_ad_text_in_the_library_ends_nothing(self):
         text = "job 4001: response status code 429 (blocked: use a proxy)"
         get, load = site(), library(Table(("4001", "Lagerleiter"), warnings=[text], text=None), Table(("4003", "Teamleiter Lager")))

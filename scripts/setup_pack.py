@@ -88,6 +88,7 @@ NUMBERS = {
     "lines": "lines of skills at most", "skills_in_a_line": "skills at most in one line",
 }
 WORDS = {"photo": {"usual": "a photo is usual", "not usual": "a photo is not usual"},
+         "lowest_pay": {"usual": "an ad often states only a lowest pay", "not usual": "no rule about a lowest pay in an ad"},
          "address": {"full": "the header shows the full address", "city": "the header shows the town only"}}
 USUAL = "usual"  # the value photo of the rule photo_personal_data, where a CV has a photo as a rule
 

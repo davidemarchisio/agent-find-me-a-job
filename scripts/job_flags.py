@@ -18,14 +18,21 @@ outside(place)
     with a word for remote work, with a place of the user or with a name of a pack is never outside: the
     ad decides there, and the scorer reads it. A field that names no known country is never outside.
 not_a_place_of_the_user(place)
-    True when the place field names a place and no place of the user, and the user named towns only. For the
-    test "a source works" of setup: the search leaves this to the scorer.
+    True when the place field names a place and no place of the user, and the user named towns only. The test
+    "a source works" of setup drops such an ad. The search does not: a town around a place of the user fits. There
+    the scorer must name that place (names_a_town_of_the_user), or the job gets a flag and a lower score (job_pass).
 too_old(posted, today)
     True when the ad is older than profile.search.max_ad_days (0: no age limit). An ad with no date stays.
 pay_reason(text)
     "unpaid" when the stated pay holds a word of the packs for no pay and the profile has a pay
     floor, else None. No amount is compared here: the scorer judges each other stated pay against
     the pay floor, as a hard requirement. With no floor in the profile an unpaid job stays too.
+lowest_only(text)
+    True when a stated pay is one amount after a word for a lowest pay ("from", "mindestens", the shipped
+    list lowest_pay_words), and no range: then the ad states no highest pay.
+about_pay(text)
+    True when a text speaks of money: it holds a sign or the name of a currency, or a word for a pay (the shipped
+    list pay_words). "At least 1000 hours of SAP" is an amount and no pay.
 hard_requirement(hard, flagged)
     (status, label) for a hard requirement that the scorer found. The job is dropped. It goes to
     the list of jobs that the user must judge ("needs_check") when the ad tried to instruct the
@@ -37,6 +44,7 @@ import datetime as dt
 import functools
 import json
 import os
+import re
 
 import job_levels
 import job_state
@@ -102,7 +110,7 @@ def foreign(place):
 
 @functools.lru_cache(maxsize=None)
 def _shipped(field):
-    """A field of the shipped word file that no pack adds to: a dict."""
+    """A field of the shipped word file that no pack adds to."""
     with open(os.path.join(settings.path("repo"), *job_state.SHIPPED), encoding="utf-8") as f:
         return json.load(f).get(field) or {}
 
@@ -121,23 +129,31 @@ def outside(place):
     return bool(named) and not named & wanted
 
 
-def not_a_place_of_the_user(place):
-    """True when the place field of a lead names a place and no place of the user, and each place of the user is a
-    town: no place of the user names a country, a group of countries or a pack. For the test "a source works" of
-    setup only, where no model reads the ad. The search does not use it: a town close to a place of the user fits, and
-    the scorer judges that by the ad. A field with no place or with a word for remote work is never not_a_place_of_the_user."""
-    text = _fold(place if isinstance(place, str) else "")
+def _towns():
+    """The towns of the user, each in all its spellings. Empty when a place of the user is wider than a town: it names a
+    country, a group of countries or a pack. A place with a word for remote work is no town."""
     work = job_state.folded("work_words")
     places = [_fold(entry) for entry in _optional("profile.places", []) or [] if isinstance(entry, str)]
-    towns = {job_state.cities().get(entry, entry) for entry in places if entry and not _holds(entry, work)}
-    if not text or not towns or _holds(text, work):
-        return False
+    towns = {entry for entry in places if entry and not _holds(entry, work)}
+    names = {job_state.cities().get(entry, entry) for entry in towns}  # each name of a town counts, in both directions
+    towns |= names | {other for other, name in job_state.cities().items() if name in names}
     wide = _home() - job_state.folded("big_cities") | {_fold(group) for group in _shipped("place_groups")}
     wide |= {_fold(name) for found in _shipped("country_words").values() for name in found}
-    if any(_holds(town, wide) for town in towns):
-        return False
-    first = _fold(place.split(",")[0])
-    return not _holds(text, towns) and job_state.cities().get(first, first) not in towns
+    return set() if any(_holds(town, wide) for town in towns) else towns
+
+
+def names_a_town_of_the_user(text):
+    """True when the text names a town of the user, in one of its spellings."""
+    folded, towns = _fold(text if isinstance(text, str) else ""), _towns()
+    first = _fold(text.split(",")[0]) if isinstance(text, str) else ""
+    return bool(folded) and (_holds(folded, towns) or job_state.cities().get(first, first) in towns)
+
+
+def not_a_place_of_the_user(place):
+    """True when the place field of a lead names a place and no place of the user, and each place of the user is a
+    town (_towns). A field with no place or with a word for remote work is never not_a_place_of_the_user."""
+    text = _fold(place if isinstance(place, str) else "")
+    return bool(text and _towns()) and not _holds(text, job_state.folded("work_words")) and not names_a_town_of_the_user(place)
 
 
 def too_old(posted, today):
@@ -154,6 +170,19 @@ def pay_reason(text):
     if text and all(floor) and _holds(_fold(text), job_state.folded("unpaid_words")):
         return "unpaid"
     return None
+
+
+def lowest_only(text):
+    """Amounts below 1000 (a pay for one hour) are left to the model: a small number can be a time or a count."""
+    amount = r"\d{1,3}(?:[.,'’\s]\d{3})+|\d{4,}"
+    words = "|".join(re.escape(word) for word in _shipped("lowest_pay_words"))
+    text = text if isinstance(text, str) else ""
+    return len(re.findall(amount, text)) == 1 and bool(re.search(rf"\b(?:{words})\b[^\d.!?;]{{0,60}}(?:{amount})", text, re.I))
+
+
+def about_pay(text):
+    own = _optional("profile.targets.pay_floor.currency", "")
+    return bool(re.search("[€$£]", text)) or _holds(_fold(text), {_fold(word) for word in [*_shipped("pay_words"), own] if word})
 
 
 def hard_requirement(hard, flagged):

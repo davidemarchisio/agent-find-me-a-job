@@ -24,3 +24,5 @@
 !/optional/
 /optional/*
 !/optional/restricted-sources/
+# Python writes this folder beside a tool that runs. It is never shared.
+__pycache__/

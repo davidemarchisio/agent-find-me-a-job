@@ -109,7 +109,7 @@ A value of yours leaves your computer in two cases only: in an application of yo
 | What | Where it goes | When |
 |---|---|---|
 | The text of your CV, of your profile and of each ad | The model provider | In each model call |
-| Your scoring rules and five facts of your profile (home, places, languages, pay floor, title levels) | The model provider | In each call of the scorer. The scorer never gets the CV |
+| Your scoring rules and six facts of your profile (home, places, languages, pay floor, the most travel, title levels) | The model provider | In each call of the scorer. The scorer never gets the CV |
 | A request for a page or a feed | The job source | When a reader reads a source that is on. The request carries one client name, no login and no cookie. One exception: the script readers of three of the five large job sites send their requests through a library of another author, and that library presents itself as the phone app of the site, with the network signature of a browser, or with the client name of a browser. This system cannot change these forms |
 | The address of each list page of a source that is read as a list page | The outside reader, a service of another company with no account | In each search, for each such source for which you picked no reader. `python3 scripts/setup_sources.py outside PACK ADDRESS off` reads that source with the local reader, and then nothing is sent |
 | An application | The employer | When the application command submits the form, after its checks. This is on by default. With `profile.apply.submit` on `off`, you submit the form yourself |

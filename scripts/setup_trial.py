@@ -8,6 +8,9 @@ Commands:
                             count the tokens that setup used until now
     usage before FIVE WEEK  the two values that the user read with /usage before the trial: the
     usage after FIVE WEEK   percent of the 5-hour limit and of the weekly limit. Then after it.
+    best                    the job card for the application when the user gives no ad of the own: the best one
+                            with no flag. A better one with a flag is named. With a flag on each card, the
+                            question for the user
     mark search             the search of the trial is finished: save the tokens of the model calls of its scripts
     mark application        the application of the trial is finished: save the tokens of the session since the last mark
     documents               the CV and the letter of the application, each as a path in the form that the system
@@ -38,9 +41,11 @@ The rules:
   from before setup is not counted. The search gets the model calls of its scripts; the work of
   the session in the same time is not the search. The last screen names each part with no number as
   "not measured", never 0, and no estimate is taken. With no number at all, one line says so.
-- When the trial marked no search, the last screen gives the tokens of the model calls of the
-  newest search that ran (the search of the score check). It says "0 (no search ran)" only when
-  no search ran at all.
+- The search of the last screen is the first search since setup started that called a model (the
+  search of the score check): a second search of the same day finds no new ad and calls none. With
+  no such search it is the search that the trial marked. The screen says "0 (no search ran)" only
+  when no search ran at all.
+- `end` measures the tokens of the step trial before it prints them.
 - No script can read the plan share. The user reads the two values of /usage before and after.
   With no values, or when a limit started new during the trial, the screen leaves the share out.
 - A part that is marked a second time keeps its count, and the tokens since then are added.
@@ -65,6 +70,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
+import job_cards  # noqa: E402
 import limits  # noqa: E402
 import model_call  # noqa: E402
 import run_metrics  # noqa: E402
@@ -234,29 +240,28 @@ def _share(name):
     return str(int(after) - int(before)) if int(after) >= int(before) else UNKNOWN  # the limit started new during the trial
 
 
-def last_search():
-    """The tokens of the model calls of the newest search that came to its end (its pass.json), or None when
-    no search ran. The search of the score check is such a search, also when the trial itself has none."""
-    runs = Path(settings.path("runs"))
+def first_search():
+    """The tokens of the first search since setup started that came to its end (its pass.json) and called a model,
+    or None. The search of the score check is such a search, also when the trial itself has none."""
+    runs, start = Path(settings.path("runs")), (setup_state.since() or "")[:10]
     found = []
     for log in runs.glob("*/pass.json") if runs.is_dir() else []:
         try:
             data = json.loads(log.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict) and "sources" in data and type(data.get("tokens")) is int:
+        if isinstance(data, dict) and "sources" in data and type(data.get("tokens")) is int and data["tokens"]:
             found.append((str(data.get("finished") or ""), data["tokens"]))
-    return max(found)[1] if found else None
+    return min((run for run in found if run[0][:10] >= start), default=(None, None))[1]
 
 
 def fixed_text(pack):
     numbers = {name: _get(name) or UNKNOWN for name in ("setup", *PARTS)}
-    if numbers["search"] == UNKNOWN:  # the trial marked no search: the search of the score check is the one search
-        used = last_search()
-        if used is not None:
-            numbers["search"] = f"{used} (the model calls of the newest search)"
-        elif not setup_limited.search_runs(pack):
-            numbers["search"] = "0 (no search ran)"
+    first = first_search()
+    if first:
+        numbers["search"] = f"{first} (your first search)"
+    elif numbers["search"] == UNKNOWN and not setup_limited.search_runs(pack):
+        numbers["search"] = "0 (no search ran)"
     get = lambda name: settings.get(f"profile.limits.{name}")  # noqa: E731
     limit = limits_line(get("agents_week_tokens"), limits.applications_limit(), {name: get(name) for name, _ in WARNS})
     return [line.format(used=_used(numbers), limits=limit) for line in TEXT]
@@ -264,9 +269,9 @@ def fixed_text(pack):
 
 def limits_line(agents, applications, warns):
     """One sentence for the limits: what stops work, and what only warns. A value that is 0 is no limit: it is left out."""
-    stops = f"{agents} tokens in one week for the agents that read job sites in a browser in the weekly search"
+    stops = f"{setup_state.grouped(agents)} tokens in one week for the agents that read job sites in a browser in the weekly search"
     stops += f", and at {applications} applications in one week" if applications else ""
-    only = [words.format(warns[name]) for name, words in WARNS if str(warns[name]) != "0"]
+    only = [words.format(setup_state.grouped(warns[name])) for name, words in WARNS if str(warns[name]) != "0"]
     return (f"Limits now: work stops at {stops}; " + (f"these values only warn: {', '.join(only)}." if only else
                                                       "no value that only warns is set.")
             + ("" if applications else " The applications of one week have no limit, until you set one."))
@@ -275,7 +280,8 @@ def limits_line(agents, applications, warns):
 def _used(numbers):
     """The sentences for the measured numbers and for the plan share. A number that is not known is in no sentence."""
     names = {"setup": "setup", "search": "one search", "application": "one application"}
-    known = [(names[part], *numbers[part].partition(" ")) for part in names if numbers[part] != UNKNOWN]
+    known = [(names[part], setup_state.grouped(numbers[part].partition(" ")[0]), *numbers[part].partition(" ")[1:])
+             for part in names if numbers[part] != UNKNOWN]
     missing = [names[part] for part in names if numbers[part] == UNKNOWN]
     if not known:
         said = "The tokens of this trial were not measured."
@@ -311,6 +317,34 @@ def todo_cards(cards=None):
         return []
 
 
+def best(cards=None):
+    """The lines for the job of the application: the best open job card of the search with no flag, by the order of the
+    board. A flag that says "remote: full" is no doubt about the job. cards: as in todo_cards."""
+    import board
+    try:
+        cards = board.cli("list") if cards is None else cards
+    except RuntimeError as error:
+        raise TrialError(str(error)) from None
+    ready = sorted((card for card in cards if card.get("status") == "todo"),
+                   key=lambda card: job_cards.ORDER[card.get("when") or "later"])
+    left = []
+    for card in ready:
+        row = job_cards.row_for_card(settings.path("database"), card["id"])
+        if row is None:
+            continue
+        flags = [flag for flag in (row["fit_reasons"] or {}).get("flags") or [] if not flag.startswith("remote")]
+        if not flags:
+            return [*(f"left out, it has a flag: job card {number}: {'; '.join(found)}" for number, found in left),
+                    f"the job of the application: job card {card['id']}"]
+        left.append((card["id"], flags))
+    if not left:
+        raise TrialError("the search made no job card: ask the user for one job, and save it with scripts/setup_limited.py lead")
+    number, flags = left[0]
+    return [f"the best job card is {number}, and it has a flag: {'; '.join(flags)}",
+            "Ask the user, with the employer, the title and the flag: \"This is the best ad of the search, and it does not fit "
+            "one of your answers. Do I take it for the trial? (ok / another job of the list / an ad of your own)\""]
+
+
 def check_rounds():
     """The count of the runs of the script check on the application that was checked last. None: no run is recorded."""
     folders = Path(settings.path("applications")).glob("*/" + verify_application.ROUNDS)
@@ -334,7 +368,7 @@ def documents():
             f"Say both places to the user, and ask: \"{ASK_LETTER}\" After the ok: python3 scripts/setup_trial.py letter ok"]
 
 
-def end(pack, today=None, cards=None):
+def end(pack, today=None, cards=None, logs=None):
     if not _get("application"):
         raise TrialError("the application of the trial is not marked: finish it, then run `mark application`")
     if not _not_sent():
@@ -346,21 +380,25 @@ def end(pack, today=None, cards=None):
     if todo:
         raise TrialError("the job card of the prepared application has the status todo: run "
                          + ", ".join(f"`python3 scripts/board.py claim {number}`" for number in todo))
+    setup_state.measure("trial", logs)
     _set("shown", _today(today))
     _record("the last screen of the trial")
     text, steps, application = fixed_text(pack), setup_state.token_lines(), _get("application")
     accepted, rounds = _get("limits"), check_rounds()
     # The same list as /setup check, with the same count. Before the accept of the limits, the trial itself is
     # open there: on this screen its open part is the question of the last line.
+    db = settings.path("database")
+    judge = len(job_cards.needs_check(db)) if os.path.exists(db) else 0
     points = [point for point in setup_check.open_points(setup_state.steps()) if accepted or not point.startswith("the step trial ")]
     return [*text, "",
             "The application of the trial is one application of this week. Its row in "
             f"the tracker has the stage \"{NOT_SENT}\": a later search still shows this job, and you can apply for it.",
             f"You read the CV and the letter of the trial on {_get('letter')}, and said that each fact in the letter is yours.",
-            f"The application of the trial{f' used {application} tokens' if application != UNKNOWN else ''}: " + (
+            f"The application of the trial{f' used {setup_state.grouped(application)} tokens' if application != UNKNOWN else ''}: " + (
                 f"the script check ran {rounds} times on its documents. This one number counts each run, also a run "
                 "that failed. A normal application needs one run." if rounds else
                 "the script check of an application did not run on its documents."),
+            *([job_cards.to_judge(judge)] if judge else []),
             "", "Next commands:", *(f"  - {line}" for line in NEXT),
             "Optional parts:", *(f"  - {line}" for line in OPTIONAL),
             *(steps if len(steps) > 1 or "were not measured" not in text[0] else []),  # nothing measured: said one time
@@ -392,6 +430,8 @@ def main(args):
         elif command == ["mark"] and len(rest) == 1 and rest[0] in PARTS:  # no number: the system measures
             used = mark(*rest)
             print(f"{rest[0]}: {used} tokens" + (ASK_USAGE.format("after").join(("\n", "")) if rest[0] == PARTS[-1] else ""))
+        elif args == ["best"]:
+            print("\n".join(best()))
         elif args == ["documents"]:
             print("\n".join(documents()))
         elif args == ["letter", "ok"]:

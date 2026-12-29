@@ -37,7 +37,11 @@ and this file adds the parts to the fit. A missing specialism whose quote is in 
 and is the first gap: it lowers a score and removes no job. A job in another field than the person (the part
 "must" is MISMATCH or less, the lowest band of the scorer) has the fit FAR at most, so the other parts never lift
 it to just below the limit of a card; when this lowers a score, its first gap says so. A job outside the places of the profile (profile.places) is
-dropped when the quote is in the ad. With no such quote it gets a flag and stays. A job by hand stays. Or, for a hard requirement that the person does not meet,
+dropped when the quote is in the ad, or when its place field names no town of the user too. With no such quote it gets a
+flag, and its fit is CAP at most. The same holds for a job whose place field names another town than those of the user when
+the answer names no town of the user ("near" of "place"), and is not fully remote. A job that asks for more travel than the
+saved answer of the user ("travel": {"fits": "more", "quote"}, with a quote of the ad) gets a flag, and its fit is CAP at
+most. A job by hand stays, and its place lowers no fit. Or, for a hard requirement that the person does not meet,
     {"hard_requirement": {"quote", "why"}}
 with a quote of 15 or more characters from the ad: the role is dropped and not scored, or it goes to
 the roles that the user must judge (job_flags.hard_requirement). verify() checks the form of an
@@ -52,7 +56,9 @@ word, and never in place of the value of the lead. A stated pay that says "no pa
 when the profile has a pay floor (job_flags.pay_reason): this is the one pay that code drops. Each
 other stated pay is judged by the scorer, against the pay floor, as a hard requirement. A job whose highest pay
 ("pay_top" of the answer) is below the pay floor by job_scorer.PAY_MARGIN percent or less is no hard requirement: it
-is scored, and it gets the flag NEAR_PAY. The
+is scored, and it gets the flag NEAR_PAY. An ad that states only a lowest pay ("pay_lowest" of the answer, or the words
+of the pay: job_flags.lowest_only) states no highest pay: it is no hard requirement too, and it gets the flag LOW_PAY
+when that amount is below the pay floor. The
 level of a job is the ad_level of the answer when its quote is in the ad and is no part of the title. A job
 of a level that the user excluded is then dropped. When only the title names such a level (job_levels.excluded),
 the job goes to the roles that the user must judge: no title alone drops a job. A job by hand stays.
@@ -90,7 +96,8 @@ from job_state import dedup_key
 
 THRESHOLD = 50  # a role with a lower fit gets no card
 NEXT, NOW = 60, 75  # the fit from which a role is in the horizon next, and now
-CAP = NEXT - 1  # the highest fit of a job whose ad requires a special field that the person has not: it keeps its card, in "later"
+CAP = NEXT - 1  # the highest fit of a job whose ad requires a special field that the person has not, whose place is not
+# sure or that asks for more travel than the person takes: it keeps its card, in "later"
 MISMATCH = 15  # the top of the lowest band of the part "must" (job_scorer.RULES): the job is in another field than the person
 FAR = THRESHOLD - 15  # the highest fit of such a job: the other parts cannot lift it to just below the limit of a card
 FAR_GAP = "outside your field: the core of this job is a profession or a special field that your scoring rules do not show"
@@ -108,8 +115,10 @@ MIN_QUOTE = 15  # visible characters of the quote of a hard requirement, so that
 JD_MAX = 20_000  # characters of an ad that the scorer gets: BATCH of them fit in one prompt
 MIN_PAGE = 500  # visible characters of a page that was read for its ad: fewer is a cut page or a block
 CARD = ("contact", "pay", "relocation")
-NEAR_PAY = "pay: just below your lowest pay"  # the one flag for a pay: this file makes it (_near_pay), never the model
-FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY)  # the start of each flag that a job can have
+NEAR_PAY = "pay: just below your lowest pay"  # the two flags for a pay: this file makes them (_pay_flag), never the model
+LOW_PAY = "pay: the ad states only a lowest pay, and it is below yours"
+TRAVEL = "travel: more than you take"  # this file makes it too (_write_score)
+FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY, LOW_PAY, TRAVEL)  # the start of each flag that a job can have
 NO_QUOTE, TITLE_ONLY = "no quote", "from the title only"  # the marks of a score part with no sentence of the ad
 REASONS = ("flags", "strengths", "gaps")  # kept in fit_reasons, up to 3 short texts each
 HAND = "inbox"  # the source name of the leads by hand: a person chose them, so an age limit of the profile does not apply
@@ -182,6 +191,8 @@ def verify(score, jd):
         top, floor = hard.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
         if floor and type(top) in (int, float) and top >= _near(floor):  # job_scorer.PAY_RULE: such a job is kept
             return "the stated pay reaches the lowest pay or is just below it: no hard requirement"
+        if floor and job_flags.about_pay(f"{hard['quote']} {hard['why']}") and _lowest_only(hard, hard["quote"]):
+            return "the ad states only a lowest pay: no hard requirement"
         return None
     parts = score.get("parts")
     if not isinstance(parts, dict) or set(parts) != set(CAPS) or any(
@@ -195,10 +206,21 @@ def _near(floor):
     return floor * (100 - job_scorer.PAY_MARGIN) / 100
 
 
-def _near_pay(score, pay):
-    """The flag of a scored job whose highest pay is just below the lowest pay, with the pay that the ad states; else None."""
+def _lowest_only(score, pay):
+    """True when the ad states a lowest pay and no highest pay: by the answer of the scorer, or by the words of the pay."""
+    return type(score.get("pay_lowest")) in (int, float) and score.get("pay_top") is None or job_flags.lowest_only(pay)
+
+
+def _pay_flag(score, pay):
+    """The flag of a scored job whose highest pay is just below the lowest pay, or whose ad states only a lowest pay
+    that is below it, with the pay that the ad states; else None."""
     top, floor = score.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
-    if not floor or type(top) not in (int, float) or not _near(floor) <= top < floor:
+    if not floor:
+        return None
+    if _lowest_only(score, pay):
+        low = top if score.get("pay_lowest") is None else score["pay_lowest"]
+        return {"flag": LOW_PAY, "quote": pay or ""} if type(low) in (int, float) and low < floor else None
+    if type(top) not in (int, float) or not _near(floor) <= top < floor:
         return None
     return {"flag": NEAR_PAY, "quote": pay or ""}
 
@@ -260,6 +282,9 @@ def _flags(score, jd):
     for flag in score.get("flags") if isinstance(score.get("flags"), list) else []:
         flag = flag if isinstance(flag, dict) else {"flag": flag}
         text, quote = _field(flag.get("flag")) or "", _said(flag.get("quote"), jd)
+        if text in (NEAR_PAY, LOW_PAY):  # a pay is short: "ab EUR 2.535" is a quote too
+            short = _plain(flag.get("quote"))
+            quote = quote or (short if short and _norm(short) in _norm(jd) else None)
         if text.casefold().startswith(FLAGS) and not (remote and text.casefold().startswith(("relocation", "remote"))):
             out.append(f'{text} (the ad says: "{quote}")' if quote else f"{text} (not stated in the ad)")
     return out[:3]
@@ -519,13 +544,24 @@ def wait_again(con, keys):
 OUTSIDE = "place: "  # the start of the reason of a job that is outside the places of the user
 
 
-def _outside(score, jd, source):
-    """The quote of the ad that puts the job outside the places of the user; "" when the scorer says so with no
-    quote that the ad holds; None when the job is not outside, or when the user chose the job by hand."""
+def _outside(score, jd, source, location):
+    """The quote of the ad that puts the job outside the places of the user; "" when that is not sure: the scorer says
+    so with no quote that the ad holds, or the place field names another town and the scorer names no town of the user
+    for it; None when the job is not outside, or when the user chose the job by hand."""
     place = score.get("place") if isinstance(score.get("place"), dict) else {}
-    if place.get("fits") != "outside" or source == HAND or not job_flags._optional("profile.places"):
+    if source == HAND or not job_flags._optional("profile.places"):
         return None
-    return _said(place.get("quote"), jd) or ""
+    other = job_flags.not_a_place_of_the_user(location)
+    if place.get("fits") == "outside":
+        return _said(place.get("quote"), jd) or (f"{HEAD}{_plain(location)}"[:REASON_MAX] if other else "")
+    named = place.get("fits") == "inside" and job_flags.names_a_town_of_the_user(place.get("near"))
+    return "" if other and place.get("fits") in ("inside", "unclear") and not named and not _remote(score, jd) else None
+
+
+def _travels(score, jd):
+    """The quote of the ad that asks for more travel than the user takes, or None. With no saved answer: None."""
+    got = score.get("travel") if isinstance(score.get("travel"), dict) else {}
+    return _said(got.get("quote"), jd) if got.get("fits") == "more" and job_flags._optional("profile.form_answers.travel") else None
 
 
 def _write_score(con, key, jd, flag, score):
@@ -544,7 +580,7 @@ def _write_score(con, key, jd, flag, score):
         con.execute("update jobs set status=?, drop_reason=?, pay=coalesce(pay,?) where key=?",
                     ("needs_check" if flag else "dropped", f"pay: {_plain(pay)[:REASON_MAX]} | {low}", pay, key))
         return
-    row = con.execute("select title, source from jobs where key=?", (key,)).fetchone()
+    row = con.execute("select title, source, location from jobs where key=?", (key,)).fetchone()
     level, quote = _ad_level(score, jd, row["title"])
     if level is not None:  # the text of the ad is stronger than the title
         con.execute("update jobs set seniority=? where key=?", (level, key))
@@ -559,19 +595,19 @@ def _write_score(con, key, jd, flag, score):
                         (f"level: the title says {word}, a level that the user excluded | from the title only: "
                          "no sentence of the ad shows the level", key))
             return
-    outside = _outside(score, jd, row["source"])
+    outside = _outside(score, jd, row["source"], row["location"])
     if outside:
         con.execute("update jobs set status=?, drop_reason=? where key=?",
                     ("needs_check" if flag else "dropped", f"{OUTSIDE}{outside} | outside the places that the user named", key))
         return
-    if outside == "":  # no quote of the ad: the job stays, with a mark
-        flags = score.get("flags") if isinstance(score.get("flags"), list) else []
-        score = {**score, "flags": ["place: perhaps outside your places", *flags]}
-    near = _near_pay(score, pay)
-    if near:
-        score = {**score, "flags": [near, *(score.get("flags") if isinstance(score.get("flags"), list) else [])]}
+    # The marks of this file come first: only three flags are saved. A place that is not sure is one: the job stays.
+    travels = _travels(score, jd)
+    marks = [{"flag": "place: perhaps outside your places", "quote": f"{HEAD}{_plain(row['location'] or '')}"} if outside == "" else None,
+             {"flag": TRAVEL, "quote": travels} if travels else None, _pay_flag(score, pay)]
+    score = {**score, "flags": [*filter(None, marks), *(score.get("flags") if isinstance(score.get("flags"), list) else [])]}
     p, total = score["parts"], sum(score["parts"].values())
-    total = min(total, CAP) if _missing(score, jd) else total
+    low = _missing(score, jd) or (row["source"] != HAND and (outside == "" or travels))
+    total = min(total, CAP) if low else total
     total = FAR if _far(p) else total
     con.execute(
         "update jobs set status=?, drop_reason=null, fit=?, p_must=?, p_work=?, p_level=?, p_domain=?,"

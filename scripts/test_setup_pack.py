@@ -296,7 +296,7 @@ class Limit(Case):
         self.ok("tokens", "600")
         self.ok("rules")
         self.assertEqual(self.run_command("tokens", "400"), setup_pack.STOP)
-        self.assertIn("tokens of this step: 1000 of 1000", self.out)
+        self.assertIn("tokens of this step: 1,000 of 1,000", self.out)
         self.assertIn("save and stop", self.out)
         for command in (["rules"], ["rules", "all"], ["sample"]):
             self.assertEqual(self.run_command(*command), setup_pack.STOP, command)
@@ -369,6 +369,12 @@ class NewPack(Case):
         self.assertGreater(len(commands), 9, commands)
         self.assertIn("python3 scripts/setup_pack.py photo", commands)
         words = {"PACK": self.pack, "TOPIC": "cv_length", "XX": "EE", "'<the new text>'": "'One page at most.'"}
+        settings.set("profile.person.name", "Max Mustermann")  # the CV step comes before the region step
+        for name in ("cv.tex", "identity.tex"):
+            shutil.copy(os.path.join(ROOT, "examples", "person-de", name), self.my)
+        shutil.copytree(os.path.join(ROOT, "examples", "person-de", "sections"), os.path.join(self.my, "sections"), dirs_exist_ok=True)
+        if not all(shutil.which(tool) for tool in ("pdflatex", "pdftotext")):
+            commands.remove("python3 scripts/setup_cv.py compile")
         for command in commands:
             for word, value in words.items():
                 command = re.sub(rf"(?<![\w<]){re.escape(word)}(?![\w>])", lambda _: value, command)

@@ -29,7 +29,8 @@ ads. The line of a track is in the chat language of the user, as the scoring rul
 The rules:
 - `propose` writes the proposal file only. The profile and the title list change with `accept`:
   in setup, the user reads the titles and the title list on one screen.
-- Each target title holds one of the title words, so no reader drops a title that the user wants.
+- Each target title holds one of the title words, so no reader drops a title that the user wants. A title of
+  the title list that holds none of them is added to the title words as it is.
 - `accept` saves the titles that the user does not want (profile.targets.unwanted_titles) and adds them
   to the skip words of the title filter (profile.targets.skip_words). A title of an older accept leaves
   the skip words. No target title holds an unwanted title.
@@ -52,6 +53,7 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
+import fetch_ats  # noqa: E402
 import job_aliases  # noqa: E402
 import job_levels  # noqa: E402
 import job_scorer  # noqa: E402
@@ -130,19 +132,21 @@ def checked(data):
     if any(job_levels.fold(gone) in job_levels.fold(title) for gone in unwanted for title in titles):
         raise TargetsError("the part unwanted_titles of the proposal: a target title holds one of these titles, "
                            "so the title filter drops the ads of a title that the user wants")
-    return {"titles": titles, "title_words": words, "levels": levels, "unwanted_titles": unwanted,
-            "tracks": {name: text.strip() for name, text in tracks.items()},
-            "title_list": {name: _texts(lists[name], "title_list") for name in tracks}}
+    lists = {name: _texts(lists[name], "title_list") for name in tracks}
+    alone = [title for found in lists.values() for title in found if not fetch_ats.on_track(title, words, [])]
+    return {"titles": titles, "title_words": words + list(dict.fromkeys(alone)), "levels": levels, "unwanted_titles": unwanted,
+            "tracks": {name: text.strip() for name, text in tracks.items()}, "title_list": lists}
 
 
 def propose(text):
     try:
-        data = checked(json.loads(text))
+        given = json.loads(text)
     except ValueError:
         raise TargetsError("the proposal is not JSON") from None
+    data = checked(given)
     os.makedirs(os.path.dirname(proposal_path()), exist_ok=True)
     job_aliases._dump(job_aliases.Path(proposal_path()), data)
-    return data
+    return data, len(data["title_words"]) - len(given["title_words"])
 
 
 def _proposal():
@@ -155,7 +159,7 @@ def _proposal():
 
 def show():
     data = _proposal()
-    lines = [f"titles: {', '.join(data['titles'])}", f"title words: {', '.join(data['title_words'])}", "title levels:"]
+    lines = [f"titles: {', '.join(data['titles'])}", f"title words (one of these words in the title of an ad is enough): {', '.join(data['title_words'])}", "title levels:"]
     lines += [f"- {entry['level']}: {', '.join(entry['words'])}" for entry in sorted(data["levels"], key=lambda e: e["level"])]
     for track, text in data["tracks"].items():
         lines += [f"track {track}: {text}", f"- {', '.join(data['title_list'][track])}"]
@@ -289,9 +293,11 @@ def main(args, stdin=None):
         return 0
     try:
         if command == "propose" and not rest:
-            data = propose((stdin or sys.stdin).read())
+            data, added = propose((stdin or sys.stdin).read())
             print(f"kept as a proposal: {len(data['titles'])} titles, {len(data['levels'])} title levels, "
                   f"{len(data['tracks'])} tracks. Nothing is saved before `accept`")
+            if added > 0:
+                print(f"{added} titles of the title list held none of the title words: each one is a title word now")
         elif command == "show" and not rest:
             print("\n".join(show()))
         elif command == "accept" and rest in ([], ["--over"]):

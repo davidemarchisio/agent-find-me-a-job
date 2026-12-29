@@ -8,7 +8,8 @@ Commands:
   setup_start.py agent                 two lines: how many hooks and plugins of the user's own agent program run here,
                                        and that the user needs to do nothing
   setup_start.py agent names           one line: their names, and how the user switches them off for this folder
-  setup_start.py take FILE             copy the CV file of the user into the folder of the documents; it prints the copy
+  setup_start.py take FILE             copy the CV file of the user into the folder of the documents; it prints the
+                                       path of the copy and the path of the personal folder
   setup_start.py script cv SOURCE      the script of the CV; it is saved. Exit 3: the script is not Latin. A second line
                                        names the language of the text, from the common words of the languages of
                                        regions/. It is not saved, and it can be "not known"
@@ -148,6 +149,7 @@ def agent(home=None, root=None, names=False):
 def take(source):
     """Copy the CV file of the user into the folder of the documents. It gives the path of the copy."""
     _guarded()
+    source = settings.given(source)
     if not os.path.isfile(source) and shutil.which("wslpath"):  # a path in the form of Windows
         done = subprocess.run(["wslpath", "-u", source], capture_output=True, text=True)
         source = done.stdout.strip() or source
@@ -172,8 +174,10 @@ def take(source):
 
 def _text(source):
     """The text of the source: of a file when the source names one, if not the source itself."""
-    if not os.path.isfile(source):
+    place = settings.given(source)
+    if not os.path.isfile(place):
         return source
+    source = place
     kind = os.path.splitext(source)[1].lower()
     try:
         if kind == ".docx":
@@ -249,7 +253,7 @@ def main(args):
             settings.set("computer.system", name)
             print(f"system: {name}")
         elif len(args) == 2 and args[0] == "take":
-            print(f"copied: {take(args[1])}")
+            print(f"copied: {take(args[1])}\nthe personal folder is here: {settings.path('my')}")
         elif args in (["agent"], ["agent", "names"]):
             print(agent(names=len(args) == 2))
         elif len(args) == 3 and args[0] == "script" and args[1] in ("cv", "language"):

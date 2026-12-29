@@ -272,6 +272,22 @@ class Record(Case):
         staged = subprocess.run(["git", "-C", self.top, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True)
         self.assertEqual(staged.stdout, "")
 
+    def test_a_path_with_my_and_a_full_path_find_the_file(self):
+        self.example()
+        self.repo()
+        forms = ("facts.md", "my/facts.md", os.path.join(self.my, "facts.md"))
+        for form in forms:  # a file that setup did not save counts as a file of the user
+            self.assertEqual(self.run_command("edited", form), 1, form)
+            self.assertIn("facts.md", self.out)
+        for number, form in enumerate(forms):
+            with open(os.path.join(self.my, "facts.md"), "a", encoding="utf-8") as f:
+                f.write(f"line {number}\n")
+            self.assertEqual(self.run_command("edited", form), 1, form)
+            self.assertEqual(self.run_command("record", "the facts", form), 0, form)
+            self.assertEqual(self.run_command("edited", form), 0, form)
+            held = subprocess.run(["git", "-C", self.my, "show", "HEAD:facts.md"], capture_output=True, text=True).stdout
+            self.assertIn(f"line {number}", held)
+
     def test_a_path_outside_the_personal_folder_is_refused(self):
         self.example()
         self.repo()
@@ -351,7 +367,7 @@ class CommandFile(unittest.TestCase):
             if word not in ("pack", "agent"):  # "Region pack" is the word of the glossary; the agent is the reader of the text
                 self.assertIn(f"**{word}**:", glossary)
         region = self.text[self.text.index("## /setup region"):self.text.index("## /setup targets")]
-        self.assertEqual(region.count("between 0.6 and 0.8 million tokens together. This is no exact measure"), 1)  # one notice for both ways
+        self.assertEqual(region.count("about 2 million tokens together. This is no exact measure"), 1)  # one notice for both ways
 
     def test_each_case_that_two_sessions_decided_in_two_ways_has_one_fixed_rule(self):
         part = lambda name, end: self.text[self.text.index("## /setup " + name):self.text.index("## /setup " + end)]  # noqa: E731
@@ -360,7 +376,8 @@ class CommandFile(unittest.TestCase):
                       '"English"', '"Write to me in your language, and I go on in it."',
                       'When the line says "not known", read the first ten lines of the text to name the language'):
             self.assertIn(words, start)
-        for words in ("First run `claude plugin list`", "When it names `writing-process`", "ask nothing, and go on with part 8"):
+        for words in ("First run `claude plugin list`", "When it names `writing-process`", "ask nothing, and go on with part 8",
+                      "look for the skill `writing-process:cover-letter` in the list of your skills"):  # the skill of the application command
             self.assertIn(words, computer)
         for words in ("When you are sure that the profession needs none in the country", "(its name / I have none)",
                       "In each other case, ask:", "(no / its name / I do not know)", "Save only a name"):
@@ -383,9 +400,13 @@ class CommandFile(unittest.TestCase):
         self.assertEqual(re.findall(r'"(Question \d):', targets), ["Question 1", "Question 2", "Question 3"])
         # The screen of the sources is in plain words, and one command shows the quotes.
         screen = self.text[self.text.index("### The screen of the sources"):self.text.index("### The readers of the optional part")]
-        for words in ("The lines are in plain words", "The first line is the one count", "Show no status word of the sources file",
-                      "no command line", "show the terms", "screen PACK quotes"):
+        for words in ("The lines are in plain words", "The first line is the one count", "Add no text of the terms, no status word of the sources file",
+                      "no command line", "show the terms", "screen PACK quotes", "This is the only question about the sources"):
             self.assertIn(words, screen)
+        # The long texts of the readers come only when the user asks for them, or before a reader is switched on.
+        readers = self.text[self.text.index("### The readers of the optional part"):self.text.index("### The score check")]
+        for words in ("Show the user none of its texts, and ask no second question about a switch", "show the text of that reader first, word for word"):
+            self.assertIn(words, readers)
         for line in self.text.splitlines():  # a saved status word is named only where the text forbids to show it
             if re.search(r'"(?:unclear|forbidden), (?:on by default|switched on by the user)"', line):
                 self.fail(line)
@@ -538,10 +559,34 @@ class CommandFile(unittest.TestCase):
                       "do not promise the local test form", "list of `/setup check`, with the same count"):
             self.assertIn(words, step)
 
+    def test_the_travel_is_asked_before_the_first_search_and_the_scoring_rules_hold_no_place(self):
+        step = self.text[self.text.index("## /setup targets"):self.text.index("## /setup sources")]
+        self.assertIn("python3 scripts/apply_form.py remember travel '<the answer>'", step)
+        self.assertIn("Write no line about a place or about travel into the scoring rules", step)
+
+    def test_the_cv_is_compiled_again_with_the_rules_of_the_region(self):
+        # a rule can ask for the full address: the CV and each letter then print the same lines
+        step = self.text[self.text.index("## /setup region"):self.text.index("## /setup targets")]
+        for part in step.split("### A country with no shipped pack"):
+            self.assertLess(part.index("`python3 scripts/setup_cv.py compile`"), part.index("`python3 scripts/setup_state.py done region`"))
+
+    def test_the_count_of_the_job_cards_is_said_when_they_are_made(self):
+        check = self.text[self.text.index("### The score check"):self.text.index("## /setup accounts")]
+        self.assertIn("Tell the user the count in your next message, also when another step runs then", check)
+        with open(os.path.join(ROOT, ".claude", "skills", "job-search", "SKILL.md"), encoding="utf-8") as f:
+            head = " ".join(f.read().split("---")[1].split())
+        self.assertIn('"show the jobs to judge"', head)
+
+    def test_the_trial_takes_no_job_with_a_flag_with_no_question(self):
+        step = self.text[self.text.index("## /setup trial"):self.text.index("## /setup timer")]
+        self.assertIn("python3 scripts/setup_trial.py best", step)
+        self.assertIn("When it prints a question, ask it before the application", step)
+
     def test_the_forms_step_names_its_eight_answers_and_the_lists_are_there(self):
         step = self.text[self.text.index("## /setup forms"):self.text.index("## /setup trial")]
         self.assertEqual(len(FORM_ANSWERS), 8)
-        for name in FORM_ANSWERS:
+        self.assertNotIn("right_to_work", step)  # the right to work has one name, the one of the CV step
+        for name in (*FORM_ANSWERS[:-1], "work_permit"):
             self.assertIn(f"`profile.form_answers.{name}`", step)
         # single quotes: the shell changes no sign. Each answer is saved with its question.
         self.assertIn("python3 scripts/apply_form.py remember <name> '<the answer>' '<the line on the screen>'", step)
@@ -647,7 +692,7 @@ class FormAnswers(Case):
 
     def test_each_of_the_four_answers_is_saved_alone_and_one_answer_ends_the_step(self):
         self.example()
-        for name in FORM_ANSWERS:
+        for name in set(FORM_ANSWERS) - {"travel"}:
             settings.clear("profile.form_answers")
             self.assertEqual(self.states()["forms"], "not started")
             settings.set(f"profile.form_answers.{name}", 'an answer with $1 and "signs"')
@@ -660,6 +705,7 @@ class FormAnswers(Case):
         settings.clear("profile.form_answers")
         settings.set("profile.form_answers.work_permit", "an answer of the CV step")
         settings.set("profile.form_answers.licence_number", "an answer of the CV step")
+        settings.set("profile.form_answers.travel", "an answer of the targets step")
         self.assertEqual(self.states()["forms"], "not started")  # the screen of the forms step was not shown yet
         self.assertEqual(setup_state.FORM_ANSWERS, FORM_ANSWERS)
 

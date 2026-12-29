@@ -92,12 +92,13 @@ For: the rules and the tone of applications in your country. Long: it is agent w
 
 ### 5. targets
 
-For: the job titles that the search looks for, and your own rules. Short, five questions.
+For: the job titles that the search looks for, and your own rules. Short, six questions.
 
 - Setup proposes the titles from your CV. You accept them or change them.
 - It asks which work you want more of and which you want no more.
 - It asks for the levels that you do not want. A job of such a level gets no job card.
-- It asks for the lowest pay before tax that you take. You can skip it. A job is dropped when the highest pay that its ad states is more than 10 percent below the lowest pay. It is kept with a flag when its highest pay is below the lowest pay by 10 percent or less. It is kept with no flag when the stated range includes the lowest pay or lies above it. An ad that states no pay is kept. A pay that an ad states for one month is counted for one year by the rule of your region: the region pack holds how many payments one year has.
+- It asks how much of the working time you travel for a job, at the most. A job that asks for more gets a flag and a score of 59 at most.
+- It asks for the lowest pay before tax that you take. You can skip it. A job is dropped when the highest pay that its ad states is more than 10 percent below the lowest pay. It is kept with a flag when its highest pay is below the lowest pay by 10 percent or less. It is kept with no flag when the stated range includes the lowest pay or lies above it. An ad that states only a lowest pay is kept: with a flag when that amount is below your lowest pay. An ad that states no pay is kept. A pay that an ad states for one month is counted for one year by the rule of your region: the region pack holds how many payments one year has.
 - It writes the first scoring rules to `my/search/scoring-rules.md`. Without scoring rules no job is scored.
 - It makes `my/rules.md` and asks one time for your rules. Each agent reads this file last.
 

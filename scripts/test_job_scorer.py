@@ -141,7 +141,20 @@ class ScorerTest(Case):
         self.assertIn("Places where the person wants to work: Musterstadt, remote\n", job_scorer.person())
         system = " ".join(job_scorer.RULES.split())
         self.assertIn("A place where the person wants to work takes no point off, also when the person must move there.", system)
-        self.assertIn('"place": {"fits": <"inside", "outside" or "unclear">, "remote": <"full", "hybrid", "no" or "">, "quote": "<the words of the ad>"}', system)
+        self.assertIn('"place": {"fits": <"inside", "outside" or "unclear">, "remote": <"full", "hybrid", "no" or "">, "near": "<the place of the person that fits, as the facts name it, or an empty text>", "quote": "<the words of the ad>"}', system)
+
+    def test_the_reasons_are_in_the_language_of_the_scoring_rules_with_no_short_form(self):
+        self.assertIn("Write each strength and each gap in the language of the scoring rules, in whole words with no short form.",
+                      " ".join(job_scorer.RULES.split()))
+
+    def test_the_place_and_the_travel_are_judged_with_no_line_in_the_scoring_rules(self):
+        system = " ".join(job_scorer.RULES.split())
+        for part in ('A place such as "remote within a country" is for a fully remote job only: it makes no job at a site of that country "inside".',
+                     "The scoring rules change nothing here.", '"travel": {"fits": <"more", "within" or "unclear">, "quote"'):
+            self.assertIn(part, system)
+        self.assertNotIn("Most travel", job_scorer.person())  # the example person saved no answer about it
+        make_person(self, {"form_answers.travel": "at most 10 percent\nof the working time"})
+        self.assertIn("Most travel that the person takes for a job: at most 10 percent of the working time\n", job_scorer.person())
 
     def test_the_prompt_asks_for_the_level_and_the_flags_by_the_text_of_the_ad(self):
         system = " ".join(job_scorer.RULES.split())
@@ -177,6 +190,18 @@ class ScorerTest(Case):
             self.assertEqual(job_scorer.payments_year(), 12, values)
         with open(os.path.join(ROOT, "scripts", "job_scorer.py"), encoding="utf-8") as f:
             self.assertIsNone(re.search(r"\b1[2-4]\b", f.read().split("def payments_year")[1].split("\ndef ")[0]))  # no count in code
+
+    def test_the_scorer_is_told_what_a_lowest_pay_of_an_ad_is(self):
+        system = " ".join(job_scorer.RULES.split())
+        self.assertIn('An ad that states only a lowest pay ("from", "at least", the lowest pay of a collective agreement, "more by '
+                      'experience") states no highest pay: it is no hard requirement, also when the scoring rules name the pay '
+                      'floor.', system)
+        self.assertIn('add "pay_lowest" to its object', system)
+        self.assertIn("An ad that states only a lowest pay is kept", job_scorer.PAY_RULE)  # the user reads the same rule
+        rule = {"rule": "An ad states the pay for one month.", "links": [], "state": "not confirmed"}
+        for value, said in (("usual", True), ("not usual", False)):
+            make_person(self, add={"rules": {"salary": {**rule, "values": {"payments_year": "14", "lowest_pay": value}}}})
+            self.assertEqual("Ads in this country often state only a lowest pay" in job_scorer.person(), said)
 
     def test_a_person_with_no_pay_floor_gets_no_pay_check(self):
         make_person(self, profile={"targets.pay_floor": None, "person.city": None, "languages": None, "targets.levels": None, "places": None},

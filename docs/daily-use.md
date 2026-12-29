@@ -79,7 +79,7 @@ python3 scripts/job_sweep.py undo
 
 | Command | What it shows |
 |---|---|
-| `python3 scripts/job_cards.py needs-check` | The roles that you must judge by hand |
+| `python3 scripts/job_cards.py needs-check` | The roles that you must judge by hand. In a session, type "show the jobs to judge" |
 | `python3 scripts/job_outcomes.py` | By source and fit: how many job cards led to an application, and how many got a reply |
 | `python3 scripts/job_same.py dupes` | The job cards that are twins. With `--apply` it keeps one card of each group (a card that is done, if not a card in work, if not the oldest) and closes each other card of the group that is still `todo` |
 | `python3 scripts/job_leakage.py` | The leakage sample of this week: 3 sources that the agents search reads in full. It starts no agent. `python3 scripts/settings.py set profile.search.leakage_sample 0` turns the sample off |

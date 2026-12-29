@@ -191,7 +191,8 @@
     "salary": {
       "rule": "State a pay only when the ad asks for it. State it as gross pay for one year, as one number or as a small range. Put it in the last part of the letter.",
       "values": {
-        "payments_year": "12"
+        "payments_year": "12",
+        "lowest_pay": "not usual"
       },
       "links": [
         "https://www.uni-muenster.de/CareerService/infos/bewerbung/schriftliche-bewerbung.html",

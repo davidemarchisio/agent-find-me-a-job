@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "The words of an ad that belong to no one country. scripts/job_state.py reads them for the filters and for the duplicate check, and adds the words of each pack of the user: a pack has the same field names in its region file. A new word is one more entry here or there, and no change of code. Two fields are read from this file only (scripts/job_flags.py, outside): country_words, the names of a country for each country code, and place_groups, the country codes of a group of countries that a user can name as a place. country_words holds no name that is also a part of a place in another country (Wales in New South Wales, England in New England, Holland in Michigan): such a name would drop a job in that other country.",
+  "about": "The words of an ad that belong to no one country. scripts/job_state.py reads them for the filters and for the duplicate check, and adds the words of each pack of the user: a pack has the same field names in its region file. A new word is one more entry here or there, and no change of code. Four fields are read from this file only (scripts/job_flags.py): lowest_pay_words, the words before an amount that is a lowest pay; pay_words, the words that show that a sentence speaks of money; country_words, the names of a country for each country code, and place_groups, the country codes of a group of countries that a user can name as a place. country_words holds no name that is also a part of a place in another country (Wales in New South Wales, England in New England, Holland in Michigan): such a name would drop a job in that other country.",
   "company_forms": ["gmbh", "mbh", "ag", "se", "kg", "ug", "kgaa", "ev", "inc", "ltd", "llc", "plc", "co", "bv", "sa", "sarl"],
   "gender_tags": ["m", "w", "f", "d", "x", "i", "div", "gn"],
   "gender_words": ["all genders", "all gender", "gn", "gn*"],
@@ -28,5 +28,7 @@
     "DACH": ["DE", "AT", "CH"], "Nordics": ["DK", "SE", "NO", "FI", "IS"], "Scandinavia": ["DK", "SE", "NO"],
     "Benelux": ["BE", "NL", "LU"]
   },
+  "lowest_pay_words": ["from", "at least", "starting at", "minimum", "ab", "mindestens", "mindestgehalt", "mindestentgelt", "mindestlohn", "mindestgrundgehalt", "a partire da", "almeno", "à partir de", "au moins", "desde", "a partir de", "al menos", "vanaf", "minimaal"],
+  "pay_words": ["pay", "salary", "wage", "wages", "compensation", "gross", "eur", "euro", "euros", "usd", "dollars", "gbp", "pounds", "chf", "franken", "pln", "sek", "nok", "dkk", "czk", "huf", "gehalt", "jahresgehalt", "monatsgehalt", "bruttogehalt", "grundgehalt", "mindestgehalt", "mindestentgelt", "mindestlohn", "mindestgrundgehalt", "entgelt", "lohn", "stundenlohn", "vergütung", "bezahlung", "brutto", "stipendio", "retribuzione", "ral", "lordi", "salaire", "rémunération", "brut", "salario", "sueldo", "remuneración", "salário", "bruto", "salaris", "loon"],
   "unpaid_words": ["unpaid", "volunteer", "pro bono", "no salary", "no compensation", "not paid"]
 }

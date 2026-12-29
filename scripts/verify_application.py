@@ -462,6 +462,7 @@ def verify(folder):
 
 
 def main(args):
+    args = [settings.given(arg) for arg in args]
     if len(args) != 1 or not os.path.isdir(args[0]):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2

@@ -299,7 +299,7 @@ def _lead_command(args):
         return 2
     text = None
     if options.text_file:
-        with open(options.text_file, encoding="utf-8") as f:
+        with open(settings.given(options.text_file), encoding="utf-8") as f:
             text = f.read()
     before = len(leads())
     count = add_lead(options.company, options.title, options.url, text, options.location)

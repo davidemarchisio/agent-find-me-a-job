@@ -61,6 +61,7 @@ class PortError(Exception):
 
 def _file(path):
     """The path of one file to upload, as the form browser reads it. Only a file of the personal folder."""
+    path = settings.given(path)
     real, my = os.path.realpath(path), os.path.realpath(settings.path("my"))
     if not os.path.isabs(path) or not real.startswith(my + os.sep) or not os.path.isfile(real):
         raise PortError("not the full path of a file of the personal folder: nothing is uploaded")

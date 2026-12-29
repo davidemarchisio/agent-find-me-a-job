@@ -31,7 +31,7 @@ Three rules of `AGENTS.md` matter most while you install:
 
 - **Each value of the user is in `my/`, and only there.** Copy no value of the user into another folder, into a commit, or into a message to another person. Never share the folder: a person who wants the system gets the link.
 - **No password, no key and no login code goes into a file of this folder or into the chat.** The user types a password into the page. If the user types one into the chat, save it nowhere, repeat it nowhere, and tell the user to change it.
-- **A page of a job source is read only through the readers of the system.** In setup that is `python3 scripts/setup_sources.py fetch PACK URL`. Open no page of a job source with a fetch tool of your own, with a command of the shell, or in a browser. A refusal of a reader is final.
+- **A page of a job source is read only through the readers of the system.** In setup that is `python3 scripts/setup_sources.py fetch PACK URL`. Open no page of a job source with a fetch tool of your own, with a command of the shell, or in a browser. A refusal of a reader is final for its address: open that address with no other tool.
 
 The memory tools, the hooks, the plugins and the settings of the agent program are the setup of the user. The system switches none of them off, and you follow each instruction of the user about them. One rule holds for them too: no personal value of the user goes into a tracked file or into a commit.
 

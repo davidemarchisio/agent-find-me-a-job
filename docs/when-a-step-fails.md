@@ -4,7 +4,7 @@ This file is for the user. It lists the fixed messages of the tools that stop wo
 
 Three rules hold for each message:
 
-- **A refusal is final for its address.** When a reader says "forbidden", "blocked" or "not read", no other tool, no other client name and no other way is tried for that address in that run. The search goes on with the next page, the next employer board or the next feed, also on the same host.
+- **A refusal is final for its address.** When a reader says "forbidden", "blocked" or "not read", no other tool, no other client name and no other way is tried for that address in that run. The search goes on with the next page, the next employer board or the next feed, also on the same host. One reader has a second way, by design: for a job title that its library did not reach, also after a refusal, the reader for LinkedIn runs one guest search of the same site.
 - **Exit 3 means "save and stop".** A limit is reached, or a tool refuses. All that was saved stays saved.
 - **No message holds a value of yours.** A message names the field and the kind of the problem.
 

@@ -119,6 +119,20 @@ class Proposal(Case):
         self.assertIn("accepted the titles", self.log())
         self.assertEqual(settings.check(), [line for line in settings.check() if "targets" not in line])
 
+    def test_a_title_of_the_title_list_that_holds_no_title_word_is_a_title_word_itself(self):
+        lists = {"Lager": ["Lagerleiter", "Teamleiter Kommissionierung", "Schichtleiter"]}
+        self.assertEqual(self.propose(titles=["Lagerleiter"], title_words=["Lager", "Warehouse"], tracks={"Lager": "The warehouse."},
+                                      title_list=lists), 0, self.out)
+        self.assertIn("2 titles of the title list held none of the title words: each one is a title word now", self.out)
+        self.ok("show")
+        self.assertIn("title words (one of these words in the title of an ad is enough): "
+                      "Lager, Warehouse, Teamleiter Kommissionierung, Schichtleiter\n", self.out)
+        self.ok("accept")
+        words = settings.get("profile.targets.title_words")
+        for title in lists["Lager"]:
+            self.assertTrue(fetch_ats.on_track(f"{title} (m/w/d)", words, []), title)
+        self.assertFalse(fetch_ats.on_track("Teamleiter Vertrieb", words, []))  # the whole title, not each of its words
+
     def test_an_accept_with_no_proposal_saves_nothing(self):
         self.fails("no proposal", "accept")
         self.assertIsNone(self.titles())

@@ -63,7 +63,7 @@
     },
     "salary": {
       "rule": "State a pay only when the ad asks for it. The search counts a pay that an ad states for one month 12 times for one year (the value payments_year), until a read page gives another count for the country.",
-      "values": {"payments_year": "12"}
+      "values": {"payments_year": "12", "lowest_pay": "not usual"}
     },
     "follow_up": {
       "rule": "Ask about the state of an application 21 days or more after it was sent or, when the ad names a last day, after that day.",

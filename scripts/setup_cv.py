@@ -96,6 +96,7 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 import documents as document_list  # noqa: E402
+import job_flags  # noqa: E402
 import latex_build  # noqa: E402
 import settings  # noqa: E402
 import setup_computer  # noqa: E402
@@ -381,6 +382,8 @@ def read(data):
     flags = flagged(draft)
     if LAND not in draft["person"] and _country_name():  # the name of a pack is no value of the user
         left_out.append(f"the header prints the country as the pack names it: {_country_name()}")
+    elif _country_question(draft["person"]):
+        left_out.append(f'ask the user with the contact data: "{_country_question(draft["person"])}"')
     return [f"saved: {len(draft['sections'])} sections, {sum(1 for _ in _facts(draft))} facts, {len(flags)} flagged",
             *left_out,
             *(f"sensitive, listed and not saved: {kind}" for kind in draft["sensitive"]),
@@ -600,6 +603,21 @@ def _country_name():
     names = [latex_build._region(pack, "header_country", None), *latex_build._region(pack, "country_names", [])]
     names = [name for name in names if name]  # the name in the language of the documents comes first
     return names[0] if names and latex_build._region(pack, "countries", []) == [country] else None
+
+
+def _country_question(person):
+    """The one question about the country of the address, or None: the read names no country, or it names another
+    country than the one of the search. A name that the system does not know gives no question."""
+    if "city" not in person:  # the header prints the country after the city only
+        return None
+    if LAND not in person:
+        return "In which country is your address? The header of your CV and of your letters prints it after the city."
+    words, search = job_flags._shipped("country_words"), settings.get("profile.person.country")
+    codes = {code for code, names in words.items() if person[LAND].casefold() in map(str.casefold, names)}
+    if not codes or search in codes:
+        return None
+    return (f"Your address is in {person[LAND]}, and you look for work in {words.get(search, [search])[0]}. "
+            f"Does the header print {person[LAND]}?")
 
 
 def identity(over=False):
@@ -973,9 +991,10 @@ def main(args):
         return 0
     try:
         if command == "text" and len(rest) == 1:
-            if not os.path.isfile(rest[0]):
+            place = settings.given(rest[0])
+            if not os.path.isfile(place):
                 raise CvError("not a file")
-            text = setup_start._text(rest[0])
+            text = setup_start._text(place)
             if not re.search(r"[^\W\d_]{3}", text):
                 raise CvError("the file has no text that can be read: ask for pasted text, then use the interview")
             print(text)

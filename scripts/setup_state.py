@@ -24,7 +24,7 @@ Commands:
 
 The state of a step comes from the files of the personal folder. The state file holds what the other
 files cannot show: a step set to "later", a step that must repeat, and the days and counts that the
-tools of the steps save there. A path is below the personal folder.
+tools of the steps save there. A PATH is below the personal folder: my/facts.md, facts.md, or its full path.
 No output of status, later, changed, done, record, fault or faults holds a value: it holds names of fields and files.
 A setup session repairs no fault of the system: it changes no file outside the personal folder. It notes the fault
 with the command fault, says "I wrote it down; setup goes on", and goes on. The user reads the file and sends it.
@@ -72,7 +72,8 @@ PARTS = {
               "setup-state.trial.limits"),
 }
 FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "background_check", "travel", "gender",
-                "disability", "right_to_work")  # the screen of the forms step
+                "disability", "right_to_work")  # the screen of the forms step; the last name is of a profile of an older
+#                version: the CV step asks for the right to work now, and saves it as work_permit
 OPEN = "open"  # the word on the screen for a step set to "later"
 CHAT = {True: "saved. Read it with `python3 scripts/settings.py get profile.chat_language`, and write to the user in it",
         False: "not saved. Write in the language that the user writes in, and save its name as profile.chat_language"}
@@ -105,7 +106,8 @@ def _kept(part):
     try:
         if part == "profile.form_answers":
             answers = settings.get(part)
-            return isinstance(answers, dict) and any(answers.get(name) not in settings.EMPTY for name in FORM_ANSWERS)
+            return isinstance(answers, dict) and any(  # the targets step saves the travel
+                answers.get(name) not in settings.EMPTY for name in FORM_ANSWERS if name != "travel")
         if "{pack}" in part:
             part = part.format(pack=settings.get("profile.regions")[0])
         return settings.get(part) not in settings.EMPTY
@@ -162,9 +164,15 @@ def since():
 NOT_MEASURED = "not measured: no record of a session of the agent program is found"
 
 
+def grouped(number):
+    """A number of the screen with its separators: 2,252,759. Another value stays as it is."""
+    return f"{int(number):,}" if str(number).isdigit() else str(number)
+
+
 def of_limit(total, limit):
     """The tokens of a step against the limit of the agents. No work costs 0 tokens: 0 is a step with no measure."""
-    return f"{total} of {limit}" if total else f"{NOT_MEASURED}. The limit of {limit} cannot stop this step"
+    limit = grouped(limit)
+    return f"{grouped(total)} of {limit}" if total else f"{NOT_MEASURED}. The limit of {limit} cannot stop this step"
 
 
 def measure(step, logs=None):
@@ -199,7 +207,7 @@ def token_lines():
     left = ", ".join(step for step in STEPS if step not in kept)
     return ["Tokens of each step, measured by the system (input, output and cache writes; a text that is read "
             "again from the cache is not counted):",
-            *(f"  - {step}: {kept[step]}" for step in STEPS if step in kept),
+            *(f"  - {step}: {grouped(kept[step])}" for step in STEPS if step in kept),
             *([f"  - not measured, the step ended before the system measured: {left}"] if left else [])]
 
 
@@ -208,12 +216,13 @@ def _git(*args):
 
 
 def _paths(paths):
-    """The paths, each below the personal folder. ValueError for a path that leaves it."""
+    """The paths as names inside the personal folder. Each one is given as "my/...", as a full path or as such a
+    name. ValueError for a path that leaves the folder."""
     my = settings.path("my")
-    for path in paths:
-        if os.path.isabs(path) or os.path.relpath(os.path.join(my, path), my).split(os.sep)[0] == "..":
-            raise ValueError
-    return list(paths)
+    found = [os.path.relpath(os.path.join(my, settings.given(path)), my) for path in paths]
+    if any(path.split(os.sep)[0] == ".." for path in found):
+        raise ValueError
+    return found
 
 
 def text(name, number=None):
@@ -329,12 +338,13 @@ def main(args):
             print(f"{'marked ' if rest[1:] else ''}{REPEAT}: {', '.join(names) or 'no step'}")
         elif command in ("edited", "record") and rest and os.path.exists(_repo()):
             if command == "edited":
-                status = _git("status", "--porcelain", "--", *_paths(rest))
+                paths = _paths(rest)
+                status = _git("status", "--porcelain", "--", *paths)
                 if status.returncode:  # no answer is not "unchanged": setup must not write the file
                     print("setup: the repo of the personal folder gave no answer: the file counts as edited", file=sys.stderr)
                 elif status.stdout:
                     print("edited since the last record, or not a file of setup:")
-                    print(status.stdout + _git("diff", "HEAD", "--", *rest).stdout, end="")
+                    print(status.stdout + _git("diff", "HEAD", "--", *paths).stdout, end="")
                 return 1 if status.returncode or status.stdout else 0
             paths = [path for path in (*SETTINGS, *_paths(rest[1:])) if os.path.exists(os.path.join(settings.path("my"), path))]
             done = _git("add", "--", *paths)

@@ -66,7 +66,7 @@ def main(args):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     try:
-        with open(args[0], encoding="utf-8") as f:
+        with open(settings.given(args[0]), encoding="utf-8") as f:
             reason = off(f.read())
     except (OSError, ValueError) as error:  # the text of the error holds a path: only its kind is printed
         print(f"script: the file cannot be read as text ({type(error).__name__})", file=sys.stderr)

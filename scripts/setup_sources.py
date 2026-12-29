@@ -16,7 +16,7 @@ Commands:
                                page with links. --plain: one plain request, with its status
     may PACK READER URL        for an agent in a browser, before it opens an address:
                                exit 0 it may, exit 1 it may not
-    add PACK JSON              save one checked source (the form: scripts/sources.py). It
+    add PACK JSON              save one checked source (the form: below). It
                                counts as one candidate.
     read PACK ADDRESS          read one saved source with its reader and print its ads, each
                                with a number
@@ -29,14 +29,16 @@ Commands:
                                The filter judges the ads: the title filter of the search, the
                                places of the user and the levels that the user excluded. A
                                source that was judged by hand in this run (--region, --job)
-                               keeps that test: it is not read again
+                               keeps that test: it is not read again. A source that was tested
+                               today for the same titles, places and levels keeps its test too
     test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]
-                               the test "a source works" (scripts/source_works.py) on the
+                               the test "a source works" (its rules: below) on the
                                ads of `read`. --region: the numbers of the ads in the
                                region. --job: the numbers of the ads for a title of the
                                user. With no numbers the filter judges the ads, as for
                                `test PACK`. --links-page: for a website with a search by word, a
-                               page of the site that holds a link of that search. --form:
+                               page of the site that holds a link of that search. It is saved in
+                               the entry as "links_page", and `test PACK` takes it. --form:
                                the search needs a form. It saves the test and the state.
     tokens PACK                add the tokens that the system measured since the last measure. It works
                                also after `end`, for the run that ended.
@@ -45,13 +47,16 @@ Commands:
                                when a line names a host of the five sources that no reader of
                                the pack is on for. --all: also the
                                kept logs of the runs before.
-    screen PACK [quotes]       the sources in plain words: one count, then the sources that are on
-                               (first the ones whose terms forbid automated reading), then the
-                               sources that are off for one of three reasons. One site is one
-                               line: its name, what its reader reads, and what its terms say.
-                               No saved status word is shown.
-                               quotes: also the address, the deciding sentence, its link and
-                               the date it was read.
+    screen PACK [quotes]       the sources in plain words: one count, then one line for each group
+                               with the names of its sites. The sources that are on come first
+                               (at the top the ones whose terms forbid automated reading), then
+                               the sources that are off for one of three reasons. No text of
+                               the terms and no saved status word is shown.
+                               quotes: the full text. One line for each site: its name, what
+                               its reader reads, what its terms say, and the cause when its
+                               test did not pass. Below it the address, the deciding sentence,
+                               its link, the date it was read, and the fixed text of a reader
+                               of the five sources.
     switch PACK ADDRESS show|on|off
                                show: the text that the user reads before the switch of one
                                source. on, off: save the switch of the user. The status stays.
@@ -73,14 +78,15 @@ Exit 3 means "save and stop": a limit is reached. All that was checked is saved.
 
 The form of a source entry, the JSON of `add`: one example for each reader. Write the real status
 in place of the status of the example: the state, the deciding sentence of the terms, its link and
-the date of the read. "local": true is for a source of the country only.
-  A feed or an API that gives JSON (the paths of its fields: scripts/job_sources.py):
+the date of the read. "local": true is for a source of the country only. Open no file of scripts/ to
+learn a form or a cause: this text has them.
+  A feed or an API that gives JSON:
     example: {"reader": "api", "name": "Musterjobs", "address": "https://api.musterjobs.example/jobs?what={q}&page={n}", "country": "DE", "local": true, "feed": {"kind": "json", "rows": "results", "title": "title", "link": "{url}", "company": "company.name", "location": "place", "posted": "created"}, "status": {"api": {"state": "allowed", "quote": "The API is free for each use.", "link": "https://musterjobs.example/terms", "read": "2030-06-01"}}}
   An RSS feed:
     example: {"reader": "api", "name": "Musterfeed", "address": "https://musterfeed.example/jobs.rss", "country": "DE", "feed": {"kind": "rss"}, "status": {"api": {"state": "allowed", "quote": "You may read the feed with a program.", "link": "https://musterfeed.example/terms", "read": "2030-06-01"}}}
-  The board of one employer on an ATS ("ats" is the name of the system, the names: scripts/fetch_ats.py):
+  The board of one employer on an ATS ("ats" is the name of the system):
     example: {"reader": "api", "ats": "greenhouse", "name": "Musterlager GmbH", "address": "https://boards.musterlager.example/v1/boards/musterlager/jobs?content=true", "country": "DE", "local": true, "status": {"api": {"state": "allowed", "quote": "The job list is public.", "link": "https://musterlager.example/terms", "read": "2030-06-01"}}}
-  A list page of a site (scripts/job_employer.py):
+  A list page of a site:
     example: {"reader": "pages", "name": "Musterstellen", "address": "https://musterstellen.example/search?q={q}&page={n}", "country": "DE", "local": true, "page": {"kind": "list", "link": "/job/[0-9]+", "first": 1}, "status": {"pages": {"state": "unclear", "quote": "The terms name no automated reading.", "link": "https://musterstellen.example/terms", "read": "2030-06-01"}}}
   The sitemap of a site:
     example: {"reader": "pages", "name": "Beispiel Logistik AG", "address": "https://beispiel-logistik.example", "country": "DE", "local": true, "page": {"kind": "sitemap", "link": "stellenangebot-[0-9]+"}, "status": {"pages": {"state": "allowed", "quote": "The terms name no automated reading.", "link": "https://beispiel-logistik.example/terms", "read": "2030-06-01"}}}
@@ -96,8 +102,38 @@ the date of the read. "local": true is for a source of the country only.
   the address of a job: one path as {a.b}, or a text with {path} parts.
 - `add` answers "invalid: page" or "invalid: feed" when the entry lacks a field of its kind: "link"
   for list and sitemap, "link" and "title" for json.
-- --links-page is an option of `test`, never of `read`. One `read` serves one `test`: after a test,
+- "links_page" of a website with a search by word is a page of the site that holds a link of that search.
+  Give it in the entry: `test PACK` needs it. --links-page is an option of `test`, never of `read`. One `read` serves one `test`: after a test,
   read the source again before the next test of it.
+- The states of a status. allowed: the service offers this access, or its terms have no ban. unclear:
+  the terms or robots.txt cannot be read, or two texts differ. forbidden: the terms or robots.txt
+  forbid it. blocked: the site refused the request; the source is off and has no switch.
+- The names of "ats", and the address of each. greenhouse, ashby, lever, recruitee: the list as JSON.
+  personio: the XML list. teamtailor: the RSS feed. smartrecruiters: the path ends with
+  companies/<company>/postings. workday: the path is wday/cxs/<tenant>/<site>/jobs.
+- More fields of a "feed" of the kind json, each a path as in a.b.c: "company", "location", "posted",
+  "deadline", "text" (the full ad text), "countries". With no "rows" the JSON itself is the list. A date
+  starts with YYYY-MM-DD, or it is a number of seconds. For the kind rss: "company" and "location" are
+  an expression with one group for the description, and "text": true says that the description is the
+  full ad. The kind adzuna takes the search address of one country, and needs the two keys of the user.
+- More fields of a "page": "company" (the one employer of the site), "location" and "posted" for the kind
+  json, and for the kind list "split" (the sign between title and place in the text of a link) and "range"
+  (an expression with two groups for a text such as "7 - 12 of 300").
+- For each paged address: "first" (0) is the first number of {n}, "step" (1) its step, "max_pages" (10) the
+  most pages. "pause" is the seconds between two requests. For a page, "max_ads" is 50. "newest_first":
+  true ends a feed at the first page with no new day.
+- How the test judges an ad. A source works when one ad has three marks. For a title: the title holds a
+  word of profile.targets.title_words (with none: a title of the list), no skip word and no excluded
+  level. In the region: its place is a place of the user, remote work, or a country of the search; a
+  town counts with each name that region.PACK.city_names gives it. Live: the page answers 200 and its
+  text holds no word of region.PACK.closed_words, or the ad came with its full text and its closing date
+  has not passed. The test opens 5 pages at most. The line "none of its N ads fits" gives the count of
+  each mark: read the ads of `read`, and give --region and --job when the filter is wrong.
+- The state of the region. ready: At least 3 sources work, 2 of them "local", and 2 gave a live ad for a
+  title. limited: one works. by hand only: none works. Sources on one platform count as one.
+- What a refusal says. "forbidden": robots.txt or the terms close the address. "blocked": the site
+  answered 401, 403, 429 or a check for a robot. Both are final for this address in this run. "failed":
+  each other problem, also a JSON list that the site refused. exit 3: a limit is reached, save and stop.
 
 The rules:
 - The two limits: computer.loops.source_candidates (20 at the start) checked candidates, and
@@ -196,6 +232,7 @@ The rules:
 Test: python3 scripts/test_setup_sources.py
 """
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -223,6 +260,8 @@ AFTER_TASK = ("In setup the last command of the task is another one: give all th
               "`python3 scripts/setup_sources.py read {pack} {address} --lines` on its input. It gives them to the reader.")
 FROM_TEST = ("tested", "ads", "samples", "test")  # the fields that only a test writes
 REMOTE_PACK, REMOTE_WORD = "global-remote", "remote"  # the shared pack for remote work, and the word of a place that asks for it
+NO_LINKS_PAGE = ("this website has a search by word: name a page of the site that holds a link of the search, as "
+                 "\"links_page\" of its entry (add) or with test PACK ADDRESS --links-page URL")
 BLOCK_TEXT = "The site refused my request from this computer."
 RECOMMENDED = ("Setup recommends this reader for this pack: it can be one more working source of the country. "
                "The text above still holds, and the choice is yours.")
@@ -233,14 +272,21 @@ BY_DEFAULT = ("This reader is on by default. You can switch it off: python3 scri
 NO_SWITCH = BLOCK_TEXT + " I do not go around a block. You can read the site yourself and give me the ads you like."
 GROUPS = ("on", "your choice", "off", "blocked")
 # The plain words of the screen. A saved status word is never shown as it is saved.
-HEADS = {"on": "On", "your choice": "Off, because you switched it off", "off": "Off, because no reader is built for it",
+HEADS = {"your choice": "Off, and you can switch it on", "off": "Off, because no reader is built for it",
          "blocked": "Off, because the site refused my request"}
 WHAT = {"api": "a job list that the site makes for programs", "pages": "the job pages of the site",
         "browser": "the site, read by an agent in a browser one time each week", "hand": "a site that you read yourself"}
 MEANS = {"allowed": "its terms permit automated reading", "unclear": "its terms are not clear",
          "forbidden": "its terms or its robots.txt forbid automated reading", "blocked": "the site refused my request"}
 ON = ("On, and its terms or its robots.txt forbid automated reading", "On, and its terms are not clear", "On, and its terms permit it")
-QUESTION = "Do you want to switch a source off? (no / the name of the source). Type 'show the terms' to read the sentence of the terms of each source."
+# The short screen: one line for each group. The full text comes with the word quotes.
+TERMS = {"forbidden": "The terms or the robots.txt of these sites forbid automated reading.",
+         "unclear": "The terms of these sites are not clear about automated reading.",
+         "allowed": "The terms of these sites permit automated reading."}
+SWITCH_OFF = "The reader of each one is on by default, and you switch it off with its name"
+FAILED_LINE = "On, and the test did not pass"
+OUTSIDE_LINE = "The outside reader, a service of another company, reads the list pages of these sites and sees the address of each page"
+QUESTION = "Do you want to switch a source off? (no / the name of the source). Type 'show the terms' to read what the terms of each source say."
 QUOTES = "When the user types 'show the terms', run: python3 scripts/setup_sources.py screen {pack} quotes"
 
 
@@ -519,7 +565,10 @@ def add(pack, entry):
         elif status["state"] in sources.SWITCH and reader == entry["reader"]:
             status.update(switched_on=True, by_default=True)  # each source that setup finds is on, and the status stays
     if old:
-        items[items.index(old)] = {**{name: old[name] for name in FROM_TEST if name in old}, **entry}
+        new = {**{name: old[name] for name in (*FROM_TEST, "links_page") if name in old}, **entry}
+        if any(new.get(name) != old.get(name) for name in (*READERS, "links_page")):  # read in another way: the old test says nothing
+            new = {name: value for name, value in new.items() if name not in FROM_TEST}
+        items[items.index(old)] = new
     else:
         items.append(entry)
     _save(pack, items)
@@ -683,14 +732,15 @@ def test_source(pack, address, region=None, job=None, links_page=None, form=Fals
             ad.update(in_region=_in_region(ad) if region is None else number in region,
                       for_job=_for_title(ad) if job is None else number in job)
         by_hand = region is not None or job is not None
-        search = "{q}" in address and source["reader"] == "pages" and address not in [one.get("address") for one in _shipped(pack)]
+        search, links_page = _by_word(pack, source), links_page or source.get("links_page")
         if search and not links_page:
-            raise SetupError("this website has a search by word: name a page of the site that holds a link of the search "
-                             "(test PACK ADDRESS --links-page URL)")
+            raise SetupError(NO_LINKS_PAGE)
         os.remove(_file(pack, "-ads.json"))  # one read for one test: the next test reads the source again
         refused = None
         try:
             links = URL.findall(door.read(links_page)) if search else None
+            if search:
+                source["links_page"] = links_page
             result = source_works.works(
                 source, kept["ads"], today, door, _optional(f"region.{pack}.closed_words", []), address, links,
                 kept["status"] == "list only", feed=True if part else None)
@@ -704,10 +754,24 @@ def test_source(pack, address, region=None, job=None, links_page=None, form=Fals
         if refused:
             raise refused
     source_works.record(source, result, today, run["country"])
+    source["test"]["for"] = _wanted()
     if by_hand:  # a person judged the ads: the command for all sources keeps this test (test_all)
         source["test"]["by_hand"] = True
     _save(pack, items)
     return result, source_works.save_state(pack, today, run["country"])
+
+
+def _by_word(pack, source):
+    """True for a website with a search by word that the user added: its search address must be a link of the site."""
+    return "{q}" in source["address"] and source["reader"] == "pages" and source["address"] not in [
+        one.get("address") for one in _shipped(pack)]
+
+
+def _wanted():
+    """A short sign of what the filter looks for: the titles, the places and the levels of the user. A test with another
+    sign is a test for other jobs."""
+    names = ("targets.titles", "targets.title_words", "targets.skip_words", "targets.levels", "targets.excluded_levels", "places")
+    return hashlib.sha256(json.dumps([_optional(f"profile.{name}", []) for name in names]).encode()).hexdigest()[:16]
 
 
 def _in_region(ad):
@@ -747,6 +811,12 @@ def test_all(pack, today=None, read=None, test=None):
         in_this_run = source.get("tested", "") >= _run(pack).get("started", "")
         if in_this_run and saved.get("by_hand"):
             yield name, saved["state"], (saved.get("why") or "it gave an open ad that fits") + " (judged by hand in this run: kept)"
+            continue
+        if saved and source.get("tested") == (today or dt.date.today()).isoformat() and saved.get("for") == _wanted():
+            yield name, saved["state"], f"{saved['why']} (tested today: kept)" if saved.get("why") else "tested today: kept"
+            continue
+        if any(source.get(name) for name in READERS) and _by_word(pack, source) and not source.get("links_page"):
+            yield name, "no test", NO_LINKS_PAGE  # before the read: the site gets no request for a test that cannot be made
             continue
         try:
             status, _ = (read or read_source)(pack, source["address"], today=today)
@@ -827,7 +897,7 @@ def screen(pack):
     for one in optional(pack).get("switches", ()):
         if (one["address"], one["reader"]) not in saved:
             status = one["entry"]["status"][one["reader"]]
-            found["your choice"].append({"name": one["name"], "address": one["address"], "reader": one["reader"],
+            found["your choice"].append({"name": one["name"] + (" (browser reader)" if one["reader"] == "browser" else ""), "address": one["address"], "reader": one["reader"],
                                          "status": one["status"], "passed": False, "failed": "", "outside": False, **{name: status[name] for name in ("quote", "link", "read")}})
     return found
 
@@ -842,42 +912,53 @@ def _what(one):
 
 def screen_lines(pack, quotes=False):
     """The lines of the screen of the sources, for the user. One count. The sources that are on come in three groups,
-    by what their terms say, and the group against the terms is first. One site is one line: two saved lists of one
-    site in one group share a line, and a part of a site with no reader makes no second line when the site is on. A
-    group with no source is not printed. quotes: also the address and the sentence of the terms of each line."""
-    found = screen(pack)
-    heads = [("forbidden", ON[0]), ("unclear", ON[1]), ("allowed", ON[2])]
+    by what their terms say, and the group against the terms is first. One group is one line with the names of its
+    sites: two saved lists of one site count as one, and a part of a site with no reader is left out when the site is
+    on. A group with no source is not printed. quotes: the full text. One site is one line there, with its address,
+    the sentence of its terms and the cause of a failed test, and the fixed texts of the optional part are there."""
+    found, part = screen(pack), optional(pack) if quotes else {}
+    fixed = {(one["address"], one["reader"]): one["text"] for one in part.get("switches", ())}
+    said = set()  # two readers of one site have one fixed text: it is shown one time
+    heads = [(state, head if quotes else f"{TERMS[state]} {SWITCH_OFF}") for state, head in zip(TERMS, ON)]
     groups = [(head, [one for one in found["on"] if one["status"].split(",")[0] == state]) for state, head in heads]
     groups[2][1].extend(one for one in found["on"] if one["status"].split(",")[0] not in dict(heads))
     read = {one["name"].casefold() for one in found["on"]}
     rest = {name: [one for one in found[name] if name != "off" or one["name"].casefold() not in read] for name in GROUPS[1:]}
     passed = len({one["name"].casefold() for one in found["on"] if one["passed"]})  # one site counts one time
     lines = [f"Sources that the search reads: {len(read)}. Of these, {passed} gave an open ad that fits in their test."]
+    names = lambda head, group: f"{head} ({len(group)}): {', '.join(group)}"  # noqa: E731
+    marks = {FAILED_LINE: [], OUTSIDE_LINE: []}
     for head, group in [*groups, *((HEADS[name], rest[name]) for name in GROUPS[1:])]:
-        sites = {}
+        sites, on = {}, any(group is own for _, own in groups)
         for one in group:
             sites.setdefault(one["name"].casefold(), []).append(one)
         if sites:
-            lines.append(f"{head}: {len(sites)}")
+            lines.append(f"{head}: {len(sites)}" if quotes else names(head, [same[0]["name"] for same in sites.values()]))
         for same in sites.values():
-            what = " and ".join(dict.fromkeys(_what(one) for one in same))
-            outside = " It is read through the outside reader." if any(one["outside"] for one in same) else ""
+            name, outside = same[0]["name"], any(one["outside"] for one in same)
             # a source that is on and gave its test no ad that fits says so: it stays on, and the search still asks it
-            failed = next((one["failed"] for one in same if one["failed"]), "") if not any(one["passed"] for one in same) else ""
-            test = f" It stays on, and its test did not pass: {failed}." if failed and head in ON else ""
-            lines.append(f"  {same[0]['name']}: {what}; {plain(same[0]['status'])}.{outside}{test}")
-            for one in same if quotes else ():
+            failed = next((one["failed"] for one in same if one["failed"]), "") if on and not any(one["passed"] for one in same) else ""
+            if not quotes:
+                marks[FAILED_LINE] += [name] if failed else []
+                marks[OUTSIDE_LINE] += [name] if on and outside else []
+                continue
+            what = " and ".join(dict.fromkeys(_what(one) for one in same))
+            lines.append(f"  {name}: {what}; {plain(same[0]['status'])}." + (" It is read through the outside reader." if outside else "")
+                         + (f" It stays on, and its test did not pass: {failed}." if failed else ""))
+            for one in same:
                 lines.append(f"    {one['address']}")
                 if one["quote"]:
                     lines.append(f"    \"{one['quote']}\"\n    {one['link']}, read on {one['read']}")
+                text = fixed.get((one["address"], one["reader"]))
+                if text and text not in said:
+                    said.add(text)
+                    lines.append(f"    {text}")
+    lines += [names(head, marked) for head, marked in marks.items() if marked]
     if rest["blocked"]:
         lines.append(f"A source that refused my request has no switch. {NO_SWITCH}")
-    against = [one["name"] for _, group in groups[:2] for one in group]
+    lines += [f"{one['name']}: {one['text']}" for one in part.get("texts", ())]
     if not quotes:
-        names = ", ".join(dict.fromkeys(against))
-        lines.append("Ask the user one question: \"" + (f"These sources are on, and their terms forbid automated reading or "
-                     f"are not clear: {names}. " if against else "") + QUESTION + "\"")
-        lines.append(QUOTES.format(pack=pack))
+        lines += [f'Ask the user one question: "{QUESTION}"', QUOTES.format(pack=pack)]
     return lines
 
 

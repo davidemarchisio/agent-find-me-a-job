@@ -34,7 +34,7 @@ The rules:
 - No age limit is set. The date of each ad is recorded ("dates"), also the date of an old ad.
 - The search address of a website is never guessed: it is the address of a link of the site,
   with another search word (links). The host, the path and the names of the query are the ones
-  of that link. With another address the test fails, and no page is opened. An interface for
+  of that link. The search word can be a part of the path ({q}): the path is compared without it. With another address the test fails, and no page is opened. An interface for
   programs (a feed, an API, an employer board) has no such link: links=None.
 - List only (list_only=True): the source permits its list and not its ad pages. No ad page of
   the source is opened. An ad counts as live only at the own address of the employer
@@ -115,7 +115,7 @@ def item_live(ad, today):
 
 def from_links(address, links):
     """True when the search address is a link of the site with another search word: the same
-    scheme, host and path, and the same names in the query."""
+    scheme, host and path, and the same names in the query. A {q} in the path stands for one word of the link."""
     def form(url):
         try:
             parts = urllib.parse.urlsplit(url if isinstance(url, str) else "")
@@ -125,7 +125,11 @@ def from_links(address, links):
             return None
 
     wanted = form(address)
-    return bool(wanted and wanted[1]) and any(form(link) == wanted for link in links)
+    if not (wanted and wanted[1]):
+        return False
+    path = re.compile("[^/]+".join(map(re.escape, wanted[2].split("{q}"))))
+    return any(found and found[:2] == wanted[:2] and found[3] == wanted[3] and path.fullmatch(found[2])
+               for found in map(form, links))
 
 
 def _different(ads):

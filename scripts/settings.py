@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """The settings: the only reader, the only writer and the only place that knows a path.
 
-Python:   path(name, pack=None), get(key), set(key, value), clear(key), region(country), check()
+Python:   path(name, pack=None), given(path), get(key), set(key, value), clear(key), region(country), check()
           path names: repo, my, secrets, scratch, restricted-sources, python, a settings file, region or sources with a pack, a name of PLACES
-Commands: settings.py get KEY | set KEY VALUE | clear KEY | check [NAME] | env   (for shell, Node and prompts)
+Commands: settings.py get KEY | set KEY VALUE | clear KEY | check [NAME] | folder | env   (for shell, Node and prompts)
+          folder: the full path of the personal folder. Never print the environment to find it: it holds secrets
+          set, for a field that is a map (a name and its value): one entry at a time, with the name after the last
+          dot: settings.py set region.<pack>.city_names.Vienna Wien. A list: set KEY "one, two" or set KEY '["one", "two"]'
           check NAME: the problems of one file only, for example profile or region.<pack>: a step of setup checks
           what it wrote, and no value of a later step
 
@@ -253,7 +256,7 @@ FIELDS = {
 ENTRY = {"map": "text", "lists": "list", "steps": "step", "rules": "rule"}
 RULE_STATES = ("confirmed", "not confirmed")
 # The values of a rule that are words. Each other value of a rule is one whole number in digits: its readers count with it.
-RULE_WORDS = {"photo": ("usual", "not usual"), "address": ("full", "city")}
+RULE_WORDS = {"photo": ("usual", "not usual"), "lowest_pay": ("usual", "not usual"), "address": ("full", "city")}
 LINK = re.compile(r"https?://(?:www\.)?([^/\s?#:@]+)\S*")  # the group: the host, with no www. before it
 # A web address of the person: a host with a dot, then the signs that an address can hold. No space, and
 # no sign that LaTeX cannot print in a link.
@@ -302,6 +305,13 @@ def path(name, pack=None):
             raise SettingsError(f"not a pack name, for the path: {name}")
         return os.path.join(my, "region", pack, PACK_FILES[name])
     raise SettingsError(f"unknown path name: {name}")
+
+
+def given(text):
+    """A path as the user or an agent gives it. "my/..." names the personal folder, also when it has another
+    place. Each other path stays as it is. Each tool that takes the path of a file passes it through this."""
+    first, *rest = os.path.normpath(text).split(os.sep)
+    return os.path.join(path("my"), *rest) if first == "my" else text
 
 
 def _split(key):
@@ -462,7 +472,8 @@ def set(key, value):  # noqa: A001 - the name is the interface
     try:
         value = _checked(kind, value)
     except ValueError:
-        raise SettingsError(f"not saved, the value is not of the kind {kind}: {key}") from None
+        form = f". This field is a map, set one entry at a time: settings.py set {key}.<name> <value>" if kind in ENTRY else ""
+        raise SettingsError(f"not saved, the value is not of the kind {kind}: {key}{form}") from None
     data = {"format": FORMAT, **_load(name, pack)}
     node = data
     for part in names[:-1]:
@@ -561,6 +572,8 @@ def main(args):
             found = [line for line in check() if args[1:] == [] or re.search(rf"\b{re.escape(args[1])}(?![\w-])", line)]
             print("\n".join(found) if found else "the settings are complete")
             return 1 if found else 0
+        elif args == ["folder"]:
+            print(path("my"))
         elif args == ["env"]:
             for name in ("repo", "my", "regions", *FILES):
                 print(f"export AFMAJ_{name.upper().replace('-', '_')}={shlex.quote(path(name))}")

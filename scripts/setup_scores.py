@@ -7,7 +7,8 @@ Commands:
                        number. The session reads each of them before the user sees a score.
     ad NUMBER          one ad of the check in full, below its score and its reasons
     list [PACK]        the ranked list of the check for the user, the best ad first, each with a number.
-                       Below an ad with a score: its five parts and the reasons that its row holds.
+                       Below an ad with a score: its five parts, each with its highest value, and one line for
+                       each reason that its row holds.
                        It refuses until `ad` printed each ad of the check.
     round none         the user agrees with the order: the check is saved as agreed
     round N,N,...      the numbers of the ads in the wrong place. After round 1: change the scoring
@@ -32,16 +33,16 @@ The rules:
   hand. With fewer it is open, and `list` shows no ad.
 - The calibration comes before round 1: the session compares each ad with its score, and corrects
   the scoring rules when a score is wrong. It uses no round.
-- Close scores are equal: the same ad moved by up to NOISE points between two runs. The list has
+- Close scores are read as equal: the same ad moved by up to NOISE points between two runs. The list has
   groups: an ad is in the group of the best ad above it when it is NOISE points or less below it.
 - One check has 2 rounds at most. A round is one list and one answer of the user. After the
   second answer that names an ad, the check is saved with the count of these ads as its open
   point. An open point never stops setup.
 - Round 2 shows the same ads as round 1, with new scores. An ad that the new rules drop stays
   in the list, with its reason in place of a score.
-- Below an ad stand its reasons. A reason that fits is shown only with its origin: the words of the
-  scoring rules that the model named for it, when the scoring rules hold these words
-  (scripts/job_scorer.py). A reason with no such origin is not shown: the list gives their count.
+- Below an ad stand its reasons. A reason that fits is shown only when it has an origin: the model named
+  words of the scoring rules for it, and the scoring rules hold these words
+  (scripts/job_scorer.py). The list does not print these words. A reason with no such origin is not shown: the list gives their count.
 - When the model gives no score for an ad of the check, `again` says so and the check waits:
   the next `again` scores the ads that still wait.
 - `again` writes the new scores to the state of the search, also for each other row of the same
@@ -72,6 +73,8 @@ NOISE = 11  # points: the most that the score of one ad moved between two runs w
 AGREED, OPEN_POINT, WAITS, CHANGE = "agreed", "saved with an open point", "the answer of the user", "change the scoring rules"
 READ = "the session reads the ads"
 NO_AD = "open: the search kept no ad"  # a search read the sources and kept none: the check waits for a search that keeps one
+NAMES = {"must": "the main requirements", "work": "the daily work", "level": "the level", "domain": "the field",
+         "practical": "place and language"}  # the parts of a score in the words of the user
 SCORE_COLUMNS = ("fit", "p_must", "p_work", "p_level", "p_domain", "p_practical", "fit_reasons", "drop_reason")
 
 
@@ -150,8 +153,8 @@ def _parts(row):
 def _why(row):
     """The five parts of a score, as one line, each part with no sentence of the ad with its mark. The reasons of the
     model are the lines of _reasons."""
-    parts = [f"{name} {number}" + (f" ({mark})" if mark else "") for name, number, _, mark in _parts(row)]
-    return ["parts: " + ", ".join(parts)] if parts else []
+    parts = [f"{NAMES[name]} {number} of {job_pass.CAPS[name]}" + (f" ({mark})" if mark else "") for name, number, _, mark in _parts(row)]
+    return ["points: " + ", ".join(parts)] if parts else []
 
 
 def _reasons(row, rules):
@@ -166,7 +169,7 @@ def _reasons(row, rules):
     texts = lambda name: [" ".join(t.split()) for t in (saved.get(name) if isinstance(saved.get(name), list) else [])  # noqa: E731
                           if isinstance(t, str)]  # one line for each reason: a text of the model makes no line of the list
     fits, hidden = job_scorer.tested(texts("strengths"), rules)
-    lines = [f'   fits: {text} (the scoring rules say: "{words}")' for text, words in fits]
+    lines = [f"   fits: {text}" for text, _ in fits]
     lines += [f"   gap: {text}" for text in texts("gaps")] + [f"   flag: {text}" for text in texts("flags")]
     if hidden:
         lines.append(f"   not shown: {hidden} reason(s) of the model with no origin in the scoring rules")
@@ -184,14 +187,14 @@ def groups(fits):
 
 
 def _grouped(rows, rules):
-    """The lines of the ads, with one line above each group of equal scores."""
+    """The lines of the ads, with one line above each group of close scores."""
     fits = [row["fit"] if row["status"] in SCORED else None for row in rows]
     lines, last, found = [], None, groups(fits)
     for number, (row, group) in enumerate(zip(rows, found), 1):
         if group != last and group is not None:
             own = [fit for fit, other in zip(fits, found) if other == group]
             lines.append(f"Group {group}, {own[0]}%:" if len(own) == 1 else
-                         f"Group {group}, {own[0]}% to {own[-1]}%: these scores are equal")
+                         f"Group {group}, {own[0]}% to {own[-1]}%. These scores are close: read them as equal")
         last = group
         lines += [*_line(number, row), *_reasons(row, rules)]
     return lines
@@ -211,7 +214,7 @@ def _show(con, data):
     data.update(shown=[row["key"] for row in rows], state=WAITS)
     _write(data)
     return [f"Round {data['rounds'] + 1} of {ROUNDS}. The ads, the best first:", *_grouped(rows, _rules()),
-            f"The scores of one group are equal: the same ad can move by {NOISE} points between two runs. "
+            f"The scores of one group are close: the same ad can move by {NOISE} points between two runs. "
             "Ask the user: which ads are in the wrong place? Then run: round N,N,... or round none"]
 
 

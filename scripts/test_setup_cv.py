@@ -442,6 +442,30 @@ class Files(Case):
         self.assertIn("edited since the last record", self.out)
         self.assertNotIn("github", json.loads(self.file("profile.json"))["person"])
 
+    def test_the_read_asks_one_question_when_the_country_of_the_address_is_not_sure(self):
+        read, asked = the_read(), "ask the user with the contact data: "
+        settings.set("profile.person.country", "AT")  # the user looks for work in Austria: no shipped pack names the country
+        self.ok("read", stdin=read)
+        self.assertEqual(self.out.count(asked), 1)
+        self.assertIn(asked + '"In which country is your address? The header of your CV and of your letters prints it after the city."', self.out)
+        self.ok("contact")
+        self.assertNotIn("personcountry", self.file("identity.tex"))
+        self.ok("line", "country_name", "Deutschland")
+        self.assertIn("\\newcommand{\\personcountry}{Deutschland}\n", self.file("identity.tex"))
+        read["person"]["country_name"] = "Deutschland"  # the CV names another country than the one of the search
+        self.ok("read", stdin=read)
+        self.assertEqual(self.out.count(asked), 1)
+        self.assertIn(asked + '"Your address is in Deutschland, and you look for work in Austria. Does the header print Deutschland?"', self.out)
+        for country, name in (("AT", "Österreich"), ("DE", "Deutschland"), ("DE", "Musterland")):  # the same country, or no known name
+            settings.set("profile.person.country", country)
+            read["person"]["country_name"] = name
+            self.ok("read", stdin=read)
+            self.assertNotIn(asked, self.out, name)
+        del read["person"]["country_name"], read["person"]["city"]  # no city: the header has no line for a country
+        settings.set("profile.person.country", "AT")
+        self.ok("read", stdin=read)
+        self.assertNotIn(asked, self.out)
+
     def test_a_person_with_no_address_and_no_other_line_has_no_such_command_in_identity(self):
         read = the_read()
         del read["person"]["linkedin"]
@@ -876,10 +900,9 @@ class CommandFile(unittest.TestCase):
         self.assertNotIn("These lines have no number", step)
         for text in ("A line with no number is no flagged fact", '"keep all as they are"',
                      '"May you work in <country> with no visa and no work permit? Say on what ground', "Sensitive answers",
-                     "A ground that the user gives is saved in this answer as the user wrote it",
-                     # a form gets `right_to_work` first: a profile that holds both answers never has two that differ
-                     "with `remember right_to_work` and the same question, so that the two answers never differ"):
+                     "A ground that the user gives is saved in this answer as the user wrote it"):
             self.assertIn(text, step)
+        self.assertNotIn("right_to_work", step)  # one name for the right to work
         with open(COMMAND_FILE, encoding="utf-8") as f:  # the right to work is asked one time, in the CV step
             forms = f.read().split("\n## /setup forms\n")[1].split("\n## /setup trial\n")[0]
         for text in ("this line is no question: the user answered it in the CV step", 'with the words "saved in the CV step"'):

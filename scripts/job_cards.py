@@ -341,6 +341,11 @@ def needs_check(db):
         con.close()
 
 
+def to_judge(count):
+    """The sentence for the screen of the user: the count, and the words that show these jobs."""
+    return f"Jobs that you must judge: {count}." + (' Type "show the jobs to judge" to see them.' if count else "")
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__.strip(), file=sys.stderr)

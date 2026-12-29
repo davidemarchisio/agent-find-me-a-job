@@ -12,9 +12,11 @@
                                                      form, with its question in plain words. A yes or a no
                                                      alone is refused: the answer is a sentence that holds
                                                      the subject.
-  python3 scripts/apply_form.py by-hand FOLDER [KEY...]   forms by hand: write the answers and the files of the
-                                                     application my/applications/FOLDER to its file
-                                                     ANSWER_FILE. The user fills the form with it.
+  python3 scripts/apply_form.py by-hand FOLDER [KEY...]   forms by hand: write the contact values, the answers of the
+                                                     named fields and the files of the application
+                                                     my/applications/FOLDER to its file ANSWER_FILE. The user
+                                                     fills the form with it. A saved answer that no KEY names
+                                                     is not in the file.
   python3 scripts/apply_form.py page                 show the local test form at a free port of this computer.
                                                      The first line is its address. Stop it with a signal: the
                                                      last line is the count of submissions, and exit 1 says
@@ -30,6 +32,8 @@ Each answer keeps its question (the block form_questions of the profile): a fiel
 by the question, not only by the key. An answer with no question was saved before the questions were
 kept. What it means is not sure, so no form uses it: the user says one time what it means, and `remember` saves
 it again with its question.
+The right to work has one name: PERMIT. A KEY with the name OLD_PERMIT means it too, and an answer that an older
+version saved under that name counts until `remember` replaces it.
 No command sends a thing: the test form is a page of this computer, and it keeps nothing.
 Test: python3 scripts/test_apply_form.py
 """
@@ -48,6 +52,7 @@ PERSON = ("name", "email", "phone", "street", "postcode", "city", "country",
           "linkedin", "github", "website")  # the three web addresses are optional: a user can have none
 SENSITIVE = ("health", "birth_date", "nationality", "marital_status", "religion", "criminal_record",
              "current_pay", "past_pay")
+PERMIT, OLD_PERMIT = "work_permit", "right_to_work"
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 SECRET = re.compile(r"pass(word|code|phrase)?|pin|token|secret|login_code|(api_|access_)?key|otp|tan")  # never an answer of a form
 ANSWER_FILE = "form-answers.md"
@@ -58,14 +63,23 @@ CONFIRM = "confirm"  # the state of an answer that was saved with no question
 BARE = ("yes", "no", "y", "n", "true", "false", "ja", "nein", "sim", "não", "nao", "si", "sì", "oui", "non")
 
 
-def question(key):
-    """The question of one form answer, or None when none is saved."""
+def _value(field):
     try:
-        return settings.get(f"profile.form_questions.{key}")
+        return settings.get(field)
     except settings.SettingsError as error:
         if str(error).startswith("missing"):
             return None
         raise
+
+
+def _place(key):
+    """The name under which the profile holds this answer."""
+    return OLD_PERMIT if key == PERMIT and _value(f"profile.form_answers.{OLD_PERMIT}") else key
+
+
+def question(key):
+    """The question of one form answer, or None when none is saved."""
+    return _value(f"profile.form_questions.{_place(key)}")
 
 
 def usable(key):
@@ -75,13 +89,7 @@ def usable(key):
 
 def answer(key):
     """The answer of the user for one field. None when the profile holds none."""
-    field = f"profile.person.{key}" if key in PERSON else f"profile.form_answers.{key}"
-    try:
-        return settings.get(field)
-    except settings.SettingsError as error:
-        if str(error).startswith("missing"):
-            return None
-        raise
+    return _value(f"profile.person.{key}" if key in PERSON else f"profile.form_answers.{_place(key)}")
 
 
 def answers(keys):
@@ -99,12 +107,9 @@ def listed():
 
 def saved():
     """Each answer that the profile holds: the contact values, then the block of the form answers."""
-    try:
-        block = settings.get("profile.form_answers")
-    except settings.SettingsError as error:
-        if not str(error).startswith("missing"):
-            raise
-        block = {}
+    block = _value("profile.form_answers") or {}
+    if block.get(OLD_PERMIT):
+        block[PERMIT] = block.pop(OLD_PERMIT)
     return answers(PERSON)[0], {key: value for key, value in block.items() if value not in (None, "")}
 
 
@@ -118,6 +123,7 @@ def by_hand(folder, keys=()):
     # A plain file is left out only when its copy with the name for an employer is in the folder.
     files = [name for name in files if not any(other.startswith(latex_build.PLAIN.get(name, "\0") + "_") for other in files)]
     unknown = [key for key in keys if key not in person and key not in block]
+    block = {key: value for key, value in block.items() if key in keys}
     unsure = [key for key in block if not question(key)]
     lines = [f"# Form answers: {folder}", "", "Fill the form yourself with these answers. Nothing was sent.", "",
              "## Contact", *(f"- {key}: {value}" for key, value in person.items()), "",
@@ -208,6 +214,7 @@ def main(args):
             for label, kinds in (("answers", None), ("files", "file"), ("boxes, never ticked in a test", "checkbox")):
                 print(f"{label}: " + " ".join(name for kind, name in found if (kind == kinds if kinds else kind not in ("file", "checkbox"))))
             return 0
+        keys = [PERMIT if key == OLD_PERMIT else key for key in keys]
         if command == "remember":
             if any(SECRET.fullmatch(word) for word in (rest[0], *rest[0].split("_"))):
                 print("apply_form: a password, a code or a key is never saved", file=sys.stderr)
@@ -222,9 +229,12 @@ def main(args):
                 print("apply_form: a yes or a no alone can be read in two ways. Save the answer as a full sentence that "
                       "holds the subject, for example \"I need no work permit for <country>\"", file=sys.stderr)
                 return 2
-            settings.set(f"profile.form_answers.{rest[0]}", rest[1])
-            settings.set(f"profile.form_questions.{rest[0]}", rest[2])
-            print(f"saved: profile.form_answers.{rest[0]}, with its question")
+            settings.set(f"profile.form_answers.{keys[0]}", rest[1])
+            settings.set(f"profile.form_questions.{keys[0]}", rest[2])
+            if keys[0] == PERMIT:
+                settings.clear(f"profile.form_answers.{OLD_PERMIT}")
+                settings.clear(f"profile.form_questions.{OLD_PERMIT}")
+            print(f"saved: profile.form_answers.{keys[0]}, with its question")
         elif command == "by-hand":
             print(by_hand(rest[0], keys))
         elif not keys:

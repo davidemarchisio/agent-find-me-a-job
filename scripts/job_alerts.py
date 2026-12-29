@@ -607,7 +607,7 @@ def main(argv=None):
             print(f"kept: {kept} mails. Dropped unread: {dropped} (another sender, or no text)")
         elif command == "jobs" and len(values) in (1, 2):
             try:
-                text = Path(values[1]).read_text(encoding="utf-8") if values[1:] else sys.stdin.read()
+                text = Path(settings.given(values[1])).read_text(encoding="utf-8") if values[1:] else sys.stdin.read()
             except (OSError, ValueError):  # the text of the error holds a path: only its kind is said
                 raise AlertsError("the file with the text of the email cannot be read") from None
             found = one(values[0], text)

@@ -36,18 +36,18 @@ python3 scripts/setup_sources.py screen PACK
 python3 scripts/sources.py status PACK
 ```
 
-The first command shows the sources in plain words: one count, then the sources that are on, first the ones whose terms forbid automated reading, then the sources that are off. One site is one line: its name, what its reader reads, and what its terms say. With the word `quotes` after PACK it also shows the address, the deciding sentence of the terms, its link and the date. The second prints one line for each status of a source: the address, the reader type and the status as it is shown.
+The first command shows the sources in plain words: one count, then one line for each group with the names of its sites. The sources that are on come first, at the top the ones whose terms forbid automated reading, then the sources that are off. With the word `quotes` after PACK it shows the full text, with one line for each site: what its reader reads, what its terms say, the address, the deciding sentence of the terms, its link and the date, and the fixed text of a reader of the five large sites. In setup, type "show the terms" to read it. The second prints one line for each status of a source: the address, the reader type and the status as it is shown.
 
 The four groups, by what you can do:
 
-- **On:** the search reads the source. Its terms permit it, or it is on by default, or you switched it on.
-- **Off, because you switched it off:** each source that you switched off.
+- **On:** the search reads the source. It is on by default, or you switched it on. The three lines of this group say what the terms of the sites say.
+- **Off, and you can switch it on:** each source that you switched off, and a second reader of a site that is off until you switch it on.
 - **Off, because no reader is built for it:** the terms were not read, or the source needs a reader that is not built. It is on the list "sites to read yourself".
 - **Off, because the site refused my request:** the system does not go around a block.
 
 ## Change your sources
 
-ADDRESS is the address of the source as the `screen` command shows it.
+ADDRESS is the address of the source as `python3 scripts/setup_sources.py screen PACK quotes` shows it.
 
 | You want to | Command |
 |---|---|
@@ -79,9 +79,9 @@ Some job sites have no feed and no list that a script can read. The weekly searc
 
 The terms of five job sites forbid automated reading: LinkedIn, Indeed, Glassdoor, XING and the Bundesagentur für Arbeit. Most job ads are on these sites, so the search reads them. Their readers are in the folder `optional/restricted-sources/`.
 
-- One reader for each site is on by default, for the packs where it applies. Setup writes it into your sources file with the switch on, and it shows you the text for that source.
+- One reader for each site is on by default, for the packs where it applies. Setup writes it into your sources file with the switch on, and its screen says so in one line. The text for each source comes when you type "show the terms".
 - The status of each stays "forbidden". It is shown as "forbidden, on by default".
-- Each reader uses no login and has no way around a refusal. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. The reader of the Bundesagentur für Arbeit and the other parts of the LinkedIn reader ask an address one more time after an error. A second refusal counts for that one request. The LinkedIn reader leaves the request out: a refused ad text leaves its job with no ad text, a refused page of the guest search ends its title, and the next job or the next title is asked. The reader of the Bundesagentur für Arbeit ends its search with the jobs that it found, and the next search asks again. The agent in a browser stops its source for that day after a block.
+- Each reader uses no login and no proxy. For LinkedIn, Indeed and Glassdoor, a request that the site refuses is left out, and the search goes on with the next title: a refusal stops no site for the day. One reader has a second way, by design: for a job title that its library did not reach, also after a refusal, the reader for LinkedIn runs one guest search of the same site itself, with the client name of this system. The reader of the Bundesagentur für Arbeit and the other parts of the LinkedIn reader ask an address one more time after an error. A second refusal counts for that one request. The LinkedIn reader leaves the request out: a refused ad text leaves its job with no ad text, a refused page of the guest search ends its title, and the next job or the next title is asked. The reader of the Bundesagentur für Arbeit ends its search with the jobs that it found, and the next search asks again. The agent in a browser stops its source for that day after a block.
 - The use is your own choice.
 
 See the readers, with the state and the fixed text of each:
@@ -98,7 +98,7 @@ python3 scripts/setup_sources.py optional PACK SOURCE READER on
 ```
 
 - A site can have two readers, each with its own switch: a script (reader type `api`) and an agent in a browser (reader type `browser`). Have one reader of a site on, not both.
-- The script readers for Indeed and Glassdoor need one install of a library. Setup shows the command and runs it only after your yes. It installs into the folder `.venv` of this project, and each search finds the library there. With no install the switch stays, and the search gets no ad from that site. The reader for LinkedIn asks the same library first. Without the library it reads the guest search of the site itself.
+- The script readers for Indeed and Glassdoor need one install of a library. Setup shows the command and runs it only after your yes. It installs into the folder `.venv` of this project, and each search finds the library there. With no install the switch stays, and the search gets no ad from that site. The reader for LinkedIn asks the same library first. Without the library it reads each job title with its guest search.
 - You can delete the folder `optional/restricted-sources/`. Then setup writes no such reader and shows no switch, these five sites get no request, and all else works.
 
 With no reader, two ways by hand work for each of these sites: set a job alert on the site, and add a job by hand. Never give this system your login of a site.

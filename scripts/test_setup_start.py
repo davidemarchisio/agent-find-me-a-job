@@ -258,7 +258,7 @@ class TakeFile(Case):
         self.run_command("repo")
         self.assertEqual(self.run_command("take", source), 0)
         target = os.path.join(self.my, "documents", "Lebenslauf alt.pdf")
-        self.assertEqual(self.out, f"copied: {target}\n")
+        self.assertEqual(self.out, f"copied: {target}\nthe personal folder is here: {self.my}\n")
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"%PDF the old CV")
         self.assertEqual(os.stat(target).st_mode & 0o777, 0o600)

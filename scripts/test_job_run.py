@@ -503,6 +503,15 @@ class Command(unittest.TestCase):
         self.assertEqual([call.args[0] for call in out.call_args_list if str(call.args[0]).startswith("new job cards")],
                          ["new job cards: 0", "new job cards: 1", "new job cards: 0"])
 
+    def test_the_command_for_the_cards_names_the_jobs_to_judge_with_words_that_the_user_can_type(self):
+        Path(settings.path("database")).parent.mkdir(parents=True, exist_ok=True)
+        job_state.connect(settings.path("database")).close()
+        for roles, more in (([], []), ([{}, {}], ['Jobs that you must judge: 2. Type "show the jobs to judge" to see them.'])):
+            with mock.patch.object(job_run, "new_cards", lambda now: 4), \
+                    mock.patch.object(job_run.job_cards, "needs_check", lambda db: roles), mock.patch("builtins.print") as out:
+                job_run.main(["cards"])
+            self.assertEqual([call.args[0] for call in out.call_args_list], ["new job cards: 4", *more])
+
     def test_the_command_for_the_cards_changes_no_role_that_waits_for_its_score(self):
         self.table.pages[lead()["url"]] = (200, b"Apply now")
         self.search("daily")  # one role with a score
@@ -644,7 +653,8 @@ class Command(unittest.TestCase):
         self.assertEqual(lines, [
             "Search: daily, started 2030-06-30T08:00:00", "Sources read: 2 of 3. Ads taken in: 3.", "  feed:a: 3 ads",
             "  not read: ats:Down: the site gave no answer", "Sources that gave no ad: feed:quiet", "Sources that are off: feed:off",
-            "Open jobs: 2. New job cards: 2 (card numbers: 11, 12). Jobs that you must judge: 1.",
+            "Open jobs: 2. New job cards: 2 (card numbers: 11, 12). Jobs that you must judge: 1. "
+            'Type "show the jobs to judge" to see them.',
             "Calls of the scorer that failed: 1", "Tokens of this search: 3260"])
         self.assertNotIn(job_pass.HAND, "\n".join(lines))  # the internal name of the source is on no line
         summary["sources"][0] = source(job_pass.HAND, 1, 1)

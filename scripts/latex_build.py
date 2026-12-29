@@ -276,6 +276,7 @@ def main(args):
     if args == ["escape"]:
         sys.stdout.write(escape(sys.stdin.read()))
         return 0
+    args = [*args[:1], *map(settings.given, args[1:2]), *args[2:]]
     if len(args) == 6 and (args[0], args[2], args[4]) == ("named", "--company", "--role") and os.path.isdir(args[1]):
         try:
             done = named(args[1], args[3], args[5])

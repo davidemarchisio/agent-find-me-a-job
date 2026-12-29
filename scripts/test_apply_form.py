@@ -174,7 +174,7 @@ class AnswerTest(PersonCase):
         self.assertEqual(list(json.loads(out)), ["name"])  # the form does not get the old answer
         self.assertIn("unknown answer: work_permit (saved with no question: the user says first what it means", err)
         self.make_application()
-        _, place, _ = self.run_main("by-hand", FOLDER)
+        _, place, _ = self.run_main("by-hand", FOLDER, "work_permit")
         with open(place.strip(), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("## Confirm first", text)
@@ -186,22 +186,34 @@ class AnswerTest(PersonCase):
         code, out, _ = self.run_main("answer", "work_permit")
         self.assertEqual((code, json.loads(out)), (0, {"work_permit": "I need no work permit for Germany"}))
 
-    def test_a_field_for_the_right_to_work_gets_the_saved_answer_and_is_named_when_none_is_saved(self):
-        # The test form has the field; the forms step of setup saves its answer, and the list prints it.
-        self.assertIn("right_to_work", text_fields())
-        self.assertIn("right_to_work", setup_state.FORM_ANSWERS)
-        saved = self.profile()["form_answers"]["right_to_work"]
-        code, out, _ = self.run_main("answer", "right_to_work")
-        self.assertEqual((code, json.loads(out)), (0, {"right_to_work": saved}))
-        self.assertIn("right_to_work", [entry["key"] for entry in json.loads(self.run_main("answer")[1])])
-        # With no saved answer the field is named: the application command asks the user, and guesses nothing.
-        settings.clear("profile.form_answers.right_to_work")
+    def test_the_right_to_work_has_one_name_in_the_form_the_profile_and_the_texts(self):
+        self.assertIn("work_permit", text_fields())
+        self.assertNotIn("right_to_work", text_fields())
+        saved = self.profile()["form_answers"]["work_permit"]
+        for name in ("work_permit", "right_to_work"):  # an agent that writes the second name gets the one answer
+            code, out, _ = self.run_main("answer", name)
+            self.assertEqual((code, json.loads(out)), (0, {"work_permit": saved}))
+        settings.clear("profile.form_answers.work_permit")  # with no saved answer the field is named, and nothing is guessed
         code, out, err = self.run_main("answer", "name", "right_to_work")
         self.assertEqual((code, list(json.loads(out))), (apply_form.STOP, ["name"]))
-        self.assertIn("unknown answer: right_to_work (the profile holds no answer)", err)
+        self.assertIn("unknown answer: work_permit (the profile holds no answer)", err)
         with open(os.path.join(ROOT, ".claude", "commands", "apply.md"), encoding="utf-8") as f:
             self.assertIn("A field that asks for the right to work, for a visa or for a work permit gets the saved answer "
-                          "`right_to_work`", f.read())
+                          "`work_permit`", f.read())
+
+    def test_a_profile_of_an_older_version_with_the_second_name_gives_its_answer_and_a_new_answer_replaces_it(self):
+        settings.set("profile.form_answers.right_to_work", "I may work in Germany as a citizen of the EU")
+        settings.set("profile.form_questions.right_to_work", "May you work in Germany?")
+        self.assertEqual(json.loads(self.run_main("answer", "work_permit")[1]),
+                         {"work_permit": "I may work in Germany as a citizen of the EU"})
+        listed = {entry["key"]: entry for entry in json.loads(self.run_main("answer")[1])}
+        self.assertNotIn("right_to_work", listed)
+        self.assertEqual(listed["work_permit"]["question"], "May you work in Germany?")
+        self.assertEqual(self.run_main("remember", "right_to_work", "I have a permit for Germany", "Which permit do you have?")[0], 0)
+        profile = self.profile()
+        self.assertEqual(profile["form_answers"]["work_permit"], "I have a permit for Germany")
+        for block in ("form_answers", "form_questions"):
+            self.assertNotIn("right_to_work", profile[block])  # one answer: the two never differ
 
     def make_application(self):
         os.makedirs(os.path.join(self.my, "applications", FOLDER), exist_ok=True)
@@ -247,7 +259,8 @@ class ByHandTest(PersonCase):
         with open(target, encoding="utf-8") as f:
             text = f.read()
         profile = self.profile()
-        for value in (*profile["person"].values(), *profile["form_answers"].values(), "cv.pdf", "cover-letter.pdf"):
+        asked = [profile["form_answers"][name] for name in ("notice_period", "earliest_start", "work_permit")]
+        for value in (*profile["person"].values(), *asked, "cv.pdf", "cover-letter.pdf"):
             self.assertIn(value, text)
         self.assertNotIn("No answer is saved", text)
         with open(os.path.join(PERSON, "applications", FOLDER, apply_form.ANSWER_FILE), encoding="utf-8") as f:
@@ -267,6 +280,18 @@ class ByHandTest(PersonCase):
         self.run_main("by-hand", FOLDER, *text_fields())
         with open(target, encoding="utf-8") as f:  # another PDF in the folder removes no document from the list
             self.assertIn("- cover-letter.pdf\n- cv.pdf\n- zeugnis.pdf\n", f.read())
+
+    def test_the_answer_file_holds_no_saved_answer_that_the_form_does_not_ask_for(self):
+        for key in ("salary_expectation", "gender", "disability"):
+            self.run_main("remember", key, f"the answer for {key}", f"The question for {key}?")
+        settings.set("profile.form_answers.old_answer", "an answer with no question")
+        for keys, there in (((), ()), (("gender", "name"), ("gender",))):
+            _, out, _ = self.run_main("by-hand", FOLDER, *keys)
+            with open(out.strip(), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn(self.profile()["person"]["email"], text)  # the contact values are always there
+            for key in (*self.profile()["form_answers"], "old_answer"):
+                self.assertEqual(f"- {key} " in text or f"- {key}:" in text, key in there, (keys, key))
 
     def test_the_answer_file_names_each_field_with_no_saved_answer(self):
         _, out, _ = self.run_main("by-hand", FOLDER, "name", "shift_work", "health")

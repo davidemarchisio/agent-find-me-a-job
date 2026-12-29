@@ -124,7 +124,7 @@ The region builder: it writes the conventions of a country into the region file 
 - `pack [COUNTRY]`: name the pack of a country: "shipped" or "new".
 - `start [PACK [COUNTRY]]`: begin a run, or go on with the run that was stopped.
 - `fetch PACK URL KIND [--plain]`: the text of one page, through the page reader. KIND is `service`, `university`, `public` or `employer`. It prints the main text, with no menu and no footer.
-- `rule PACK TOPIC JSON`, `words PACK JSON`, `documents PACK JSON`: save one rule, the word lists, the documents.
+- `rule PACK TOPIC JSON`, `words PACK JSON`, `documents PACK JSON`: save one rule, the word lists, the documents. The word lists can hold `city_names`, the local name of each city of the user.
 - `rules PACK [all]`: the screen of the region step, with the name of each rule in plain words. A rule on which two sources do not agree is one line that starts with "Question". It ends with the sentence "These are the rules that I use".
 - `choose PACK TOPIC 1|2`: the version that the user chose for a rule on which two sources do not agree.
 - `tokens PACK NUMBER`, `end PACK`, `accept PACK`.
@@ -159,12 +159,12 @@ The tool of the sources step: it saves each checked source, counts against the t
 - `fetch PACK URL [--plain]`: the text of one page, through the page reader.
 - `may PACK READER URL`: for an agent in a browser. Exit 0: it may open the address. Exit 1: it may not.
 - `add PACK JSON`: save one checked source.
-- `test PACK`: read and test each source that is on and that has a reader. One line for each, with the cause of each "fails".
-- `read PACK ADDRESS`, `test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]`: the test "a source works" for one source. With no numbers the filter judges the ads, with the places of the user and the levels that the user excluded. A test with numbers is a test by hand: `test PACK` keeps it in the same run.
+- `test PACK`: read and test each source that is on and that has a reader. One line for each, with the cause of each "fails". It asks a source one time on one day, unless your titles, places or levels changed since that test.
+- `read PACK ADDRESS`, `test PACK ADDRESS [--region N,N] [--job N,N] [--links-page URL] [--form]`: the test "a source works" for one source. With no numbers the filter judges the ads, with the places of the user and the levels that the user excluded. A test with numbers is a test by hand: `test PACK` keeps it in the same run. `--links-page` is saved as the field `links_page`, so `test PACK` can use it later.
 - `task PACK ADDRESS`, `read PACK ADDRESS --lines`: the same test for a browser reader of the five sites that is on. `task` prints the task of the agent, and `read --lines` takes the lines of the agent from standard input.
 - `tokens PACK NUMBER`.
 - `log PACK [--all]`: each address of the log. Exit 1: a line names a host of the five sites that no reader of the pack is on for.
-- `screen PACK [quotes]`: the sources in plain words: one count, the sources that are on (first the ones against their terms), then the sources that are off. `quotes`: also the address and the quoted sentence of the terms of each source.
+- `screen PACK [quotes]`: the sources in plain words: one count, then one line for each group with the names of its sites, first the sources that are on against their terms. `quotes`: the full text, with one line for each site, its address, the quoted sentence of its terms and the fixed text of a reader of the five large sites.
 - `switch PACK ADDRESS show|on|off`, `remove PACK ADDRESS`, `outside PACK ADDRESS on|off`.
 - `optional PACK`, `optional PACK SOURCE READER on|off`: the readers of the five sites.
 
@@ -217,6 +217,7 @@ The trial of setup: it keeps the approval, counts the tokens, and prints the las
 
 - `plan [PACK]`, `approve`, `usage before FIVE WEEK`, `usage after FIVE WEEK`, `mark search [TOKENS]`, `mark application [TOKENS]`, `limits accept`.
 - The tokens are measured by the system: `mark` takes no number of the agent, and the plan share of `usage` is optional.
+- `best`: the job card for the application when you give no ad of your own: the best one with no flag, and each better one that was left out, with its flag. With a flag on each card, it prints the question for you. Exit 1: the search made no job card.
 - `documents`: the CV and the letter of the application of the trial, each as a path in the form that your system opens, and the one question about the letter. `letter ok`: after your ok to that question.
 - `end [PACK]`: the last screen, with the measured tokens of each step. Exit 1: the application is not marked, the tracker has no row with the stage "prepared, not sent", or you did not read the documents of the trial yet.
 
@@ -465,7 +466,7 @@ The answers of a form, the answer file of "forms by hand", and the local test fo
 - `answer`: the list of each saved answer with its question, as JSON. An answer that was saved with no question has the state "confirm": no form uses it before the user said what it means.
 - `answer KEY...`: print the answers as JSON. Exit 3: the profile holds no answer for one field or more, or an answer has no question. The saved answers are printed, and each other field is named.
 - `remember KEY VALUE QUESTION`: save an answer that the user gave, with its question, for each later form. A yes or a no alone is refused: the answer is a sentence that holds the subject.
-- `by-hand FOLDER [KEY...]`: write the answer file of the application.
+- `by-hand FOLDER [KEY...]`: write the answer file of the application, with the contact values and the answers of the named fields only.
 - `page`: show the local test form, `scripts/test-form.html`, at a free port. Exit 1 says that a form was submitted.
 - `fields`: the fields of the local test form: the names of its answers, its fields for a file, and its boxes.
 

@@ -83,7 +83,7 @@ def guard(raw, mode="auto"):
 
 
 def main(argv=None):
-    return _with_patterns(posting_guard.main, argv)
+    return _with_patterns(posting_guard.main, [settings.given(word) for word in (sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

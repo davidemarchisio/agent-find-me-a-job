@@ -134,7 +134,7 @@ class List(Case):
         self.ok("list")
         self.assertEqual(self.out.splitlines()[2:8], [
             "1. 61% | Baker | Birch | Town",
-            '   fits: Ward care (the scoring rules say: "cared for the patients of a medical ward")',
+            "   fits: Ward care",  # one time: its origin was tested, and it is not printed
             "   gap: No night shifts", "   flag: relocation: Town",
             "   not shown: 2 reason(s) of the model with no origin in the scoring rules",
             "2. 60% | Nurse | Alder | Town"])
@@ -154,7 +154,8 @@ class List(Case):
         self.ok("list")
         self.assertEqual(self.out.splitlines()[2:5], [
             "1. 61% | " + " | ".join((TITLES[1], COMPANIES[1], "Town")),
-            "   parts: must 30 (no quote), work 20 (no quote), level 5 (no quote), domain 3 (no quote), practical 3 (no quote)",
+            "   points: the main requirements 30 of 40 (no quote), the daily work 20 of 25 (no quote), the level 5 of 15 (no quote), "
+            "the field 3 of 10 (no quote), place and language 3 of 10 (no quote)",
             "2. 60% | " + " | ".join((TITLES[0], COMPANIES[0], "Town"))])
 
     def test_the_list_marks_a_part_with_no_quote_and_the_full_job_shows_the_quotes(self):
@@ -167,7 +168,8 @@ class List(Case):
         self.read_all()
         self.assertIn('   must 30, the ad says: "The full text of the ad"\n   work 20: no quote\n   level 5: from the title only', self.out)
         self.ok("list")
-        self.assertIn("   parts: must 30, work 20 (no quote), level 5 (from the title only)", self.out)
+        self.assertIn("   points: the main requirements 30 of 40, the daily work 20 of 25 (no quote), the level 5 of 15 (from the title only)",
+                      self.out)
 
     def test_with_no_scored_ad_the_command_names_the_search(self):
         self.fails("run one search first: python3 scripts/job_run.py daily", "ads")
@@ -277,8 +279,8 @@ class Calibration(Case):
         self.read_all()
         self.ok("list")  # 92, 62 and 60
         self.assertEqual([line for line in self.out.splitlines() if line.startswith("Group")],
-                         ["Group 1, 92%:", "Group 2, 62% to 60%: these scores are equal"])
-        self.assertIn("The scores of one group are equal: the same ad can move by 11 points between two runs.", self.out)
+                         ["Group 1, 92%:", "Group 2, 62% to 60%. These scores are close: read them as equal"])
+        self.assertIn("The scores of one group are close: the same ad can move by 11 points between two runs.", self.out)
 
 
 class Rounds(Case):

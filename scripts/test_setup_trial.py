@@ -86,6 +86,33 @@ class Case(unittest.TestCase):
         return settings.get(trial.KEY + name)
 
 
+class Best(Case):
+    """The best ad of the search is one with no flag. The rows and the cards are invented."""
+    CARDS = [{"id": 7, "status": "todo", "when": "later"}, {"id": 3, "status": "done", "when": "now"},
+             {"id": 4, "status": "todo", "when": "now"}, {"id": 5, "status": "todo", "when": "next"}, {"id": 9, "status": "todo"}]
+    FAR = 'travel: more than you take (the ad says: "Sie reisen jede Woche.")'
+
+    def best(self, flags):
+        """flags: {the number of a card: its flags}. A card with no entry has no saved job."""
+        rows = lambda db, card: {"fit_reasons": {"flags": flags[int(card)]}} if int(card) in flags else None  # noqa: E731
+        with mock.patch.object(trial.job_cards, "row_for_card", rows):
+            return trial.best(self.CARDS)
+
+    def test_the_first_card_with_no_flag_is_taken_and_a_better_one_with_a_flag_is_named(self):
+        lines = self.best({4: [self.FAR], 5: ['remote: full (the ad says: "Alles remote.")'], 7: [], 3: []})
+        self.assertEqual(lines, [f"left out, it has a flag: job card 4: {self.FAR}", "the job of the application: job card 5"])
+
+    def test_with_a_flag_on_each_card_the_user_decides(self):
+        lines = self.best({4: [self.FAR], 5: ["relocation: Kiel (not stated in the ad)"], 7: ["travel: x"]})
+        self.assertEqual(lines[0], f"the best job card is 4, and it has a flag: {self.FAR}")
+        self.assertIn("Ask the user", lines[1])
+        self.assertEqual(len(lines), 2)
+
+    def test_no_card_of_a_search_is_an_error_that_says_what_to_do(self):
+        with self.assertRaisesRegex(trial.TrialError, "no job card"):
+            self.best({})
+
+
 class Acceptance(Case):
     def test_the_germany_person_runs_the_trial_to_its_last_screen(self):
         self.session("one", 1000)
@@ -107,26 +134,26 @@ class Acceptance(Case):
         rounds = ("The application of the trial used 500 tokens: the script check ran {} times on its documents. This one "
                   "number counts each run, also a run that failed. A normal application needs one run.")
         self.assertIn("The application of the trial used 500 tokens: the script check of an application did not run on "
-                      "its documents.", trial.end(self.pack))
+                      "its documents.", trial.end(self.pack, logs=self.logs))
         folder = os.path.join(self.my, "applications", "beispiel-logistik-lagerleiter")
         with open(os.path.join(folder, trial.verify_application.ROUNDS), "w", encoding="utf-8") as f:
             f.write('{"failed": 2}\n{"failed": 0}\n')  # the script check ran two times on the application
-        lines = trial.end(self.pack)
+        lines = trial.end(self.pack, logs=self.logs)
         self.assertIn(rounds.format(2), lines)
-        self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, setup used 1000 tokens, "
+        self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, setup used 1,000 tokens, "
                          "one search 0 (no search ran), and one application 500. That was 4% of your 5-hour limit and 1% of "
                          "your weekly limit.")
         # one sentence says what stops work and what only warns, and a value that is 0 is not in it
-        self.assertEqual(lines[1], "Limits now: work stops at 60000000 tokens in one week for the agents that read job sites "
+        self.assertEqual(lines[1], "Limits now: work stops at 60,000,000 tokens in one week for the agents that read job sites "
                          "in a browser in the weekly search; no value that only warns is set. The applications of one week "
                          "have no limit, until you set one.")
         self.assertIn("The application of the trial is one application of this week.", "\n".join(lines))
         self.assertNotIn(" 0 tokens", "\n".join(lines))
         settings.set("profile.limits.applications_week", "7")  # only the user sets this limit
         settings.set("profile.limits.week_tokens", "900000")
-        self.assertEqual(trial.fixed_text(self.pack)[1], "Limits now: work stops at 60000000 tokens in one week for the agents "
+        self.assertEqual(trial.fixed_text(self.pack)[1], "Limits now: work stops at 60,000,000 tokens in one week for the agents "
                          "that read job sites in a browser in the weekly search, and at 7 applications in one week; these "
-                         "values only warn: 900000 tokens as the aim for the searches of one week.")
+                         "values only warn: 900,000 tokens as the aim for the searches of one week.")
         settings.clear("profile.limits.applications_week")
         settings.set("profile.limits.week_tokens", "0")
         text = "\n".join(lines)
@@ -145,14 +172,16 @@ class Acceptance(Case):
         self.assertEqual(self.run_tool("limits", "accept"), 0)
         self.assertEqual(self.out.splitlines()[1:], ["Setup is finished.", trial.finished()[1]])
         self.assertEqual(trial.finished()[1], "Your next step: the step start is started: run /setup start")  # the first open point
-        self.assertEqual(trial.end(self.pack)[-2:], trial.finished())  # setup has one fixed closing line
+        self.assertEqual(trial.end(self.pack, logs=self.logs)[-2:], trial.finished())  # setup has one fixed closing line
         with mock.patch.object(trial.setup_check, "open_points", lambda steps: []):
             self.assertEqual(trial.finished()[1], "Your next step: /job-search, your first search.")
         self.assertEqual(state(), "done")
 
-    def test_the_last_screen_names_the_tokens_of_the_search_of_the_score_check_when_the_trial_had_no_search(self):
-        self.assertEqual(trial.last_search(), None)
-        for name, log in (("2030-06-01-daily", {"sources": [], "tokens": 900, "finished": "2030-06-01T10:00:00"}),
+    def test_the_last_screen_names_the_first_search_and_no_zero_of_a_later_one(self):
+        self.assertEqual(trial.first_search(), None)
+        for name, log in (("2030-05-31-daily", {"sources": [], "tokens": 700, "finished": "2030-05-31T10:00:00"}),  # before setup
+                          ("2030-06-01-daily", {"sources": [], "tokens": 0, "finished": "2030-06-01T09:00:00"}),  # it had no ad to score
+                          ("2030-06-01-daily-2", {"sources": [], "tokens": 89374, "finished": "2030-06-01T10:00:00"}),
                           ("2030-06-02-daily", {"sources": [], "tokens": 18062, "finished": "2030-06-02T10:00:00"}),
                           ("2030-06-03-daily", {"started": "2030-06-03T10:00:00"})):  # a search that was stopped
             folder = os.path.join(settings.path("runs"), name)
@@ -160,9 +189,22 @@ class Acceptance(Case):
             with open(os.path.join(folder, "pass.json"), "w", encoding="utf-8") as f:
                 json.dump(log, f)
         self.assertFalse(setup_limited.search_runs(self.pack))
-        text = trial.fixed_text(self.pack)[0]
-        self.assertIn("one search used 18062 tokens (the model calls of the newest search).", text)
+        trial._set("search", 0)  # the search of the trial found no new ad: it called no model
+        with mock.patch.object(trial.setup_state, "since", lambda: "2030-06-01T08:00:00+02:00"):
+            text = trial.fixed_text(self.pack)[0]
+        self.assertIn("one search used 89,374 tokens (your first search).", text)
         self.assertNotIn("no search ran", text)
+
+    def test_the_last_screen_names_the_jobs_to_judge_with_words_and_no_raw_command(self):
+        trial.approve(logs=self.logs)
+        self.prepared()
+        trial.mark("application", logs=self.logs)
+        self.assertNotIn("must judge", "\n".join(trial.end(self.pack, logs=self.logs)))  # no such job: no line
+        with mock.patch.object(trial.job_cards, "needs_check", lambda db: [{}]), \
+                mock.patch.object(trial.os.path, "exists", lambda path: True):
+            text = "\n".join(trial.end(self.pack, logs=self.logs))
+        self.assertIn('Jobs that you must judge: 1. Type "show the jobs to judge" to see them.', text)
+        self.assertNotIn("job_cards.py", text)
 
     def test_the_row_of_the_trial_does_not_hide_the_ad_from_a_later_search(self):
         self.prepared()
@@ -248,6 +290,7 @@ class Tokens(Case):
 
     def test_a_step_with_no_measure_never_shows_zero_of_the_limit(self):
         self.assertEqual(trial.setup_state.of_limit(12, 60), "12 of 60")
+        self.assertEqual(trial.setup_state.of_limit(259080, "60000000"), "259,080 of 60,000,000")
         self.assertEqual(trial.setup_state.of_limit(0, 60), "not measured: no record of a session of the agent program is "
                          "found. The limit of 60 cannot stop this step")
 
@@ -307,7 +350,10 @@ class Tokens(Case):
         self.session("one", 30)
         trial.mark("application", logs=self.logs)
         self.prepared()
-        self.assertIn("setup used 100 tokens, one search 70, and one application 30.", trial.end(self.pack)[0])
+        lines = trial.end(self.pack, logs=self.logs)
+        self.assertIn("setup used 100 tokens, one search 70, and one application 30.", lines[0])
+        self.assertIn("  - trial: 200", lines)  # the trial is measured before its own last screen
+        self.assertNotIn("trial", next(line for line in lines if line.startswith("  - not measured")))
 
     def test_with_no_log_the_given_number_is_saved_and_no_number_is_not_known(self):
         trial.approve(logs=self.logs)
@@ -315,8 +361,8 @@ class Tokens(Case):
         self.assertEqual(trial.mark("search", "1200", logs=self.logs), 1200)
         self.assertEqual(trial.mark("application", logs=self.logs), trial.UNKNOWN)
         self.prepared()
-        lines = trial.end(self.pack)
-        self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, one search used 1200 "
+        lines = trial.end(self.pack, logs=self.logs)
+        self.assertEqual(lines[0], "Applications are the main cost, not the search. In this trial, one search used 1,200 "
                          "tokens. Not measured: setup and one application.")  # no value of /usage: no plan share
         self.assertNotIn(trial.UNKNOWN + " tokens", "\n".join(lines))
         self.assertNotIn(trial.UNKNOWN + "%", "\n".join(lines))
@@ -326,7 +372,7 @@ class Tokens(Case):
         with mock.patch.object(trial.setup_limited, "search_runs", lambda pack: True):
             trial.mark("application", logs=self.logs)
             self.prepared()
-            lines = trial.end(self.pack)
+            lines = trial.end(self.pack, logs=self.logs)
         self.assertEqual(lines[0], "Applications are the main cost, not the search. The tokens of this trial were not measured.")
         self.assertEqual([line for line in lines if "not measured" in line], lines[:1])
         self.assertNotIn("%", "\n".join(lines))

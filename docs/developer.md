@@ -56,7 +56,7 @@ A command or a skill is a text. It tells the agent which tool to run, in which o
 
 ### The readers and the check before each request
 
-Three checks stand before a request to a job source: the first and the third for each reader, the second for the page reader. No reader goes around them.
+Three checks stand before a request to a job source: the first and the third for each reader, the second for the page reader. No reader goes around them, with one designed fallback: for a job title that its library did not reach, also after a refusal, the reader for LinkedIn runs one guest search of the same site itself.
 
 1. **The status.** `scripts/sources.py` is the one place that decides if a reader may open a host. A reader of a list (a feed, an API, an employer board, a list page, an agent in a browser) asks `may_open(items, url, reader)` first. The page reader asks `page_open(items, url)` for the page of one job: the ad page of a lead and the page of a role in the weekly check are read on each host, also when the source of that host is off or has a status for another reader type only. A host of one of the five sites and a host that is blocked for pages stay closed there. The file holds the one list of hosts that are not read, and the names of the five sites (`RESTRICTED`). No other file holds a list of hosts.
 2. **robots.txt.** The page reader asks `permitted()` of `scripts/robots.py` before each page: a list page, an ad page, the page of a role. One group of the file counts: the group for the name of the tool when the file has one, else the group for all agents. A status from 400 to 499 that is not 401 or 403 says that the host has no robots.txt. The readers of the feeds, the job APIs and the employer boards open an address with `fetch(url, robots.INTERFACE)`: robots.txt is not asked for an interface that a service makes for programs, and the log of the run says so. The same file sets the one client name of each request. With the switch of the user for the reader type pages of a source, the robots.txt of the host of that source is not asked.
@@ -146,9 +146,9 @@ A source of the reader type `api` or `pages` with none of the three fields gets 
 Such a reader is a file of `optional/restricted-sources/`. The base install imports no code of that folder: the search runs the file as a command.
 
 1. The file has the name of the source, as `RESTRICTED` of `scripts/sources.py` holds it. It has three commands: `search PACK DAYS` prints one status line as JSON, then one JSON line for each lead. `test PACK DAYS` prints the same for the test of setup: the first title only, and `conditions.TEST_JOBS` jobs at most. Setup stops it after 120 seconds. `page URL` prints the status and the text of one job page, and ends with exit 3 after a block or a refusal.
-2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal counts for its one request and has no way around it, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
+2. Each request goes through one door of `optional/restricted-sources/conditions.py`. The eight conditions are code there: no login, a refusal counts for its one request and the door asks for it in no other way, no proxy, a least wait between two requests, own use only, the status stays true, an honest client name, no contact data behind a puzzle.
 3. Add one file to `optional/restricted-sources/entries/`: the source entry that setup writes into the sources file of the user. `"default": true` makes the reader on by default.
-4. Add the fixed text of the source to `optional/restricted-sources/texts.json`. Setup shows it with the reader.
+4. Add the fixed text of the source to `optional/restricted-sources/texts.json`. Setup shows it when the user types "show the terms".
 5. Write the tests in the same folder, on invented data. `scripts/run_tests.py` runs them when the folder is there.
 6. `optional/restricted-sources/README.md` holds the rules of the folder and the state of each reader.
 

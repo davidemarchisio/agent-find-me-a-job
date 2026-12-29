@@ -6,7 +6,11 @@ first part is the library of the script reader (script_reader.py), with the ad t
 same call as for Indeed and Glassdoor. The second part is the guest search of this file. It
 runs only for the titles that the library did not reach: the library is not installed, it
 knows no country of the pack, the site refused that search, or the library reported an
-error. The third part reads the ad text of each job that has none, one request for each job,
+error. So a title that the library read is not asked a second time. This is the designed
+fallback of this one reader: also after a refusal in the library, a title gets one guest
+search of the same site. The library reads the same public job search with the client name
+of a browser; the guest search sends a request of its own with the client name of this
+system. The third part reads the ad text of each job that has none, one request for each job,
 through the door of this reader and at least conditions.SLOW seconds apart.
 
 Commands: linkedin.py search PACK DAYS    one status line as JSON {"status", "error"}, then one

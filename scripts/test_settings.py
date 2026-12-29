@@ -112,6 +112,56 @@ class SettingsTest(unittest.TestCase):
         del os.environ[settings.VARIABLE]
         self.assertEqual(settings.path("my"), os.path.join(ROOT, "my"))
 
+    def test_one_command_prints_the_full_path_of_the_personal_folder_and_no_text_prints_the_environment(self):
+        self.assertEqual(self.run_cli("folder").stdout, self.my + "\n")
+        del os.environ[settings.VARIABLE]
+        self.assertEqual(self.run_cli("folder").stdout, os.path.join(ROOT, "my") + "\n")
+        for name in (".claude/setup-text.md", "AGENTS.md"):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("`python3 scripts/settings.py folder` prints its full path", text, name)
+            self.assertIn("Never print the environment (`env`, `printenv`): it holds secrets", text, name)
+
+    def test_a_path_that_starts_with_my_names_the_personal_folder_wherever_it_is(self):
+        for given, wanted in (("my/documents/cv.txt", os.path.join(self.my, "documents", "cv.txt")),
+                              ("./my/cv.tex", os.path.join(self.my, "cv.tex")), ("my", self.my), ("my/", self.my),
+                              (os.path.join(self.my, "cv.tex"), os.path.join(self.my, "cv.tex")),
+                              ("mystery/x", "mystery/x"), ("my/../x", "my/../x"), ("examples/my/x", "examples/my/x"), ("", "")):
+            self.assertEqual(settings.given(given), wanted, given)
+
+    def test_each_tool_that_reads_a_file_takes_both_forms_of_its_path(self):
+        shutil.rmtree(self.my)
+        shutil.copytree(os.path.join(ROOT, "examples", "person-de"), self.my)
+        folder = "applications/beispiel-logistik-lagerleiter"
+        with open(os.path.join(self.my, folder, "cv.pdf"), "w", encoding="utf-8") as f:
+            f.write("x")
+        # Each path below is there in the personal folder only, so a tool that looks in the repo does not find it.
+        for before, name, after in (
+                (("setup_cv.py", "text"), "documents/cv.txt", ()),
+                (("text_script.py",), f"{folder}/ad.md", ()),
+                (("job_guard.py", "--in"), f"{folder}/ad.md", ("--text",)),
+                (("outreach.py", "check", "first"), "outreach/2026-03-02-beispiel-logistik-first.md", ()),
+                (("career_sources.py", "add", "other"), f"{folder}/ad.md", ()),
+                (("latex_build.py", "named"), folder, ("--company", "Beispiel", "--role", "Lagerleiter"))):
+            done = [subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", before[0]), *before[1:], place, *after],
+                                   capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                    for place in (os.path.join(self.my, name), "my/" + name)]
+            self.assertEqual(done[0].returncode, 0, (before, done[0].stderr))
+            self.assertEqual((done[1].returncode, done[1].stdout), (0, done[0].stdout), (before, done[1].stderr))
+
+    def test_the_help_and_the_refusal_give_the_form_of_a_map_value(self):
+        form = "settings.py set region.<pack>.city_names.Vienna Wien"
+        done = subprocess.run([sys.executable, "-B", SCRIPT, "--help"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(form, done.stdout)
+        done = subprocess.run([sys.executable, "-B", SCRIPT, "set", "region.north.city_names", '{"Vienna": "Wien"}'],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("set one entry at a time: settings.py set region.north.city_names.<name> <value>", done.stderr)
+        self.assertNotIn("Vienna", done.stderr)  # no message holds a value
+        settings.set("region.north.city_names.Vienna", "Wien")
+        self.assertEqual(settings.get("region.north.city_names"), {"Vienna": "Wien"})
+
     def test_path_refuses_an_unknown_name_and_a_bad_pack(self):
         for args in (("unknown",), ("region",), ("region", "../de"), ("region", "")):
             with self.assertRaises(settings.SettingsError):

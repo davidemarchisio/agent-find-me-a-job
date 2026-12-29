@@ -1,11 +1,11 @@
 {
  "format": 1,
- "about": "The fixed texts of the readers of the five sources. Setup shows the text of a source with its reader: the reader is on by default, and the user can switch it off. The texts report what the terms say and what happens in practice. They are not legal advice.",
+ "about": "The fixed texts of the readers of the five sources. Setup shows them when the user types show the terms, and before a reader is switched on again. The readers are on by default, and the user can switch each off. The texts report what the terms say and what happens in practice. They are not legal advice.",
  "state": "tested live on 2026-12-26",
  "sources": {
   "linkedin": {
    "name": "LinkedIn",
-   "text": "LinkedIn's terms forbid software that copies its pages, and this includes scripts and AI agents. This reader is on by default, and you can switch it off. It uses no login: it reads the public job search that LinkedIn shows to visitors. It asks a library first, which sends the client name of a browser; for a job title that the library did not reach, it reads the same search itself. It then reads the ad text of each job that has none, one slow request for each job. In practice LinkedIn refuses some requests of a client; the reader leaves such a request out and goes on, so on some days it gives fewer ads or ads with no ad text. We found no case of a legal step against a person who read job ads for their own search. Never give this system your LinkedIn login: LinkedIn restricts accounts that use automated tools, and that is the one real loss you can have."
+   "text": "LinkedIn's terms forbid software that copies its pages, and this includes scripts and AI agents. This reader is on by default, and you can switch it off. It uses no login: it reads the public job search that LinkedIn shows to visitors. It asks a library first, which sends the client name of a browser; for a job title that the library did not reach, also when LinkedIn refused it, the reader runs one guest search of the same site itself, with the client name of this system. It then reads the ad text of each job that has none, one slow request for each job. In practice LinkedIn refuses some requests of a client; the reader leaves such a request out and goes on, so on some days it gives fewer ads or ads with no ad text. We found no case of a legal step against a person who read job ads for their own search. Never give this system your LinkedIn login: LinkedIn restricts accounts that use automated tools, and that is the one real loss you can have."
   },
   "indeed": {
    "name": "Indeed",

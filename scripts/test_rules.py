@@ -298,6 +298,21 @@ class RulesTest(unittest.TestCase):
         self.assertIn("my/rules.md", sections[-1])
         self.assertNotIn("my/rules.md", "".join(sections[1:-1]))
 
+    def test_a_refusal_is_final_for_its_address_and_one_reader_has_a_named_fallback(self):
+        part = next(s for s in re.split(r"(?m)^## ", read("AGENTS.md")) if s.startswith("6. "))
+        for words in ("A refusal is final for its address", "try no other tool, no other client name and no other way",
+                      "One reader has a second way, by design: the reader for LinkedIn.",
+                      "also after a refusal, it runs one guest search of the same site itself, with the client name of this system",
+                      "No other reader asks for a search in a second way, and you add none."):
+            self.assertIn(words, part)
+        # Each text of the readers names that fallback, and none says that there is no second way at all.
+        for name in ("GLOSSARY.md", "README.md", "docs/developer.md", "docs/sources-and-regions.md", "docs/when-a-step-fails.md"):
+            with self.subTest(file=name):
+                self.assertRegex(read(name), r"[^\n]*also (?:after|when)[^\n]*refus[^\n]*one guest search of the same site")
+        for name in ("AGENTS.md", "GLOSSARY.md", "README.md", "docs/developer.md", "docs/sources-and-regions.md"):
+            for old in ("no way around a refusal", "has no way around it", "nothing goes around it"):
+                self.assertNotIn(old, read(name), name)
+
     def test_the_system_does_not_change_the_setup_of_the_agent_program_of_the_user(self):
         # The settings file of the system holds its two hooks and nothing else: no switch of the memory,
         # no permission rule, no plugin, no environment value.

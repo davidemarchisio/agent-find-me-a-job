@@ -3,9 +3,9 @@ name: job-search
 description: >-
   Run the job search of the user after setup, and save a job that the user
   gives. Use it when the user asks for a search ("search for jobs", "run the
-  daily search", "run the weekly search", "find new jobs"), and when the user
-  gives one job to check or to add: the employer and the title, a link, or
-  the text of an ad. Not for setup, and not for the documents of an
+  daily search", "run the weekly search", "find new jobs"), when the user says
+  "show the jobs to judge", and when the user gives one job to check or to
+  add: the employer and the title, a link, or the text of an ad. Not for setup, and not for the documents of an
   application.
 ---
 
@@ -71,7 +71,7 @@ Tell the user these parts, in this order. Leave out a part that is empty. Each r
 
    Take each value from the row. A value that the row does not hold is "not named": never fill it from memory or from a page. With no new card, say so, and give the count of the line "Open jobs".
 5. **The cards that come back.** After each search, run `python3 scripts/job_cards.py send-after`. A job card that a company spacing limit held back is in the horizon "later", and its note says "send after" and a day. When that day has passed, the command moves the card to "now" or to "next", as its fit says. Show each line that it prints: the number of the card, and its new horizon. Ask no question for this change. It is the only change of a horizon that you make with no word of the user.
-6. **The jobs that you must judge.** When the count "Jobs that you must judge" of the report is not 0, run `python3 scripts/job_cards.py needs-check` and show each role: the employer, the title, the link, and the reason (`flag` or `drop_reason`). These are ads with a hard requirement in a text that the check for instructions flagged, which can be a false alarm, ads whose title names a level that the user excluded while no sentence of the ad shows the level, and ads whose score failed two times. No search scores them again: the user reads each ad and decides.
+6. **The jobs that you must judge.** When the count "Jobs that you must judge" of the report is not 0, and when the user types "show the jobs to judge" (then do only this step, with no search), run `python3 scripts/job_cards.py needs-check` and show each role: the employer, the title, the link, and the reason (`flag` or `drop_reason`). These are ads with a hard requirement in a text that the check for instructions flagged, which can be a false alarm, ads whose title names a level that the user excluded while no sentence of the ad shows the level, and ads whose score failed two times. No search scores them again: the user reads each ad and decides.
 
 When the user asks about one job (why it has its score, why it was dropped, why it is not on the board), run `python3 scripts/job_cards.py jobs <words>` with words of the employer or the title: it prints each saved job with its number. Then run `python3 scripts/job_cards.py show --job <number>`, or `python3 scripts/job_cards.py show <card number>`. It prints the score with its five parts and its reasons, the flags, the reason of the drop and the text of the ad. Answer from that text. Never read the file of the search database yourself.
 7. **The sources to test again.** Each name in `test_again` gave no ad in the last searches. Say that `/setup sources` tests it again.

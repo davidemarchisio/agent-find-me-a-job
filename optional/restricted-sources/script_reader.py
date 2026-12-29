@@ -36,11 +36,12 @@ hours, and the ad texts on. The library sends the requests itself, so they do no
 a door of conditions.py. The eight conditions hold here in this way:
 1. No login. The library gets the options of OPTIONS and no other. None of them carries a
    login, a cookie or a session, and conditions.check_options() reads each name.
-2. A refusal is not passed around, and it does not end the search. When the library reports
+2. This file asks for a refused search in no other way, and a refusal does not end the search. When the library reports
    a refusal for a list (status 401, 403 or 429), that title is left out and the next title
    is asked. The same call is not made a second time. A refusal for one ad text leaves that
    job with no ad text. A refusal stops no source for the day, and a search has no limit of
-   the day: the next search asks again.
+   the day: the next search asks again. linkedin.py has a second way: also after a refusal here,
+   it runs one guest search of the same site for that title.
 3. No proxy. The proxy option of the library is never passed, and check_options() refuses it.
    The library would also read a proxy from the environment: search() removes these variables
    first, so each request goes direct. No certificate file and no client name is passed.

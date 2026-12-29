@@ -885,6 +885,48 @@ class Pay(Case):
         self.assertEqual(json.loads(row["fit_reasons"])["flags"],
                          ['pay: just below your lowest pay (the ad says: "2.800 EUR im Monat")'])
 
+    def test_an_ad_that_states_only_a_lowest_pay_is_kept_with_a_flag(self):
+        # The lowest pay is 42000 a year. 14 payments of 2535 are 35490, more than 10 percent below it: but it is no top.
+        stated = "ab EUR 2.535 im Monat"
+        jd = f"Teamleitung Lager. Wir bieten {stated}, je nach Erfahrung mehr."
+        quote = {"quote": f"Wir bieten {stated}", "why": "the pay is too low"}
+        for wrong in ({"pay_top": 35490}, {"pay_lowest": 35490}, {}):  # the amount as a top, the right name, no amount
+            self.set("delete from jobs")
+            asked = []
+
+            def scorer(jds):  # the first answer drops the job, and it is refused; the one more try scores it
+                asked.append(len(jds))
+                keep = {**answer(), "pay_lowest": 35490, "card": {"contact": "", "pay": stated, "relocation": ""}}
+                return [{"hard_requirement": {**quote, **wrong}} if len(asked) == 1 else keep for _ in jds]
+            cards = self.run_pass([src("s", [lead(title="Teamleitung Lager", jd=jd)])], scorer)
+            self.assertEqual((titles(cards), asked), (["Teamleitung Lager"], [1, 1]), wrong)
+            self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["flags"],
+                             ['pay: the ad states only a lowest pay, and it is below yours (the ad says: "ab EUR 2.535 im Monat")'])
+
+    def test_a_hard_requirement_with_a_lowest_amount_that_is_no_pay_drops_the_job(self):
+        # the user has a lowest pay: an amount after "at least" is a pay only when the sentence speaks of money
+        for quote, why in (("at least 1000 hours of SAP experience", "the person never worked with SAP"),
+                           ("mindestens 2.000 Stunden Erfahrung als Kranfahrer", "no work with a crane")):
+            for more in ({}, {"pay_lowest": 35490}):  # the scorer can also name the lowest pay of the same ad
+                self.set("delete from jobs")
+                jd = f"Lagerleiter. You need {quote}. Wir bieten ab EUR 2.535 im Monat."
+                cards = self.run_pass([src("s", [lead(jd=jd)])],
+                                      each(lambda jd: {"hard_requirement": {"quote": quote, "why": why, **more}}))
+                self.assertEqual((cards, self.rows()[0]["status"]), ([], "dropped"), (quote, more))
+        for quote, why in (("Wir bieten ab € 2.535 im Monat", "too low"), ("Wir bieten ab 2.535 im Monat", "The pay is too low.")):
+            self.assertIn("lowest pay", job_pass.verify({"hard_requirement": {"quote": quote, "why": why}}, f"Lager. {quote}."), quote)
+
+    def test_a_lowest_pay_over_the_floor_gets_no_flag_and_a_range_still_has_a_top(self):
+        jd = "Teamleitung Lager. Wir bieten mindestens 45.000 EUR im Jahr."
+        keep = {**answer(), "pay_lowest": 45000, "card": {"contact": "", "pay": "mindestens 45.000 EUR", "relocation": ""}}
+        self.run_pass([src("s", [lead(jd=jd)])], each(lambda jd: keep))
+        self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["flags"], [])
+        self.set("delete from jobs")
+        jd = "Teamleitung Lager. Wir bieten ab 28.000 bis 36.000 EUR im Jahr."
+        hard = {"quote": "Wir bieten ab 28.000 bis 36.000 EUR im Jahr", "why": "the pay is too low", "pay_top": 36000, "pay_lowest": 28000}
+        self.run_pass([src("s", [lead(jd=jd)])], each(lambda jd: {"hard_requirement": hard}))
+        self.assertEqual(self.rows()[0]["status"], "dropped")
+
     def test_a_pay_over_the_floor_and_no_stated_pay_keep_the_card(self):
         jd = "Lagerleiter. Gehalt: 52.000 EUR im Jahr."
         cards = self.run_pass([src("s", [lead(jd=jd)])], PayScorer("52.000 EUR im Jahr"))
@@ -936,6 +978,51 @@ class Places(Case):
         cards = self.run_pass([src("s", [lead(location="Lyon"), lead(location="Ulm")])], each(one))
         self.assertEqual([c["location"] for c in cards], ["Ulm"])
         self.assertEqual({r["location"]: r["status"] for r in self.rows()}, {"Lyon": "dropped", "Ulm": "open"})
+
+
+class PlaceAndTravel(Case):
+    """The user wants one town, and remote work in the country. The saved answer names the most travel."""
+    JD = "Lagerleiter. Sie führen das Lager. Sie reisen jede Woche in ganz Deutschland. Diese Stelle ist zu 100 Prozent remote."
+
+    def setUp(self):
+        super().setUp()
+        make_person(self, {"places": ["Ulm", "remote within Germany"], "form_answers": {"travel": "Ich reise höchstens 10 Prozent"}},
+                    files=[("search/title-list.json", '{"tracks": {}}')])
+
+    def one(self, source="s", location="24103 Kiel", **more):
+        self.set("delete from jobs")
+        cards = self.run_pass([src(source, [lead(jd=self.JD, location=location)])], each(lambda jd: {**answer(89), **more}))
+        row = self.rows()[0]
+        return [(c["fit"], c["horizon"]) for c in cards], row, json.loads(row["fit_reasons"] or "{}").get("flags")
+
+    def test_a_job_in_another_town_gets_no_high_score_from_an_answer_that_names_no_place_of_the_user(self):
+        for place in ({"fits": "inside", "near": ""}, {"fits": "inside", "near": "Germany"}, {"fits": "unclear"}):
+            cards, _, flags = self.one(place=place)
+            self.assertEqual((cards, flags), ([(59, "later")],
+                             ['place: perhaps outside your places (the ad says: "Location of the role: 24103 Kiel")']), place)
+
+    def test_a_job_that_the_scorer_and_the_place_field_put_outside_is_dropped_also_with_a_short_quote(self):
+        cards, row, _ = self.one(place={"fits": "outside", "quote": "Kiel"})
+        self.assertEqual((cards, row["status"], row["fit"]), ([], "dropped", None))
+        self.assertEqual(row["drop_reason"], "place: Location of the role: 24103 Kiel | outside the places that the user named")
+
+    def test_a_town_around_a_place_of_the_user_a_remote_job_and_a_job_by_hand_keep_their_score(self):
+        remote = {"fits": "inside", "remote": "full", "quote": "Diese Stelle ist zu 100 Prozent remote."}
+        for more in ({"place": {"fits": "inside", "near": "Ulm"}, "location": "Blaustein"}, {"place": remote},
+                     {"place": {"fits": "inside"}, "location": "89073 Ulm"}, {"place": {"fits": "inside"}, "source": job_pass.HAND}):
+            cards, _, flags = self.one(**more)
+            self.assertEqual(cards, [(89, "now")], more)
+            self.assertNotIn("outside", " ".join(flags))
+
+    def test_a_job_with_more_travel_than_the_user_takes_gets_a_flag_and_a_lower_score(self):
+        more = {"fits": "more", "quote": "Sie reisen jede Woche in ganz Deutschland."}
+        cards, _, flags = self.one(location="Ulm", travel=more)
+        self.assertEqual((cards, flags), ([(59, "later")],
+                         ['travel: more than you take (the ad says: "Sie reisen jede Woche in ganz Deutschland.")']))
+        for travel in ({**more, "quote": "Sie fliegen jede Woche zum Mond."}, {**more, "fits": "within"}, "more"):
+            self.assertEqual(self.one(location="Ulm", travel=travel)[::2], ([(89, "now")], []), travel)
+        make_person(self, {"places": ["Ulm"], "form_answers": {}}, files=[("search/title-list.json", '{"tracks": {}}')])
+        self.assertEqual(self.one(location="Ulm", travel=more)[::2], ([(89, "now")], []))  # no answer about travel
 
 
 class Cap(Case):

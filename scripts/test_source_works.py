@@ -89,6 +89,16 @@ class Rule(unittest.TestCase):
             result = test(items, check=check, **more)
             self.assertEqual((result["state"], result["why"], result["own_titles"]), ("fails", why, False))
 
+    def test_a_search_word_in_the_path_of_the_address_is_compared_without_the_word(self):
+        for address, link in (("http://board-one/jobs/{q}", "http://board-one/jobs/lager-logistik"),
+                              ("http://board-one/jobs/{q}/", "http://board-one/jobs/lager/"),
+                              ("http://board-one/jobs-{q}.html?page=1", "http://board-one/jobs-koch.html?page=3"),
+                              ("http://board-one/search?q={q}", "http://board-one/search?q=koch")):
+            self.assertTrue(source_works.from_links(address, ["http://board-one/about", link]), address)
+        for link in ("http://board-one/jobs", "http://board-one/jobs/", "http://board-one/stellen/lager", "http://board-two/jobs/lager",
+                     "http://board-one/jobs/lager/wien", "https://board-one/jobs/lager", "http://board-one/jobs/lager?page=2"):
+            self.assertFalse(source_works.from_links("http://board-one/jobs/{q}", [link]), link)
+
     def test_an_ad_with_no_mark_does_not_fit(self):
         items = ads(2)
         del items[0]["in_region"], items[1]["for_job"]

@@ -205,7 +205,7 @@ def lines(report):
     if report["open_no_card"]:
         out.append(f"open roles with no job card: {report['open_no_card']}. The next search makes their cards: {SEARCH}")
     if report["needs_check"] + report["score_failed"]:
-        out.append("The roles to judge by hand: python3 scripts/job_cards.py needs-check")
+        out.append(job_cards.to_judge(report["needs_check"] + report["score_failed"]))
     return out + ([report["stop"]] if report["stop"] else [])
 
 

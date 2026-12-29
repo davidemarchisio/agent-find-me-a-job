@@ -151,7 +151,7 @@ A service of another company that reads a list page in place of the local page r
 _Not_: proxy, remote reader
 
 **Block**:
-The refusal of a site: a 401, a 403, a 429, a login page or a page with a bot check. A block is a "no" for that one request: the reader leaves the request out and asks the next one, and nothing goes around it.
+The refusal of a site: a 401, a 403, a 429, a login page or a page with a bot check. A block is a "no" for that one request: the reader leaves the request out and asks the next one. One reader has a second way: for a job title that its library did not reach, also after a refusal, the reader for LinkedIn runs one guest search of the same site.
 _Not_: ban, rate limit
 
 **Search agent**:
