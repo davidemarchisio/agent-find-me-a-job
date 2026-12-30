@@ -260,14 +260,23 @@ France Travail is not one of the five. Its API is not open to a private person, 
 
 ## Licence
 
-The licence of this repo is the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International licence (CC BY-NC-SA 4.0). The file `LICENSE` holds the full text. That file is not in the repo yet. The licence permits no commercial use.
+The licence of this repo is the PolyForm Noncommercial License 1.0.0. The file `LICENSE` holds the full text, and its first line names the owner. In short:
 
-The licensor gives two extra permissions. They are separate from the licence, as its section 7(b) permits. They restrict nothing.
+- You may use, change and share this repo for each purpose that is not commercial.
+- You may not sell it, and you may not use it in a paid product or for a paid service.
+- When you share it or a part of it, give the text of the licence, or its link, and the line "Required Notice" with it.
+- There is no warranty.
+
+The short form explains, and the file `LICENSE` counts. You want to use this repo for a commercial purpose? You need a separate licence from the owner: ask first.
+
+The owner gives two extra permissions. They are in addition to the licence. They restrict nothing.
 
 1. **Your own job search is non-commercial use.** You may use this repo to search for a job and to apply for a job for yourself, also when the job pays you.
 2. **Your documents are yours.** A CV or a letter that you make with this repo belongs to you. You owe no credit for it, and it is not under the licence of this repo.
 
 Some files of this repo are third-party code under the MIT licence. They are outside the licence of this repo. `THIRD-PARTY.md` names each file and holds its notice.
+
+You want to send a change? By sending it you give the owner the right to use and re-license it. `CONTRIBUTING.md` holds the full terms.
 
 ## Labour law: Germany only
 

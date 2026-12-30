@@ -18,13 +18,15 @@ Three kinds of check:
   compared after folding: case, spaces, punctuation, accents and LaTeX commands
   are removed. A fact and a short string are compared as whole words. A number
   is compared as digits: a letter between two digits ends it, a space, a sign or a
-  line end does not. This check has no exception. An entry with a kind that
-  starts with "generic." is skipped: the builder of the list marks a generic word
-  so, and the owner reads these marks.
+  line end does not. An entry with a kind that starts with "generic." is skipped:
+  the builder of the list marks a generic word so, and the owner reads these marks.
 - The reader strings of the restricted sources. They are in the exception list.
 - Patterns: each email, phone number, domain, company and person name must be in
   the file of invented values or in the list of public names. A task number, a
   label ID, a GitHub noreply address and a long mixed token are refused.
+
+One kind of file has no check of its content: a file that the exception list pins by its
+path and by the SHA-256 of all its bytes, such as LICENSE. One changed byte ends this.
 
 Limits: a company is found by its legal form and a person name by a title before
 it. Any other name is found only when the search list holds it.
@@ -33,6 +35,7 @@ The output never holds a value of a list or a found value. A finding names the
 file, the line when it is known, and the kind. So a file name that holds a value
 is printed as the name of the file.
 """
+import hashlib
 import io
 import json
 import re
@@ -149,6 +152,7 @@ class Scan:
         self.search = search
         self.readers = [fold(value) for value in rules["reader_strings"]]
         self.exceptions = rules["exceptions"]
+        self.pinned = rules.get("pinned_files", {})  # path: SHA-256 of the whole file
         raw = set(strings(invented))
         for entry in public["names"]:
             raw.update([entry["name"], *entry["values"]])
@@ -168,6 +172,8 @@ class Scan:
         self.findings[f"refused: {label}: {what}"] = True
 
     def excused(self, path, check, value=None):
+        if path == RULES and value in self.pinned.values():
+            return True
         if path == RULES and any(value in entry.get("values", ()) for entry in self.exceptions):
             return True  # the exception list may hold the values that it excuses
         for entry in self.exceptions:
@@ -334,6 +340,8 @@ class Scan:
             blob = git("cat-file", "blob", sha)
             if blob.returncode:
                 self.refuse(label, "cannot be read")
+            elif mode != "120000" and path in self.pinned and self.pinned[path] == hashlib.sha256(blob.stdout).hexdigest():
+                continue  # the owner approved exactly these bytes
             elif mode == "120000":
                 self.text(f"{label} (symlink target)", path, decode(blob.stdout), lines=False)
             else:

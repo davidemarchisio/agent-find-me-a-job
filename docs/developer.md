@@ -177,7 +177,7 @@ Tests that keep the texts true:
 | `scripts/test_rules.py` | The texts of the commands, the skills and the agents |
 | `scripts/test_fixed_values.py` | No shared file holds a fixed path, a user name, a port, a device ID or a browser name |
 | `scripts/test_writes.py` | A command writes only to the named places of `scripts/write-places.json` |
-| `scripts/test_licence.py` | The third-party notices and the two permissions of the README |
+| `scripts/test_licence.py` | The licence text, the terms for a change of another person, the third-party notices and the two permissions of the README |
 | `scripts/test_example.py` | The example persons |
 
 ## The block on a write of a session
@@ -203,9 +203,11 @@ The hooks are in `.githooks/`. `python3 scripts/setup_computer.py hooks` turns t
 
 **The scan** (`scripts/scan.py`) has three kinds of check:
 
-- **The private search list**, when a local git setting names it. The list is a file of the owner of a clone, outside the repo. A string is compared after folding: case, spaces, punctuation and accents are removed. This check has no exception. Never print the path of the list or a value of it, and never write one into a file, a commit or a note.
+- **The private search list**, when a local git setting names it. The list is a file of the owner of a clone, outside the repo. A string is compared after folding: case, spaces, punctuation and accents are removed. Never print the path of the list or a value of it, and never write one into a file, a commit or a note.
 - **The reader strings** of the five sites. They are in `scripts/scan-exceptions.json`, and only the excused files hold them.
 - **Patterns.** Each email, phone number, domain, company and person name must be in `examples/invented-values.json` or in `scripts/public-names.json`. A task number, a label ID and a long mixed token are refused.
+
+One file has no check of its content: `LICENSE`, because its first line names the owner. `pinned_files` of `scripts/scan-exceptions.json` names it by its path and by the SHA-256 of all its bytes. After a change of `LICENSE`, the owner approves the new hash.
 
 The output of the scan never holds a value. A finding names the file, the line when it is known, and the kind.
 

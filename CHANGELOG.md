@@ -8,6 +8,11 @@ Each entry has the date, the changes, and the line "What you must do". Take a ne
 
 With this version, the agent fills forms with no browser extension and in Firefox, and OpenCode can do more of the work. It also repairs the 10 small faults that the version 2026-12-29 named as open. Each repair has an automatic test. **No practice run has checked them**, and no practice run has checked the last repairs of the version 2026-12-29. `docs/states.md` says what was tested and what was not.
 
+### The licence
+
+- The licence of this repo is now the PolyForm Noncommercial License 1.0.0, and the file `LICENSE` holds its text. Before, the README named CC BY-NC-SA 4.0. For you as a user the aim stays the same: your own job search is permitted, your CVs and letters belong to you, and nobody sells the system.
+- You want to send a change? `CONTRIBUTING.md` says which rights you give with it.
+
 ### The forms and the browsers
 
 - You use an agent program that has no browser extension, such as OpenCode? Setup asks nothing about an extension any more. The job browser opens, you sign in there one time to each portal, and one test proves that the agent can fill a form. With Claude Code, the browser extension stays the first way.

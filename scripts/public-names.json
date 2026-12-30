@@ -426,12 +426,20 @@
       "link": "https://www.debian.org/"
     },
     {
+      "name": "PolyForm Project",
+      "kind": "licence address",
+      "values": [
+        "polyformproject.org",
+        "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5"
+      ],
+      "link": "https://polyformproject.org/licenses/noncommercial/1.0.0"
+    },
+    {
       "name": "Creative Commons",
       "kind": "reference",
       "values": [
         "creativecommons.org",
-        "wiki.creativecommons.org",
-        "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd"
+        "wiki.creativecommons.org"
       ],
       "link": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
     },

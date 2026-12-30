@@ -1,7 +1,10 @@
 {
   "format": 1,
-  "about": "The one exception list of the scan (scripts/scan.py), and the reader strings that the base install never needs. An entry excuses the named checks for one file, or for one folder when the path ends with a slash. With \"section\" it excuses one section of a Markdown file. With \"values\" it excuses these values only. An entry with an empty path, an empty section or an empty value list excuses nothing: the ticket that adds the file fills it in. The check with the private search list has no exception. The scan fails everywhere else.",
+  "about": "The one exception list of the scan (scripts/scan.py), and the reader strings that the base install never needs. An entry excuses the named checks for one file, or for one folder when the path ends with a slash. With \"section\" it excuses one section of a Markdown file. With \"values\" it excuses these values only. An entry with an empty path, an empty section or an empty value list excuses nothing: the ticket that adds the file fills it in. \"pinned_files\" names a public legal text by its path and by the SHA-256 of the whole file: the scan does not read the content of this one file, and one changed letter ends the exception. The check with the private search list has no other exception. The scan fails everywhere else.",
   "reader_strings": ["jobs-guest", "jobboerse-jobsuche", "apis.indeed.com", "jobspy"],
+  "pinned_files": {
+    "LICENSE": "54a12d0d675fe0e66fc8435050a2354ba0ec992b85dcb1b319ec262c227f9a4b"
+  },
   "exceptions": [
     {
       "path": "optional/restricted-sources/",

@@ -9,9 +9,11 @@
 !/INSTALL-FOR-AGENTS.md
 !/README.md
 !/LICENSE
+!/CONTRIBUTING.md
 !/THIRD-PARTY.md
 !/CHANGELOG.md
 !/.githooks/
+!/.github/
 !/.claude/
 # Setup writes this file on the computer of the user. It is never shared.
 .claude/settings.local.json

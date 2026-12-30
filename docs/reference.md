@@ -659,7 +659,7 @@ The board commands: `add`, `list`, `ready`, `show`, `claim`, `move`, `done`, `bl
 
 ### `scripts/board.js`
 
-Third-party code (MIT, see `THIRD-PARTY.md`): the board itself. Run it through its launcher, `scripts/board.py`.
+The board itself, a changed copy of another repo of the owner (see `THIRD-PARTY.md`). Run it through its launcher, `scripts/board.py`.
 
 ## Labour law, for Germany only
 

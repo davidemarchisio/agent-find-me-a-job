@@ -124,7 +124,6 @@ The notice before the two costly steps gives a size for the case of the user. Fo
 | A photo on a CV | Setup saves your answer. This version puts no photo on a CV by itself |
 | A key for the Adzuna reader, and the connector of Indeed | Setup asks for no key and offers no connector. The connector is a way by hand |
 | A reader for France Travail | Its website is a source like any other. Its alert emails are read like the others |
-| The file `LICENSE` | `README.md` names the licence. The file with its full text is not in the repo yet: `scripts/test_licence.py` skips its check until the file is there |
 | A release tool in the repo | The release commit of the build was made by a script outside the repo |
 | A copy of a file for OpenCode | OpenCode reads `AGENTS.md` and the skills by itself |
 

@@ -4,12 +4,13 @@
 Run: python3 scripts/test_licence.py
 """
 import hashlib
+import json
 import os
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The text at creativecommons.org/licenses/by-nc-sa/4.0/legalcode.txt, read on 2026-12-25.
-CC_SHA256 = "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd"
+# The official text of the PolyForm Noncommercial License 1.0.0, read on 2026-12-30.
+TEXT_SHA256 = "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5"
 LICENCES = {"scripts/LICENSE-ai-job-search"}  # a notice file needs no notice line
 # A copy of a file of the owner of this repo is no third-party code. This one names an editor extension only.
 OWN = {".vscode/extensions.json"}
@@ -27,9 +28,22 @@ def copied():
 
 
 class Licence(unittest.TestCase):
-    @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "LICENSE")), "LICENSE is not in the repo yet")
-    def test_licence_is_the_text_of_the_source(self):
-        self.assertEqual(hashlib.sha256(read("LICENSE", "rb")).hexdigest(), CC_SHA256)
+    def test_licence_is_the_notice_of_the_owner_and_the_text_of_the_source(self):
+        notice, _, text = read("LICENSE", "rb").partition(b"\n\n")
+        self.assertRegex(notice.decode(), r"\ARequired Notice: Copyright \d{4} [^\n]+\Z")
+        self.assertEqual(hashlib.sha256(text).hexdigest(), TEXT_SHA256)
+
+    def test_the_scan_pins_this_licence_file_and_no_other_file(self):
+        pinned = json.loads(read("scripts/scan-exceptions.json"))["pinned_files"]
+        self.assertEqual(pinned, {"LICENSE": hashlib.sha256(read("LICENSE", "rb")).hexdigest()})
+
+    def test_a_change_of_another_person_gives_the_owner_the_rights(self):
+        text = read("CONTRIBUTING.md")
+        for words in ("By sending a pull request you give the owner the right to use and re-license your change.",
+                      "in a commit that you push", "share and sell your change", "under any other terms", "irrevocable"):
+            self.assertIn(words, text)
+        self.assertIn("`CONTRIBUTING.md`", read(".github/pull_request_template.md"))
+        self.assertIn("`CONTRIBUTING.md`", read("README.md"))
 
     def test_third_party_file_names_each_copied_file(self):
         text = read("THIRD-PARTY.md")
@@ -37,6 +51,12 @@ class Licence(unittest.TestCase):
         self.assertTrue(files)
         for path in files:
             self.assertIn(f"`{path}`", text, path)
+
+    def test_third_party_file_names_the_two_board_files_of_the_owner(self):
+        part = read("THIRD-PARTY.md").split("## Not third-party", 1)[1]
+        for path in ("scripts/board.js", "scripts/board.html"):
+            self.assertIn(f"`{path}`", part)
+            self.assertIn("THIRD-PARTY.md", "\n".join(read(path).splitlines()[:3]))
 
     def test_each_copied_file_has_its_notice_line(self):
         for path in copied():
@@ -52,7 +72,7 @@ class Licence(unittest.TestCase):
 
     def test_readme_holds_the_two_permissions(self):
         text = read("README.md")
-        for words in ("CC BY-NC-SA 4.0", "7(b)", "They restrict nothing.",
+        for words in ("PolyForm Noncommercial License 1.0.0", "They restrict nothing.",
                       "**Your own job search is non-commercial use.**",
                       "You owe no credit for it, and it is not under the licence of this repo."):
             self.assertIn(words, text)

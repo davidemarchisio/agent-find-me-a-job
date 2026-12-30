@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The task board of the job search: one JSON file, one CLI, one page. No dependencies.
-// A changed copy of the file board.js of a task board for agents (MIT): see THIRD-PARTY.md.
+// A changed copy of the file board.js of a task board of the owner of this repo: see THIRD-PARTY.md.
 // Run it through its launcher, scripts/board.py: the launcher gives the board file and the actor.
 const fs = require('fs');
 const path = require('path');
