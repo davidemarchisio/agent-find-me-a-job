@@ -6,7 +6,6 @@ private search list. A value that the scan must refuse is joined from parts at r
 time, so that this file itself passes the scan.
 Run: python3 scripts/test_scan.py
 """
-import hashlib
 import io
 import json
 import os
@@ -321,24 +320,28 @@ class ScanTest(unittest.TestCase):
         self.write("notes.md", f"{issue}\n".encode())
         self.assert_refused("notes.md: line 1: task number")
 
-    def test_pinned_file_passes_with_its_exact_bytes_and_path_only(self):
-        with open(os.path.join(ROOT, RULES), encoding="utf-8") as f:
-            rules = json.load(f)
+    def test_licence_alone_is_excused_from_the_search_list(self):
         text = f"Copyright {WORD}\n".encode()
-        rules["pinned_files"] = {"LICENSE": hashlib.sha256(text).hexdigest()}
-        self.write(RULES, json.dumps(rules).encode())
         self.write("LICENSE", text)
         self.assert_clean()
-        self.write("copy.md", text)
-        self.assert_refused("copy.md: " + HIT)
-        self.write("copy.md", b"clean")
-        self.write("LICENSE", text + b"x")
-        self.assert_refused("LICENSE: " + HIT)
-        os.remove(os.path.join(self.repo, "LICENSE"))
-        os.symlink(WORD, os.path.join(self.repo, "LICENSE"))  # a symlink is no pinned file, also with the hash of its target
-        rules["pinned_files"] = {"LICENSE": hashlib.sha256(WORD.encode()).hexdigest()}
-        self.write(RULES, json.dumps(rules).encode())
-        self.assert_refused("LICENSE (symlink target): " + HIT)
+        self.write("docs/LICENSE", text)
+        self.assert_refused("docs/LICENSE: " + HIT)
+
+    def test_name_of_a_company_is_found_as_whole_words_only(self):
+        with open(self.planted, "w", encoding="utf-8") as f:
+            f.write("string.company\tPlantex\nstring.project\tRed Pump\nstring.name\tPlanted Word\n")
+        self.write("notes.md", b"An implantexit, a plan text, a tired pumpkin. The plants extend.\n")
+        self.assert_clean()
+        for text in ("at Plantex.", "PLANTEX-Gruppe", "plan\u200btex", "cv_Plantex_2026.pdf", "isPlantexJob", "Plantex2", "Plan-\ntex",
+                     r"\textbf{Plantex}", r"\cvJobTitle{x} \myOwnMacro{Plantex}", "a red pump", "red_pump", "RedPump", "a/redpump/b", "Red\nPump"):
+            self.write("notes.md", (text + "\n").encode())
+            self.assert_refused("notes.md: search list, string.")
+        with open(self.planted, "a", encoding="utf-8") as f:
+            f.write("string.employer\tPlantwerk\n")
+        self.write("notes.md", b"xplantwerke\n")
+        self.assert_refused("notes.md: search list, string.employer")
+        self.write("notes.md", b"xxplantedwordxx\n")  # the name of the owner is found inside a word too
+        self.assert_refused("notes.md: " + HIT)
 
     def test_without_the_setting_the_list_is_skipped_and_the_scan_says_so(self):
         self.git("config", "--unset", "afmaj.searchlist")

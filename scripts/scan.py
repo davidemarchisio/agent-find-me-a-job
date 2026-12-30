@@ -16,7 +16,9 @@ targets, and the data of each commit.
 Three kinds of check:
 - The private search list, when the local git setting names it. A string is
   compared after folding: case, spaces, punctuation, accents and LaTeX commands
-  are removed. A fact and a short string are compared as whole words. A number
+  are removed. A fact and a short string are compared as whole words. The name of a
+  company, an organisation, a project or another account counts only when it starts and ends
+  where a word starts and ends, so it is not found inside another word. A number
   is compared as digits: a letter between two digits ends it, a space, a sign or a
   line end does not. An entry with a kind that starts with "generic." is skipped:
   the builder of the list marks a generic word so, and the owner reads these marks.
@@ -25,8 +27,8 @@ Three kinds of check:
   the file of invented values or in the list of public names. A task number, a
   label ID, a GitHub noreply address and a long mixed token are refused.
 
-One kind of file has no check of its content: a file that the exception list pins by its
-path and by the SHA-256 of all its bytes, such as LICENSE. One changed byte ends this.
+The file LICENSE names the owner of the repo, so the exception list excuses it from the
+check with the private search list. No other file is excused from that check.
 
 Limits: a company is found by its legal form and a person name by a title before
 it. Any other name is found only when the search list holds it.
@@ -35,7 +37,6 @@ The output never holds a value of a list or a found value. A finding names the
 file, the line when it is known, and the kind. So a file name that holds a value
 is printed as the name of the file.
 """
-import hashlib
 import io
 import json
 import re
@@ -69,6 +70,10 @@ HEAD = {"author": "author", "committer": "committer", "tagger": "tagger", "tag":
 NOREPLY = re.compile(r"noreply[.]github[.]com", re.I)
 LATEX = re.compile(r"\\(?:hspace|vspace|kern|hskip|vskip)\*?\s*(?:\{[^}]*\}|-?[\d.]+\s*[a-z]{2})?"
                    r"|\\[a-zA-Z]+\*?|\\.", re.S)
+CAMEL = re.compile(r"(?<=[a-zäöüß])(?=[A-ZÄÖÜ])")
+# Names that many other people use too. Inside another word such a name is no trace of the owner.
+# The name of a person, an employer or a school of the owner is found inside a word too.
+WHOLE = ("string.company", "string.project", "string.organisation", "string.github-account-in-text")
 WHAT = {
     "email": "email that is on no list",
     "domain": "domain that is on no list",
@@ -86,15 +91,37 @@ def git(*args):
     return subprocess.run(["git", *args], capture_output=True)
 
 
-def plain(text):
+def plain(text, case=str.casefold):
     """Lower case, with no LaTeX command and no accent."""
     text = LATEX.sub(lambda m: "" if m.group()[1:2] in "\"'`^~=" else " ", text)
-    text = unicodedata.normalize("NFKD", text.casefold())
+    text = unicodedata.normalize("NFKD", case(text))
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def fold(text):
     return "".join(c for c in plain(text) if c.isalnum())
+
+
+def edges(text):
+    """The folded text, and the places in it where a word starts or ends, also inside "oneName" and "name2"."""
+    parts = re.findall(r"[^\W\d_]+|\d+", CAMEL.sub(" ", plain(text, str)))
+    folded, places = [], {0}
+    size = 0
+    for part in map(str.casefold, parts):
+        folded.append(part)
+        size += len(part)
+        places.add(size)
+    return "".join(folded), places
+
+
+def whole(key, folded, places):
+    """True when the key is in the folded text and starts and ends at the edge of a word."""
+    start = folded.find(key)
+    while start >= 0:
+        if start in places and start + len(key) in places:
+            return True
+        start = folded.find(key, start + 1)
+    return False
 
 
 def words(text):
@@ -143,7 +170,7 @@ def search_entries(text):
             if words(value).strip():
                 entries.add((kind, "words", words(value)))
         else:
-            entries.add((kind, "fold", fold(value)))
+            entries.add((kind, "whole" if kind in WHOLE else "fold", fold(value)))
     return entries
 
 
@@ -152,7 +179,6 @@ class Scan:
         self.search = search
         self.readers = [fold(value) for value in rules["reader_strings"]]
         self.exceptions = rules["exceptions"]
-        self.pinned = rules.get("pinned_files", {})  # path: SHA-256 of the whole file
         raw = set(strings(invented))
         for entry in public["names"]:
             raw.update([entry["name"], *entry["values"]])
@@ -172,8 +198,6 @@ class Scan:
         self.findings[f"refused: {label}: {what}"] = True
 
     def excused(self, path, check, value=None):
-        if path == RULES and value in self.pinned.values():
-            return True
         if path == RULES and any(value in entry.get("values", ()) for entry in self.exceptions):
             return True  # the exception list may hold the values that it excuses
         for entry in self.exceptions:
@@ -252,10 +276,16 @@ class Scan:
         # A number is searched in the folded text: spaces, punctuation and line ends between
         # its digits are removed, and a letter between two digits ends it. So the digits of
         # two code constants do not join to a number of the list.
-        forms = {"fold": fold(text), "words": words(text), "digits": fold(text)}
-        for kind, form, key in sorted(self.search):
-            if key in forms[form]:
-                self.refuse(label, f"search list, {kind}")
+        forms = {"fold": fold(text), "whole": fold(text), "words": words(text), "digits": fold(text)}
+        marked = None
+        for kind, form, key in () if self.excused(path, "search list") else sorted(self.search):
+            if key not in forms[form]:
+                continue
+            if form == "whole":
+                marked = marked or edges(text)
+                if not whole(key, *marked):
+                    continue
+            self.refuse(label, f"search list, {kind}")
         if not self.excused(path, "reader"):
             folded = fold(self.without_excused_sections(path, text))
             if any(reader in folded for reader in self.readers):
@@ -340,8 +370,6 @@ class Scan:
             blob = git("cat-file", "blob", sha)
             if blob.returncode:
                 self.refuse(label, "cannot be read")
-            elif mode != "120000" and path in self.pinned and self.pinned[path] == hashlib.sha256(blob.stdout).hexdigest():
-                continue  # the owner approved exactly these bytes
             elif mode == "120000":
                 self.text(f"{label} (symlink target)", path, decode(blob.stdout), lines=False)
             else:

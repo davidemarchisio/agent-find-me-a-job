@@ -10,10 +10,16 @@ By sending a pull request you give the owner the right to use and re-license you
 
 1. **You may give it.** You made the change yourself, also with the help of an AI tool, or you have the right to give it. When your employer or another person has rights in your work, you have their permission.
 2. **Your copyright stays yours.** You can use your own change in any other place.
-3. **The rights of the owner.** You give the owner a permanent, irrevocable, worldwide, non-exclusive and free licence to use, copy, change, publish, share and sell your change, alone or as a part of another work. The owner may pass these rights on, and may license your change under any other terms. This includes the terms of a paid product and of closed software.
+3. **The rights of the owner.** You give the owner a permanent, worldwide, non-exclusive and free licence for your change. As far as the law permits, it is irrevocable. The licence holds for the change alone and as a part of another work, as source code and in each other form, and for each of these uses:
+   - run it and use it, also for a commercial purpose, and also as a service for other people over a network;
+   - copy it and store it;
+   - change it, translate it and combine it with other works;
+   - share and sell your change, rent it out, publish it and put it on the internet;
+   - pass these rights on to other people, and license your change under any other terms, also the terms of a paid product and of closed software.
 4. **Patents.** You give the owner, and each person who gets the software from the owner, a permanent, irrevocable, worldwide and free licence for each patent claim of yours that your change needs.
 5. **The other users.** Each other person gets your change under the licence of this repo.
-6. **No pay and no duty.** The owner owes you no pay for the change, and does not have to use it. You give the change as it is, with no warranty.
+6. **A signature.** German law asks for a signed paper, or a qualified electronic signature, for the rights in a type of use that nobody knows today (§ 31a UrhG). The owner can ask you for such a signature before a change enters the repo.
+7. **No pay and no duty.** The owner owes you no pay for the change, and does not have to use it. You give the change as it is, with no warranty.
 
 You do not agree to a point? Then send no change. You can still open an issue that only describes the fault.
 

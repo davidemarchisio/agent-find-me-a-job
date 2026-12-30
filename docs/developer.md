@@ -203,15 +203,15 @@ The hooks are in `.githooks/`. `python3 scripts/setup_computer.py hooks` turns t
 
 **The scan** (`scripts/scan.py`) has three kinds of check:
 
-- **The private search list**, when a local git setting names it. The list is a file of the owner of a clone, outside the repo. A string is compared after folding: case, spaces, punctuation and accents are removed. Never print the path of the list or a value of it, and never write one into a file, a commit or a note.
+- **The private search list**, when a local git setting names it. The list is a file of the owner of a clone, outside the repo. A string is compared after folding: case, spaces, punctuation and accents are removed. The name of a company, an organisation, a project or another account is found only as a whole word or as whole words, never inside another word. The name of a person, an employer or a school of the owner is found inside a word too. Never print the path of the list or a value of it, and never write one into a file, a commit or a note.
 - **The reader strings** of the five sites. They are in `scripts/scan-exceptions.json`, and only the excused files hold them.
 - **Patterns.** Each email, phone number, domain, company and person name must be in `examples/invented-values.json` or in `scripts/public-names.json`. A task number, a label ID and a long mixed token are refused.
 
-One file has no check of its content: `LICENSE`, because its first line names the owner. `pinned_files` of `scripts/scan-exceptions.json` names it by its path and by the SHA-256 of all its bytes. After a change of `LICENSE`, the owner approves the new hash.
+One file is excused from the check with the private search list: `LICENSE`, because its first line names the owner. `scripts/test_licence.py` holds its other lines to the official text.
 
 The output of the scan never holds a value. A finding names the file, the line when it is known, and the kind.
 
-When the scan refuses a common word of your text, change your wording.
+When the scan refuses a common word of your text, the list is wrong, not your text. The owner of the list marks the entry: the prefix `generic.` before its kind.
 
 **The fresh reader** (`scripts/fresh_reader.py`) is for a file that was rewritten from another repo. An agent with no context reads a small group of files and reports each trace of a person. The run counts only when each planted hint is found.
 

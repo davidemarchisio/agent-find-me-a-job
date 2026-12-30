@@ -33,14 +33,15 @@ class Licence(unittest.TestCase):
         self.assertRegex(notice.decode(), r"\ARequired Notice: Copyright \d{4} [^\n]+\Z")
         self.assertEqual(hashlib.sha256(text).hexdigest(), TEXT_SHA256)
 
-    def test_the_scan_pins_this_licence_file_and_no_other_file(self):
-        pinned = json.loads(read("scripts/scan-exceptions.json"))["pinned_files"]
-        self.assertEqual(pinned, {"LICENSE": hashlib.sha256(read("LICENSE", "rb")).hexdigest()})
+    def test_the_licence_is_the_only_file_excused_from_the_private_list(self):
+        rules = json.loads(read("scripts/scan-exceptions.json"))["exceptions"]
+        self.assertEqual([entry["path"] for entry in rules if "search list" in entry["checks"]], ["LICENSE"])
 
     def test_a_change_of_another_person_gives_the_owner_the_rights(self):
         text = read("CONTRIBUTING.md")
         for words in ("By sending a pull request you give the owner the right to use and re-license your change.",
-                      "in a commit that you push", "share and sell your change", "under any other terms", "irrevocable"):
+                      "in a commit that you push", "share and sell your change", "under any other terms", "irrevocable",
+                      "as a service for other people over a network", "put it on the internet", "§ 31a UrhG"):
             self.assertIn(words, text)
         self.assertIn("`CONTRIBUTING.md`", read(".github/pull_request_template.md"))
         self.assertIn("`CONTRIBUTING.md`", read("README.md"))
