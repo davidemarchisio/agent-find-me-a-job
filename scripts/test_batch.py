@@ -302,9 +302,9 @@ page = subprocess.Popen([sys.executable, "-B", os.path.join(scripts, "apply_form
 address = page.stdout.readline().strip()
 assert b"<form" in urllib.request.urlopen(address).read()
 tool("board.py", "note", card, "The test form is filled and not submitted.")
-tool("board.py", "block", card, "Read the filled form and submit it")
-with open(os.path.join(os.environ["FORMS"], card), "w") as f:
+with open(os.path.join(os.environ["FORMS"], card), "w") as f:  # before the block: the batch reads it as soon as each card is blocked
     f.write(address)
+tool("board.py", "block", card, "Read the filled form and submit it")
 for line in sys.stdin:
     if line.strip() == "The application is sent.":
         tool("board.py", "move", card, "applied")

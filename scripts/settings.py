@@ -240,6 +240,7 @@ FIELDS = {
     "region.foreign_places": ("list", False),  # a place with one of these names, and no name of the pack, is abroad
     "region.low_competition_languages": ("list", False),  # an ad in one of these languages has few applicants
     "region.unpaid_words": ("list", False),  # the words of a pay that say that there is no pay
+    "region.no_level_phrases": ("list", False),  # a phrase of a title that holds a level word with another meaning (scripts/job_levels.py)
     "region.work_words": ("list", False),  # the words of a title for the place of work: remote, hybrid
     "region.site_words": ("list", False),  # the words of a site address that are no part of the employer name
     "region.shared_first_words": ("list", False),  # a first word that many employers share

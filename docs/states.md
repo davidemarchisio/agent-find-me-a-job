@@ -71,7 +71,7 @@ The 7 faults with a repair after the last run. No practice run has checked these
 What these repairs do not do:
 
 - The first search now opens and scores more ads, up to 10 older ones for one site too. Its cost was not measured, and the size that setup names before the costly steps comes from runs with the short search.
-- A form of a level word can be a word with another meaning: "Quadro" also finds "Quadri", so an ad for electrical panels can be left out when you exclude that level. A title that you want wins.
+- A level word inside a phrase with another meaning, such as "Quadri elettrici" (electrical panels), names no level. The tools know only the phrases of the field `no_level_phrases` in `regions/ad-words.json` and in your pack. Another phrase can still leave out an ad when you exclude that level. A title that you want wins.
 - The tools do not know an irregular form, such as "Kaufmann" and "Kauffrau". The setup text asks the agent to write such forms into the proposal.
 - In Germany, the flag for a protected category needs a clear condition. A sentence with "wenn", "falls" or "sofern" gets no flag.
 - The second address of a town search is kept only when the local browser reads the list. With the outside reader, each title can still cost two requests.

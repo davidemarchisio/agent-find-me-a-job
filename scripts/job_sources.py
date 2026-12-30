@@ -344,10 +344,27 @@ def refusal(items, source, keys=None, live_test=False):  # noqa: A002 - the same
     return None
 
 
+class Shared:
+    """The answers of one search by their address. Two packs of a user can hold the same source, and they are read at
+    the same time: the second one waits for the answer of the first, and each keeps the jobs of its own countries."""
+
+    def __init__(self):
+        self.answers, self.locks, self.lock = {}, {}, threading.Lock()
+
+    def __call__(self, url, ask):
+        with self.lock:
+            one = self.locks.setdefault(url, threading.Lock())
+        with one:
+            if url not in self.answers:
+                self.answers[url] = ask()  # a refusal is an answer too; an error is none
+            return self.answers[url]
+
+
 def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None, since=None, all_titles=False,  # noqa: A002
-         live_test=False, today=None, get=fetch_ats._get, sleep=time.sleep, only=None, towns=()):
+         live_test=False, today=None, get=fetch_ats._get, sleep=time.sleep, only=None, towns=(), shared=None):
     """One status dict for each feed and API of the sources, each followed by its jobs. only: the
-    name of the one source to read; each other source gets no line and no request."""
+    name of the one source to read; each other source gets no line and no request. shared: the answers
+    that the other packs of the user got in this search (Shared)."""
     wanted = frozenset(str(value).casefold() for value in (*countries, *names))
     words = words or titles
     today = (today or dt.date.today()).isoformat()
@@ -374,10 +391,13 @@ def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None,
             target = urllib.parse.urlsplit(url).netloc.lower()
             if not sources.may_open(items, url, READER):
                 raise robots.Forbidden("the host is on the list of hosts that are not read")
-            if target in called:
-                sleep(feed.get("pause", PAUSE))
-            called.add(target)
-            return get(url)
+
+            def ask():
+                if target in called:
+                    sleep(feed.get("pause", PAUSE))
+                called.add(target)
+                return get(url)
+            return shared(url, ask) if shared else ask()
 
         def http(url):
             return robots.fetch(url, robots.INTERFACE, door).decode("utf-8", "replace")
@@ -597,13 +617,16 @@ def search_sources(today, days, first=False):
     user, which opens some older ads of a site for their closing date (job_employer.OLD_ADS)."""
     since = (today - dt.timedelta(days=days)).isoformat()
     keys = fetch_ats._optional("profile.keys", {})
+    packs = settings.get("profile.regions")
+    shared = Shared() if len(packs) > 1 else None
     readers = (("ats", "ats:", lambda pack, name: fetch_ats.run(pack, since, only=name),
                 lambda items, source: fetch_ats.refusal(items, source)),
                ("page", "site:", lambda pack, name: job_employer.run(pack, since, only=name, first=first),
                 lambda items, source: job_employer.refusal(items, source)),
-               ("feed", "feed:", lambda pack, name: run(pack, since, only=name), lambda items, source: refusal(items, source, keys)))
+               ("feed", "feed:", lambda pack, name: run(pack, since, only=name, shared=shared),
+                lambda items, source: refusal(items, source, keys)))
     found = {}
-    for pack in settings.get("profile.regions"):
+    for pack in packs:
         items, left = sources.load(pack), replaced(pack)
         for field, prefix, lines, refused in readers:
             for source in items:

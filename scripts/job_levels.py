@@ -23,12 +23,14 @@ short(words)       the words with no word that is only another form of a word be
 A word matches as a whole word, or as whole words when it has more than one. Its plural, its female form
 and its short forms match too (FORMS): a word that ends with -o also finds -i, -a, -e, "-o/a", "-oa" (the
 address of an ad) and "-*". A word with fewer than four letters has no other form.
+A level word inside a phrase with another meaning names no level: "Quadri elettrici" are electrical panels and no
+level "Quadro". The phrases are the field no_level_phrases of regions/ad-words.json, and of each pack of the user.
 """
 import functools
 import re
 
 import settings
-from job_state import _fold, gender
+from job_state import _fold, folded as phrases, gender
 
 KEY = "profile.targets.levels"
 EXCLUDED = "profile.targets.excluded_levels"
@@ -94,7 +96,10 @@ def short(words):
 
 def _found(title):
     """Each level word of the title as (level, the word as the profile writes it)."""
-    return [(entry["level"], word) for entry in _list() for word in entry["words"] if named(word, title)]
+    rest = fold(title)
+    for phrase in phrases("no_level_phrases"):
+        rest = _pattern(phrase).sub(" ", rest)
+    return [(entry["level"], word) for entry in _list() for word in entry["words"] if named(word, rest)]
 
 
 def level(title):

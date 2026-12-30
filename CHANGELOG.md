@@ -15,6 +15,8 @@ This version repairs the 10 small faults that the version 2026-12-29 named as op
 - The flag for a pay that is up to 10 percent below your lowest pay names both amounts. Before, it said "just below your lowest pay".
 - Himalayas and Jobicy get one request for one job title, not two, when your pack has a search for your country. That search holds the worldwide jobs too.
 - A search, and the test of a site in setup, open the page of an ad one time and not two times.
+- When you have two region packs with the same feed or job API, one search asks it one time. Each pack still keeps the jobs of its own countries.
+- A title such as "Cablatore quadri elettrici" or "Impiegato ufficio tecnico" is no longer left out when you exclude the level "Quadro" or "Tecnico".
 - When a site can hold more jobs than one search reads, the report names one command that raises the number of ads: `python3 scripts/setup_sources.py ads PACK ADDRESS NUMBER`. The last screen of setup names it too.
 
 ### Setup

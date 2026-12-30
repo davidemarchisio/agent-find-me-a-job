@@ -16,8 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from unittest import mock
 
@@ -515,6 +517,32 @@ class Search(Case):
         self.assertEqual(self.world(both, places=["Berlin", "Italy"])[1], [True, False])
         named = [both[0], source(self.WORLD, {**entry, "countries": "c"}, name="Welt") | {"country": "ZZ"}]  # its reader keeps the countries of the pack only
         self.assertEqual(self.world(named, places=["Berlin", "Italy"])[1], [True])
+
+    def test_two_packs_with_the_same_search_ask_it_one_time_and_each_keeps_the_jobs_of_its_countries(self):
+        entry = source(API, API_ENTRY, name="Fern")
+        jobs = [remote(1, "Lagerleiter", places=["Germany"]), remote(2, "Lagerleiter", places=["Italy"])]
+        pages = {API.replace("{n}", "0"): answer({"jobs": jobs})}
+
+        def slow(url):  # the two packs ask at the same time
+            time.sleep(0.05)
+            return net(url)
+
+        for net, given in ((Net(pages), {"de": [1], "it": [2]}), (Net({}), {})):  # an answer; a refusal: each pack gets the error
+            search_person(self, [entry], slow)
+            folder = os.path.join(job_sources.settings.path("my"), "region")
+            shutil.copytree(os.path.join(folder, "de"), os.path.join(folder, "it"))
+            job_sources.settings.set("region.it.countries", ["IT"])
+            job_sources.settings.set("region.it.country_names", ["Italy", "Italia"])
+            job_sources.settings.set("profile.regions", ["de", "it"])
+            job_sources.settings.set("profile.targets.titles", ["Lagerleiter"])
+            found = job_sources.search_sources(TODAY, 3)
+            self.assertEqual(len(found), 2)
+            with ThreadPoolExecutor(2) as pool:
+                answers = {one["pack"]: pool.submit(one["fetch"]) for one in found}
+            self.assertEqual({pack: [int(job["url"].rsplit("/", 1)[1]) for job in one.result()]
+                              for pack, one in answers.items() if not one.exception()}, given)
+            self.assertTrue(net.calls)
+            self.assertEqual(len(net.calls), len(set(net.calls)), net.calls)
 
     def test_the_shared_pack_for_remote_work_names_the_part_of_the_address_for_a_country(self):
         marked = {one["name"]: one["feed"]["country_part"] for one in job_sources._world_searches()}

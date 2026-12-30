@@ -32,5 +32,8 @@
   "net_pay_words": ["net", "after tax", "take-home", "netto", "nettogehalt", "nettolohn", "netti", "netta", "neto", "netos", "líquido", "líquidos"],
   "gross_pay_words": ["gross", "before tax", "brutto", "bruttogehalt", "lordo", "lordi", "lorda", "lorde", "ral", "brut", "bruts", "bruto", "brutos", "bruta"],
   "pay_words": ["pay", "salary", "wage", "wages", "compensation", "gross", "eur", "euro", "euros", "usd", "dollars", "gbp", "pounds", "chf", "franken", "pln", "sek", "nok", "dkk", "czk", "huf", "gehalt", "jahresgehalt", "monatsgehalt", "bruttogehalt", "grundgehalt", "mindestgehalt", "mindestentgelt", "mindestlohn", "mindestgrundgehalt", "entgelt", "lohn", "stundenlohn", "vergütung", "bezahlung", "brutto", "stipendio", "retribuzione", "ral", "lordi", "salaire", "rémunération", "brut", "salario", "sueldo", "remuneración", "salário", "bruto", "salaris", "loon"],
+  "no_level_phrases": ["quadro elettrico", "quadro elettronico", "quadri di comando", "quadri di controllo", "quadri di automazione", "quadri bordo macchina",
+    "cablatore quadri", "montatore quadri", "cablaggio quadri", "montaggio quadri", "assemblaggio quadri",
+    "ufficio tecnico", "assistenza tecnica", "head office", "lead generation"],
   "unpaid_words": ["unpaid", "volunteer", "pro bono", "no salary", "no compensation", "not paid"]
 }

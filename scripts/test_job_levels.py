@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 import job_levels  # noqa: E402
 import settings  # noqa: E402
 from test_fixed_values import shared_files  # noqa: E402
+from test_job_flags import make_person  # noqa: E402
 
 PERSON = os.path.join(ROOT, "examples", "person-de")
 
@@ -121,6 +122,20 @@ class LevelsTest(unittest.TestCase):
                             ("VP", "VPs"), ("", "Leiter"), ("Head", None)):
             self.assertFalse(job_levels.named(word, title), (word, title))
         self.assertEqual(job_levels.short(["addetto", "addetti", "addetta", "operaio", "operai"]), ["addetto", "operaio"])
+
+    def test_a_phrase_with_another_meaning_names_no_level(self):
+        levels = [{"level": 1, "words": ["tecnico"]}, {"level": 3, "words": ["quadro", "Head", "Lead"]}]
+        with mock.patch.object(job_levels, "_list", side_effect=lambda key=job_levels.KEY: levels if key == job_levels.KEY else [1, 3]):
+            for title in ("Quadri elettrici", "Tester quadri elettronici", "Quadri di comando", "Cablatore quadri elettrici", "Addetto Quadro Elettrico (m/f)", "Montatore quadri di comando", "Impiegata ufficio tecnico",
+                          "Head Office Receptionist", "Lead Generation Specialist"):
+                self.assertIsNone(job_levels.excluded(title), title)
+                self.assertEqual((job_levels.level(title), job_levels.words(title)), (0, ()), title)
+            for title, word in (("Quadro responsabile logistica", "quadro"), ("Quadri direttivi", "quadro"), ("Tecnica di laboratorio", "tecnico"),
+                                ("Quadro ufficio tecnico", "quadro"), ("Tecnico quadri elettrici", "tecnico"), ("Head of Lead Generation", "Head")):
+                self.assertEqual(job_levels.excluded(title), word, title)
+            self.assertEqual(job_levels.excluded("Leiter Quadro Pro"), "quadro")
+            make_person(self, add={"no_level_phrases": ["Quadro Pro"]})  # a pack of the user adds its own
+            self.assertIsNone(job_levels.excluded("Leiter Quadro Pro"))
 
     def test_two_forms_of_a_title_have_one_level_and_the_same_level_words(self):
         levels = [{"level": 0, "words": ["addetto", "addetti", "magazziniere"]}, {"level": 2, "words": ["responsabile"]}]
