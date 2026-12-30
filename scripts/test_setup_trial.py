@@ -436,6 +436,21 @@ class Tokens(Case):
         self.assertNotIn(trial.UNKNOWN + " tokens", "\n".join(lines))
         self.assertNotIn(trial.UNKNOWN + "%", "\n".join(lines))
 
+    def test_the_last_screen_names_the_command_for_a_site_with_a_low_number_of_ads_or_read_up_to_a_limit(self):
+        status = {"pages": {"state": "allowed", "quote": "The deciding sentence.", "link": "http://site-one/terms", "read": "2030-06-01"}}
+        site = lambda name, **page: {"reader": "pages", "name": name, "address": f"http://{name}/jobs?a=1&q=2", "country": "DE",  # noqa: E731
+                                     "page": {"kind": "list", "link": "x", **page}, "status": status}
+        items = [site("site-low", max_ads=10), site("site-cut"), site("site-whole")]
+        logs = [{"pass": "daily", "finished": "2030-06-30T10:00", "sources": [{"source": "site:site-whole", "more": {"address": items[2]["address"]}}]},
+                {"pass": "daily", "finished": "2030-07-01T10:00", "sources": [{"source": "site:site-cut", "more": {"address": items[1]["address"]}}]}]
+        with mock.patch.object(trial.sources, "load", return_value=items), mock.patch.object(trial, "_searches", return_value=logs):
+            lines = trial.more_ads("de")
+        self.assertEqual(len(lines), 3)  # the head and two sites: the newest search counts
+        self.assertIn("site-low: to read up to 50 ads: python3 scripts/setup_sources.py ads de 'http://site-low/jobs?a=1&q=2' 50", lines[1])
+        self.assertIn("ads de 'http://site-cut/jobs?a=1&q=2' 100", lines[2])
+        with mock.patch.object(trial.sources, "load", return_value=items[2:]), mock.patch.object(trial, "_searches", return_value=[]):
+            self.assertEqual(trial.more_ads("de"), [])
+
     def test_with_nothing_measured_the_last_screen_says_so_in_one_line(self):
         trial.approve(logs=self.logs)
         with mock.patch.object(trial.setup_limited, "search_runs", lambda pack: True):

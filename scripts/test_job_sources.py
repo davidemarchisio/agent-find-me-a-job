@@ -475,6 +475,55 @@ class Search(Case):
         found = {entry["name"]: entry.get("place_filter") for entry in job_sources.search_sources(TODAY, 3)}
         self.assertEqual(found, {"feed:Land": None, "feed:Suche": None, "feed:Liste": True})
 
+    WORLD, LAND = "https://welt.example/jobs?q={q}", "https://welt.example/jobs?q={q}&land=DE"
+
+    def world(self, items, **profile):
+        """The names of the sources of one search, and the addresses that they asked for, of a service with a search for
+        the whole world and one for a country that holds the worldwide jobs too."""
+        entry = {"kind": "json", "title": "title", "link": "{link}"}
+        net = Net({url.replace("{q}", "Lagerleiter"): answer([]) for url in (self.WORLD, self.LAND, self.LAND.replace("welt.", "land."))})
+        search_person(self, items, net)
+        for key, value in {"targets.titles": ["Lagerleiter"], **profile}.items():
+            job_sources.settings.set(f"profile.{key}", value)
+        shipped = [source(self.WORLD, {**entry, "country_part": "land"}, name="Welt") | {"country": "ZZ"}]
+        with mock.patch.object(job_sources, "_world_searches", return_value=shipped):
+            found = job_sources.search_sources(TODAY, 3)
+            for one in found:
+                if one["enabled"]:
+                    one["fetch"]()
+        return [one["name"] for one in found], [("land" in url) for url in net.calls]
+
+    def test_a_service_with_a_search_for_the_country_and_one_for_the_world_is_asked_one_time_for_each_title(self):
+        entry = {"kind": "json", "title": "title", "link": "{link}"}
+        world = source(self.WORLD, entry, name="Welt")  # a test writes the country of the run into the entry
+        land = source(self.LAND, entry, name="Welt")
+        self.assertEqual(self.world([land, world]), (["feed:Welt"], [True]))
+        self.assertEqual(self.world([world, land]), (["feed:Welt"], [True]))
+        self.assertEqual(self.world([world]), (["feed:Welt"], [False]))  # one of them alone is asked as before
+        self.assertEqual(self.world([land]), (["feed:Welt"], [True]))
+        off = lambda one: {**one, "status": {"api": {**one["status"]["api"], "state": "unclear", "switched_on": False}}}  # noqa: E731
+        self.assertEqual(self.world([off(land), world])[1], [False])  # a country search that is off replaces nothing
+        self.assertEqual(self.world([land, off(world)])[1], [True])
+        self.assertEqual(self.world([off(land), off(world)])[1], [])
+        other = source(self.LAND.replace("welt.", "land."), entry, name="Andere")
+        self.assertEqual(self.world([other, world])[0], ["feed:Andere", "feed:Welt"])  # another service
+
+    def test_the_search_for_the_world_stays_when_the_user_looks_in_more_countries_than_the_country_search_names(self):
+        entry = {"kind": "json", "title": "title", "link": "{link}"}
+        both = [source(self.LAND, entry, name="Welt"), source(self.WORLD, entry, name="Welt") | {"country": "ZZ"}]
+        self.assertEqual(self.world(both, places=["Berlin", "remote"])[1], [True])
+        self.assertEqual(self.world(both, places=["Berlin", "Italy"])[1], [True, False])
+        named = [both[0], source(self.WORLD, {**entry, "countries": "c"}, name="Welt") | {"country": "ZZ"}]  # its reader keeps the countries of the pack only
+        self.assertEqual(self.world(named, places=["Berlin", "Italy"])[1], [True])
+
+    def test_the_shared_pack_for_remote_work_names_the_part_of_the_address_for_a_country(self):
+        marked = {one["name"]: one["feed"]["country_part"] for one in job_sources._world_searches()}
+        self.assertEqual(marked, {"Himalayas": "country", "Jobicy": "geo"})
+        with open(os.path.join(job_sources.settings.ROOT, "regions", "it", "sources.json"), encoding="utf-8") as f:
+            italy = json.load(f)["sources"]
+        for name, part in marked.items():  # the country search of the shipped pack of Italy is found by it
+            self.assertTrue([one for one in italy if one.get("name") == name and f"{part}=" in one["address"]], name)
+
     def test_two_entries_with_one_name_are_one_source(self):
         net = self.table()
         search_person(self, [self.board(), self.board(address=BOARD + "?b", state="unclear")], net)
@@ -487,13 +536,16 @@ class Search(Case):
                                      "page": {"kind": "list", "link": "x", **page}, "status": {"pages": status}}
         search_person(self, [site("vermittler", company="Vermittler Beispiel"), site("boerse")], self.table())
         lines = [{"source": name, "title": title, "url": f"https://{name}.example/jobs/1", "location": "", "posted": "", **more}
-                 for name, title, more in (("vermittler", "Teamleiter Lager", {}), ("vermittler", "Lagerleiter", {"company": "Kranwerk"}),
-                                           ("boerse", "Teamleiter Lager", {}))]
+                 for name, title, more in (("vermittler", "Teamleiter Lager", {}), ("vermittler", "Lagerleiter", {"company": "Kranwerk", "page": {"status": 200, "text": "x"}}),
+                                           ("boerse", "Teamleiter Lager", {"jd": "The text", "page": {"status": 200, "text": "x"}}))]
         with mock.patch.object(job_sources.job_employer, "run",
-                               lambda pack, since, only: [line for line in lines if line["source"] == only]):
+                               lambda pack, since, only, first: [line for line in lines if line["source"] == only]):
             found = {entry["name"]: entry["fetch"]() for entry in job_sources.search_sources(TODAY, 3)}
         self.assertEqual([lead["company"] for lead in found["site:vermittler"]], ["Vermittler Beispiel", "Kranwerk"])
         self.assertEqual([lead["company"] for lead in found["site:boerse"]], ["boerse"])  # no employer: the name of the source
+        self.assertNotIn("page", found["site:vermittler"][0])
+        self.assertEqual(found["site:vermittler"][1]["page"], {"status": 200, "text": "x"})  # read already, with no text of the ad
+        self.assertNotIn("page", found["site:boerse"][0])  # its text is there
         marks = [lead.get("stand_in") for name in ("site:vermittler", "site:boerse") for lead in found[name]]
         self.assertEqual(marks, [None, None, True])  # only the lead whose company is the name of its source has the mark
 

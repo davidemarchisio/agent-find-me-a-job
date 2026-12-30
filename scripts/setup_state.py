@@ -28,7 +28,9 @@ tools of the steps save there. A PATH is below the personal folder: my/facts.md,
 No output of status, later, changed, done, record, fault or faults holds a value: it holds names of fields and files.
 A setup session repairs no fault of the system: it changes no file outside the personal folder. It notes the fault
 with the command fault, says "I wrote it down; setup goes on", and goes on. The user reads the file and sends it.
-The line of the chat language says only if one is saved: a new session has no other way to know it.
+The line of the chat language says only if one is saved: a new session has no other way to know it. With none saved,
+a second line names the language of this computer (scripts/system.py), for the first screen: the first message of the
+user is often only the command.
 """
 import datetime
 import os
@@ -38,6 +40,7 @@ import sys
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import settings  # noqa: E402
+import system  # noqa: E402
 
 STEPS = ("start", "computer", "cv", "region", "targets", "sources", "accounts", "forms", "trial")
 # A changed answer of a step: these steps use it, so they repeat.
@@ -81,6 +84,7 @@ FORM_ANSWERS = ("salary_expectation", "earliest_start", "relocation", "backgroun
 OPEN = "open"  # the word on the screen for a step set to "later"
 CHAT = {True: "saved. Read it with `python3 scripts/settings.py get profile.chat_language`, and write to the user in it",
         False: "not saved. Write in the language that the user writes in, and save its name as profile.chat_language"}
+FIRST = "  before the user wrote a sentence: write in the language of this computer, and do not save it: {}"
 LATER, REPEAT = settings.STEP_STATES
 # The way in which a form is filled (computer.forms), for the status of the accounts step.
 WAYS = dict(zip(settings.FORMS, (
@@ -328,6 +332,8 @@ def main(args):
             if again:  # one line for the user: a mark alone was not shown
                 print(f"{REPEAT}: {', '.join(again)}. {TELL}")
             print(f"chat language: {CHAT[_kept('profile.chat_language')]}")
+            if not _kept("profile.chat_language"):  # the first message is often only the command: it shows no language
+                print(FIRST.format(system.language() or "English"))
             if faults():  # a line with more than one word before its colon: no state of a step
                 print(f"notes of faults of the system: {faults()}, in the file "
                       f"{os.path.basename(settings.path('setup-faults'))} of the personal folder")

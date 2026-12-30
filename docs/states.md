@@ -38,25 +38,25 @@ Four practice runs were made on 2026-12-29. The first one found 41 faults, and t
 |---|---|
 | The last run | 2026-12-29 |
 | What it did | The fourth run. Italy, a country with a shipped pack, for a warehouse manager in Milan: all nine steps in a real session of Claude Code, to "Setup is finished", in 42 minutes. The search kept 45 ads in its database, gave 6 of them a score, and 2 of them fit |
-| The bad news | None of the 2 jobs came from an Italian site of the pack. The search opened a fitting ad of such a site and left it out, because the ad was older than 3 days. That is repaired since, with tests only and with one gap: open fault 2 |
+| The bad news | None of the 2 jobs came from an Italian site of the pack. The search opened a fitting ad of such a site and left it out, because the ad was older than 3 days. That is repaired since, with tests only |
 | The 11 rows of the third run for Italy | 6 are gone, 3 were gone in part, 1 was not reached (a pay after tax), and 1 is a list of small points, most of them gone |
 | New faults of the product | 7, and a list of small points |
-| Repaired after the run | The 7 faults, each with an automatic test. One of them has a gap: open fault 2. No practice run has checked these repairs |
-| Open faults of the run | 10 |
+| Repaired after the run | The 7 faults, and the 10 smaller ones that the version 2026-12-29 named as open. Each repair has an automatic test. No practice run has checked these repairs |
+| Open faults of the run | 0 |
 | Not tested by the run | The mail parts, the form browser and the test form, the timer, the login helper, the job sites that an agent in a browser reads, the readers of the five large job sites, Adzuna, the weekly search, a CV as PDF or DOCX, a user with no CV, a stop in the middle of a step |
 
-The 10 open faults of the last run, the most harmful first:
+The 10 faults that the version 2026-12-29 named as open have a repair now. Each has an automatic test, and no practice run has checked them:
 
-1. The state of a region can be "ready" because of sites that gave only ads with a low score. Three sites counted in this way in the run, and none of their ads fit.
-2. An older ad that is still open is left out when the list of its site shows the date of the ad: the search does not open the ad, so it does not know the closing date. The report counts the ad as too old. In the shipped packs this can concern Synergie in Italy.
-3. An ad that is reserved for people of a protected category (in Italy the law 68/99) stands in the list with no word about it.
-4. A pay of 26,000 to 30,000 for a lowest pay of 32,000 is called "just below". The user found this too soft.
-5. Two job APIs, Himalayas and Jobicy, are asked two times in each read, one time for the country and one time for the world.
-6. Some ad pages are asked two times in one read.
-7. After setup, no screen names a command that raises the number of ads that a site may give.
-8. Some lines stay in English on a screen in another language: the first screen, "Question 1", the example of an answer, and one reason of a dropped ad.
-9. The command `python3 scripts/setup_sources.py optional` takes the name of a site in small letters only, and its message does not say so.
-10. The screen after the backup question does not say that the folder was saved.
+1. A region is "ready" only because of sites with an ad that reached the limit of a job card. Before the first score of a site, its test counts. A site with low scores only stays on.
+2. The first search opens up to 10 older ads of a site whose list shows the dates, and keeps an ad whose closing date has not passed. Each later search counts such an ad and does not open it.
+3. An ad that can be for people of a protected category only has a flag with its sentence, for Italy and Germany. The phrases are a list: a sentence in other words gets no flag.
+4. The flag for a pay below your lowest pay names both amounts.
+5. Himalayas and Jobicy get one request for one title. The search for your country stands for the search of the whole world.
+6. One read opens the page of an ad one time.
+7. The report of a search and the last screen of setup name the command that raises the number of ads of a site: `python3 scripts/setup_sources.py ads PACK ADDRESS NUMBER`.
+8. The first screen, the word before each question, the example of an answer and the reason of a dropped ad are in the language of the user. This repair is text for the agent, and the tests read the text only.
+9. `python3 scripts/setup_sources.py optional` takes capital and small letters, and a wrong name prints the names that exist.
+10. Setup says that the backup folder is saved, with its path. This repair is text for the agent too.
 
 The 7 faults with a repair after the last run. No practice run has checked these repairs:
 
@@ -70,9 +70,10 @@ The 7 faults with a repair after the last run. No practice run has checked these
 
 What these repairs do not do:
 
-- The first search now opens and scores more ads. Its cost was not measured, and the size that setup names before the costly steps comes from runs with the short search.
+- The first search now opens and scores more ads, up to 10 older ones for one site too. Its cost was not measured, and the size that setup names before the costly steps comes from runs with the short search.
 - A form of a level word can be a word with another meaning: "Quadro" also finds "Quadri", so an ad for electrical panels can be left out when you exclude that level. A title that you want wins.
 - The tools do not know an irregular form, such as "Kaufmann" and "Kauffrau". The setup text asks the agent to write such forms into the proposal.
+- In Germany, the flag for a protected category needs a clear condition. A sentence with "wenn", "falls" or "sofern" gets no flag.
 - The second address of a town search is kept only when the local browser reads the list. With the outside reader, each title can still cost two requests.
 
 The third run:

@@ -109,7 +109,7 @@ The file `my/region/<pack>/region.json`. It holds the conventions of the region:
 _Not_: checklist, conventions file
 
 **State of the region**:
-One of three words that say how well the search works in a region: ready, limited, or by hand only. Setup counts the working sources and sets it.
+One of three words that say how well the search works in a region: ready, limited, or by hand only. Setup counts the working sources and sets it. After a search, a source whose ads all have a score below the limit of a job card does not count for "ready".
 _Not_: status of the country, coverage
 
 **Shipped pack**:

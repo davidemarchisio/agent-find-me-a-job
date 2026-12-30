@@ -119,17 +119,37 @@ class Run(Case):
         self.assertIn("  feed:a: 2 ads, 1 for your titles and places, job cards 101", lines)
         self.assertIn("  site:b: 1 ad, 0 for your titles and places", lines)
 
+    def test_the_report_says_which_site_gave_no_ad_that_reached_the_limit_of_a_job_card(self):
+        srcs = [src("feed:a", [lead()]), src("site:b", [lead(title="Kranfahrer", jd="Kranfahrer. Sie fahren einen Kran.")])]
+        summary = self.search(sources=srcs, scorer=lambda jds: [answer(20 if "Kran" in jd else 80) for jd in jds])[1]
+        self.assertEqual({s["source"]: (s["fit"], s["reached"]) for s in summary["sources"]}, {"feed:a": (1, True), "site:b": (1, False)})
+        self.assertIn("  site:b: 1 ad, 1 for your titles and places, none reached the limit of a job card", job_run.report(summary))
+        again = self.search(sources=[src("feed:a", [lead(title="Kranfahrer", jd="Kranfahrer. Sie fahren einen Kran.")])])[1]
+        self.assertTrue(again["sources"][0]["reached"])  # an ad of an earlier search counts for its site
+
+    def test_an_ad_that_ended_or_got_an_application_still_counts_for_its_site_when_it_reached_the_limit(self):
+        crane = {"title": "Kranfahrer", "jd": "Kranfahrer. Sie fahren einen Kran."}
+        srcs = [src("feed:a", [lead()]), src("site:b", [lead(**crane)])]
+        self.search(sources=srcs, scorer=lambda jds: [answer(20 if "Kran" in jd else 80) for jd in jds])
+        for status in ("expired", "applied"):
+            con = job_state.connect(self.tmp / "jobs.db")
+            with con:
+                con.execute("update jobs set status=?", (status,))
+            con.close()
+            found = {s["source"]: s["reached"] for s in self.search(sources=[src("feed:a", []), src("site:b", [])])[1]["sources"]}
+            self.assertEqual(found, {"feed:a": True, "site:b": status == "applied"}, status)  # an ended ad counts with its score only
+
     def test_the_state_of_a_pack_follows_the_sources_that_the_search_read_ads_from(self):
         srcs = [{"name": "feed:a", "pack": "de", "addresses": ["http://a/feed"]}, {"name": "feed:b", "pack": "de", "addresses": ["http://b/feed"]},
                 {"name": "ats:c", "pack": "it", "addresses": ["http://c/one", "http://c/two"]}, {"name": job_pass.HAND},
                 {"name": "part:d", "pack": "it", "addresses": ["http://d/api"]}, {"name": "site:e", "pack": "it", "addresses": ["http://e/"]}]
-        runs = [{"source": "feed:a", "ok": 1, "leads": 30, "fit": 12}, {"source": "feed:b", "ok": 0, "leads": 0, "fit": 0},
+        runs = [{"source": "feed:a", "ok": 1, "leads": 30, "fit": 12, "reached": True}, {"source": "feed:b", "ok": 0, "leads": 0, "fit": 0},
                 {"source": "ats:c", "ok": 1, "leads": 3, "fit": 3}, {"source": job_pass.HAND, "ok": 1, "leads": 2, "fit": 2},
-                {"source": "part:d", "ok": 1, "leads": 1, "fit": 1}, {"source": "site:e", "ok": 1, "leads": 15, "fit": 0}]
-        with mock.patch.object(job_run.source_works, "follow_search", return_value=["a"]) as follow:
-            self.assertEqual(job_run.follow_sources(srcs, runs, NOW.date()), ["a"])
+                {"source": "part:d", "ok": 1, "leads": 1, "fit": 1, "reached": False}, {"source": "site:e", "ok": 1, "leads": 15, "fit": 0}]
+        with mock.patch.object(job_run.source_works, "follow_search", return_value=(["a"], ["d"])) as follow:
+            self.assertEqual(job_run.follow_sources(srcs, runs, NOW.date()), (["a"], ["d"]))
         # a failed source, a source whose ads were all dropped, the jobs by hand and a line of two sources name no source that works
-        follow.assert_called_once_with({"de": {"http://a/feed": 12}, "it": {"http://d/api": 1}}, NOW.date())
+        follow.assert_called_once_with({"de": {"http://a/feed": (12, True)}, "it": {"http://d/api": (1, False)}}, NOW.date())
 
     def test_the_daily_value_of_the_tokens_warns_and_stops_no_search(self):
         make_person(self, profile={"limits.daily_search_tokens": sum(USAGE.values()) - 1})
@@ -159,7 +179,7 @@ class Run(Case):
             own = job_run.run_folder(runs, NOW.date(), label)
             with mock.patch.object(job_run.job_sources, "search_sources", return_value=[]) as asked:
                 job_run.pass_sources(label, NOW.date(), own)
-            asked.assert_called_once_with(NOW.date(), days)
+            asked.assert_called_once_with(NOW.date(), days, True)
             settings.set("profile.search.first_days", "60")
             self.assertEqual(job_run.search_days(label, own), 60)
             settings.set("profile.search.first_days", "0")  # never fewer days than the search has by itself
@@ -167,7 +187,19 @@ class Run(Case):
             settings.clear("profile.search.first_days")
         self.search()  # one search came to its end
         for label, usual in (("daily", job_run.DAILY_DAYS), ("weekly", job_run.WEEKLY_DAYS)):
-            self.assertEqual(job_run.search_days(label, job_run.run_folder(runs, NOW.date(), label)), usual)
+            later = job_run.run_folder(runs, NOW.date(), label)
+            self.assertEqual(job_run.search_days(label, later), usual)
+            with mock.patch.object(job_run.job_sources, "search_sources", return_value=[]) as asked:
+                job_run.pass_sources(label, NOW.date(), later)
+            asked.assert_called_once_with(NOW.date(), usual, False)
+
+    def test_the_report_names_the_command_for_more_ads_below_a_site_that_was_read_up_to_a_limit(self):
+        more = {"address": "http://a/", "text": "to read more ads: the command"}
+        srcs = [{**src("site:a", [lead()]), "more": lambda: more}, {**src("site:b", []), "more": lambda: None}]
+        summary = self.search(sources=srcs)[1]
+        self.assertEqual([r.get("more") for r in summary["sources"]], [more, None])
+        lines = job_run.report(summary)
+        self.assertEqual([line for line in lines if "read up to a limit" in line], ["    it was read up to a limit; to read more ads: the command"])
 
     def test_the_report_counts_the_ads_that_are_too_old_and_never_says_that_their_site_gave_no_ad(self):
         old = lambda name, n, *leads: {**src(name, list(leads)), "old": lambda: n}  # noqa: E731

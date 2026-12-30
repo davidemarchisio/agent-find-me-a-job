@@ -60,6 +60,22 @@
       "\\b(?:come|in quanto) (?:un'|una )?ia(?![\\w-])(?:,| dev)"
     ]
   },
+  "reserved_phrases": {
+    "reserved": [
+      "(?<!non )(?<!non è )\\b(?:riservat\\w*|esclusiv\\w*|unicamente|soltanto|solo)\\b.{0,80}(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))",
+      "(?:entrambi i sessi|ambosess\\w*|ambo i sessi)(?:\\s*\\([^)]*\\))?,?(?:\\s+ed?)?\\s+(?:appartenent|iscritt)\\w*\\b.{0,60}(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))"
+    ],
+    "reserved_unless_friendly": [
+      "(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))"
+    ],
+    "friendly": [
+      "\\banche (?:a|ad|ai|agli|alle|da|di|le|i|gli|per|candidat\\w*|persone|profili|personale)\\b.{0,80}(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))",
+      "\\b(?:compres|inclus)[aeio]\\b.{0,40}(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))",
+      "\\b(?:also|including)\\b.{0,80}(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))",
+      "^(?:(?!(?:categori[ae] protett[ae]|protected categor(?:y|ies)|\\b68\\s*(?:/|del(?:\\s+\\d{1,2}\\s+\\w+)?)\\s*(?:19)?99\\b|collocamento (?:mirato|obbligatorio))).)*(?:entrambi i sessi|ambosess\\w*|ambo i sessi)",
+      "\\bnon (?:è )?(?:riservat|esclusiv|solo|soltanto)"
+    ]
+  },
   "rules": {
     "cv_length": {
       "rule": "A CV has 2 pages or fewer: the sources of the country advise 2 pages at most. The limit is the value page_limits.cv. Keep each result that serves the ad.",

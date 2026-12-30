@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -44,6 +45,9 @@ class Case(unittest.TestCase):
         os.mkdir(self.my)
         old = os.environ.get(settings.VARIABLE)
         os.environ[settings.VARIABLE] = self.my
+        patch = mock.patch.object(setup_state.system, "language", lambda: None)  # no test asks this computer
+        patch.start()
+        self.addCleanup(patch.stop)
         self.addCleanup(lambda: os.environ.pop(settings.VARIABLE) if old is None else os.environ.update({settings.VARIABLE: old}))
 
     def example(self):
@@ -156,11 +160,16 @@ class Steps(Case):
     def test_the_status_says_if_a_chat_language_is_saved_and_never_its_name(self):
         self.run_command("status")
         self.assertIn("chat language: not saved. Write in the language that the user writes in", self.out)
+        self.assertIn("write in the language of this computer, and do not save it: English\n", self.out)
+        with mock.patch.object(setup_state.system, "language", lambda: "it-IT"):  # the first screen speaks to this user
+            self.run_command("status")
+        self.assertIn("write in the language of this computer, and do not save it: it-IT\n", self.out)
         self.example()
         settings.set("profile.chat_language", "Plattdeutsch")
         self.run_command("status")
         self.assertIn("chat language: saved. Read it with `python3 scripts/settings.py get profile.chat_language`", self.out)
         self.assertNotIn("Plattdeutsch", self.out)
+        self.assertNotIn("the language of this computer", self.out)
         self.assertTrue(self.out.splitlines()[-1].startswith("next: "))
 
     def test_the_status_holds_no_value_of_the_profile(self):
@@ -403,8 +412,8 @@ class CommandFile(unittest.TestCase):
     def test_each_case_that_two_sessions_decided_in_two_ways_has_one_fixed_rule(self):
         part = lambda name, end: self.text[self.text.index("## /setup " + name):self.text.index("## /setup " + end)]  # noqa: E731
         start, computer, cv = part("start", "computer"), part("computer", "cv"), part("cv", "region")
-        for words in ("A first message that is only a command, such as `/setup`, shows no language: write in English, and save "
-                      "no language yet", "the first sentence that the user writes", "A name of a place or a path shows no language",
+        for words in ("A first message that is only a command, such as `/setup`, shows no language: write in the language of this "
+                      "computer, and save no language yet", "when it names none, write in English", "in that language and in English", "the first sentence that the user writes", "A name of a place or a path shows no language",
                       '"I go on in English. You can write to me in another language at any time."', '"Write to me in your language, and I go on in it."',
                       'When the line says "not known", read the first ten lines of the text to name the language'):
             self.assertIn(words, start)
@@ -695,8 +704,8 @@ class CommandFile(unittest.TestCase):
         for name in (".claude/setup-text.md", "CHANGELOG.md", "docs/daily-use.md", "docs/reference.md",
                      "docs/limits-cost-privacy.md", "docs/install.md"):
             text = self.read(name)
-            if name == "CHANGELOG.md":  # an entry of an older version says what that version did
-                text = text.split("\n## ")[1]
+            if name == "CHANGELOG.md":  # the newest entry that names the timer: an older one says what that version did
+                text = next(entry for entry in text.split("\n## ")[1:] if "timer" in entry)
             lines = [line for line in text.splitlines() if "timer" in line and "by name" in line]
             self.assertTrue(lines, name)
             for line in text.splitlines():

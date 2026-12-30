@@ -335,7 +335,7 @@ class RegionState(unittest.TestCase):
         for state in ("unclear", "forbidden"):
             items = [tested("http://board-one/jobs"), tested("http://board-two/jobs", state, switched_on=True),
                      tested("http://board-three/jobs", state, switched_on=True)]
-            self.assertEqual(source_works.count(items), {"working": 3, "local": 1, "own_titles": 3})
+            self.assertEqual(source_works.count(items), {"working": 3, "local": 1, "own_titles": 3, "low": 0})
             self.assertEqual(source_works.region_state(items), "limited")
 
     def test_a_local_reader_that_is_on_by_default_counts_as_local_and_its_state_stays(self):
@@ -344,7 +344,7 @@ class RegionState(unittest.TestCase):
             one["status"]["pages"]["by_default"] = True
             return one
         items = [reader("http://board-one/jobs"), reader("http://board-two/jobs"), reader("http://world-one/jobs", local=False)]
-        self.assertEqual(source_works.count(items), {"working": 3, "local": 2, "own_titles": 3})
+        self.assertEqual(source_works.count(items), {"working": 3, "local": 2, "own_titles": 3, "low": 0})
         self.assertEqual(source_works.region_state(items), "ready")
         self.assertEqual({one["status"]["pages"]["state"] for one in items}, {"forbidden"})
 
@@ -355,7 +355,7 @@ class RegionState(unittest.TestCase):
             return one
         indeed, linkedin = reader("https://api.indeed.example/search"), reader("https://www.linkedin.example/search")
         items = [tested("http://board-one/jobs"), indeed, linkedin]
-        self.assertEqual(source_works.count(items), {"working": 3, "local": 2, "own_titles": 3})
+        self.assertEqual(source_works.count(items), {"working": 3, "local": 2, "own_titles": 3, "low": 0})
         self.assertEqual(source_works.region_state(items), "ready")
         self.assertEqual(source_works.count([linkedin])["local"], 0)  # one address serves each country
         indeed["status"]["api"].pop("by_default")  # switched on by the user: working, not local
@@ -373,7 +373,7 @@ class RegionState(unittest.TestCase):
         self.assertEqual(source_works.count(boards)["working"], 1)
         self.assertEqual(source_works.region_state(boards), "limited")
         named = [tested("http://city-%d/jobs" % n, platform="One network") for n in range(4)]
-        self.assertEqual(source_works.count(named), {"working": 1, "local": 1, "own_titles": 1})
+        self.assertEqual(source_works.count(named), {"working": 1, "local": 1, "own_titles": 1, "low": 0})
         hosts = [tested("http://board-one/jobs"), tested("http://www.board-one/other")]
         self.assertEqual(source_works.count(hosts)["working"], 1)
 
@@ -407,8 +407,8 @@ class Saved(unittest.TestCase):
         settings.set(SOURCES, items)
         self.assertEqual(source_works.save_state(PACK, TODAY, "de"), "by hand only")
         later = TODAY + datetime.timedelta(days=1)
-        changed = source_works.follow_search({PACK: dict(zip(addresses, (12, 0, 4, 1)))}, later)
-        self.assertEqual(changed, ["board-one", "board-four"])
+        changed = source_works.follow_search({PACK: dict(zip(addresses, ((12, True), (0, False), (4, True), (1, True))))}, later)
+        self.assertEqual(changed, (["board-one", "board-four"], []))
         one, two, three, four = sources.load(PACK)
         self.assertEqual(one["test"], {"state": "works", "own_titles": True, "list_only": False, "dates": [],
                                        "why": "a search found 12 ads for your titles and places on it on 2030-07-01"})
@@ -417,7 +417,23 @@ class Saved(unittest.TestCase):
         self.assertEqual((two["test"]["state"], three["test"]["state"]), ("fails", "fails"))  # no ad, and a source that is off
         self.assertEqual(settings.get(STATE), {"state": "limited", "date": "2030-07-01", "country": "DE", "working": "2"})
         self.assertEqual(settings._check_file("sources", PACK), [])
-        self.assertEqual(source_works.follow_search({PACK: dict(zip(addresses, (12, 0, 4, 1)))}, later), [])
+        self.assertEqual(source_works.follow_search({PACK: {addresses[0]: (12, True)}}, later), ([], []))
+
+    def test_a_site_whose_ads_are_all_below_the_limit_of_a_job_card_does_not_make_a_region_ready(self):
+        addresses = ["http://board-%s/jobs" % name for name in ("one", "two", "three", "four")]
+        settings.set(SOURCES, [tested(address, local=True) for address in addresses[:3]] + [tested(addresses[3], works="fails", local=True)])
+        self.assertEqual(source_works.save_state(PACK, TODAY, "de"), "ready")  # no ad has a score yet: the tests count
+        changed = source_works.follow_search({PACK: {addresses[0]: (3, True), addresses[1]: (2, False), addresses[3]: (1, False)}}, TODAY)
+        self.assertEqual(changed, ([], ["board-two"]))
+        self.assertEqual([source.get("reached") for source in sources.load(PACK)], [True, False, None, False])
+        self.assertEqual([source["test"]["state"] for source in sources.load(PACK)], ["works"] * 3 + ["fails"])  # its test stays, and so does its switch
+        self.assertEqual(settings.get(STATE)["state"], "limited")
+        self.assertEqual(source_works.count(sources.load(PACK)), {"working": 2, "local": 2, "own_titles": 2, "low": 1})
+        self.assertEqual(settings._check_file("sources", PACK), [])
+        source_works.follow_search({PACK: {address: (1, False) for address in addresses}}, TODAY)
+        self.assertEqual(settings.get(STATE)["state"], "limited")  # never "by hand only": the sites passed their test
+        self.assertEqual(source_works.follow_search({PACK: {address: (1, True) for address in addresses}}, TODAY), (["board-four"], []))
+        self.assertEqual(settings.get(STATE)["state"], "ready")
 
     def test_the_command_saves_and_prints_the_state(self):
         settings.set(SOURCES, [])

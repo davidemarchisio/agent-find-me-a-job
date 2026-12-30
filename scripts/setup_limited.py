@@ -23,7 +23,8 @@ With no pack: the first pack of the profile.
 
 The rules:
 - The state of a region comes from the saved tests of its sources (scripts/source_works.py).
-  Each source on which a search found an ad for a title and a place of the person works from then on (source_works.follow_search).
+  Each source with an ad that reached the limit of a job card works from then on, and a source whose scored ads are all
+  below it does not count for "ready" (source_works.follow_search).
   One rule says if a search runs, for the status, the score check and the trial (search_runs):
   at least one source is on. A source that is on and did not pass its test counts too: a search
   reads it. When no source passed its test, the status, the fixed text and the plan of the trial
@@ -84,6 +85,7 @@ REST = (
     "To add a job, give me the employer and the title, the employer's link, or the text of the ad.",
     "Try again later with `/setup sources`.",
 )
+LOW = " Sites that passed and gave only ads below the limit of a job card until now: {n}. They do not count here."
 ONE_PLATFORM = " (sites on one platform count as one here, so you have {n})"
 NOT_PASSED = ("These sites did not pass their test: {listed}. A search still reads them, but you can "
               "miss the jobs that only these sites have.")
@@ -179,10 +181,11 @@ def fixed_text(pack):
     n = numbers["working"]
     missing = "".join(text.format(have=numbers[name], least=source_works.READY[name]) for name, text in MISSING.items()
                       if n >= READY and numbers[name] < source_works.READY[name])
+    missing = (LOW.format(n=numbers["low"]) if numbers["low"] else "") + missing
     passed, others = source_works.tested(items)
     failed = [NOT_PASSED.format(listed="; ".join(f"{name} ({why})" for name, why in others))] if others else []
     return "\n".join([first.format(count=source_works.count_line(items), country=_country(pack), ready=READY, missing=missing,
-                                   one=ONE_PLATFORM.format(n=n) if n != passed else ""),
+                                   one=ONE_PLATFORM.format(n=n + numbers["low"]) if n + numbers["low"] != passed else ""),
                       f"Sites to read yourself: {listed}.", *failed, *REST])
 
 

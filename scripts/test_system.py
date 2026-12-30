@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -49,6 +50,15 @@ class SystemTest(unittest.TestCase):
         for name in ("Windows", "FreeBSD", ""):
             with self.assertRaisesRegex(system.NotSupported, "not supported"):
                 system.system(name, "10", {})
+
+    def test_the_language_of_this_computer_is_the_one_of_windows_or_of_the_locale(self):
+        for windows, environ, kind, tag in (("it-IT", {"LANG": "C.UTF-8"}, "wsl", "it-IT"), (None, {"LANG": "de_DE.UTF-8"}, "wsl", "de-DE"),
+                                            ("it-IT", {"LANG": "fr_FR.UTF-8"}, "linux", "fr-FR"),
+                                            (None, {"LC_ALL": "pt_BR", "LANG": "en_US.UTF-8"}, "macos", "pt-BR"),
+                                            (None, {"LANG": "C.UTF-8"}, "linux", None), (None, {"LANG": "POSIX"}, "linux", None),
+                                            (None, {}, "linux", None)):
+            with mock.patch.object(system, "_line", lambda command: windows):
+                self.assertEqual(system.language(kind, environ), tag, (windows, environ, kind))
 
     def test_each_browser_of_the_table_is_found_on_its_system(self):
         for place in windows_places():

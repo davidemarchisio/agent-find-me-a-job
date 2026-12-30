@@ -6,6 +6,8 @@ Python:  check = make_check(items)    items: the sources of the pack, from sourc
          check.read(url)              the text as Markdown through a browser: the local crawl4ai
          check.read(url, "jina")      the same through the outside service: the reader of a list page
          check.allowed(url)           raises when the address must not be read
+         make_check(items, once=True) keeps each page of check(url): a second call for the same address, also
+                                      in another form or through a redirect, makes no request
          check.asked                  the same reader for a link that the user gave and for the ad of an
                                       application: a site that the user switched off is open for it
 Command: python3 scripts/job_fetch.py read URL     print the text of one page, as Markdown
@@ -311,18 +313,26 @@ def jina(url, open=None, sleep=time.sleep):  # noqa: A002 - the name says what i
 READERS = {"crawl4ai": crawl4ai, "jina": jina}
 
 
-def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None):
-    """The reader for one run. `resolve` is the early test of the host only: the real
-    request tests the connected address too. check.asked is the same reader for a page that the user asked for."""
+def one_form(url):
+    """The address with no fragment and no slash at the end of its path: two forms of one page are equal."""
+    parts = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), parts.query, ""))
+
+
+def make_check(items, get=_get, resolve=socket.getaddrinfo, readers=None, once=False):
+    """The reader for one run. `resolve` is the early test of the host only: the real request tests the connected
+    address too. once: one address gets one plain request (the read of one site). check.asked is the same reader
+    for a page that the user asked for."""
     readers = READERS if readers is None else readers
-    check = _reader(items, get, resolve, readers, False)
+    check = _reader(items, get, resolve, readers, False, {} if once else None)
     check.asked = _reader(items, get, resolve, readers, True)
     check.asked.asked = check.asked
     return check
 
 
-def _reader(items, get, resolve, readers, asked):
-    """One reader of make_check. asked: the user asked for each page."""
+def _reader(items, get, resolve, readers, asked, pages=None):
+    """One reader of make_check. asked: the user asked for each page. pages: a dict that keeps the answer of each
+    address, or None."""
 
     def door(url):
         """The checks that need no request: public, and not closed for the page reader."""
@@ -345,14 +355,24 @@ def _reader(items, get, resolve, readers, asked):
 
     def fetch(url):
         """(status, body) of the last address of the redirects."""
+        passed = []
+
+        def end(*answer):
+            if pages is not None:
+                pages.update(dict.fromkeys(passed, answer))
+            return answer
+
         for _ in range(HOPS):
+            if pages and one_form(url) in pages:
+                return end(*pages[one_form(url)])
             allowed(url)
             status, body = get(url)
+            passed.append(one_form(url))
             if status not in robots.REDIRECTS:
-                return status, body
+                return end(status, body)
             target = urllib.parse.urljoin(url, body.decode("utf-8", "replace")) if body else ""
             if not target or wall(target):  # a login page is not asked: the status of this page is the answer
-                return status, b""
+                return end(status, b"")
             url = target
         raise ReadError("the address leads to too many other addresses")
 

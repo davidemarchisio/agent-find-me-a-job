@@ -141,7 +141,7 @@ The shared data of the packs is in `regions/`. This version ships six packs:
 | `regions/nordics/` | Denmark, Finland, Iceland, Norway, Sweden | conventions only |
 | `regions/global-remote/` | remote work with no country | conventions and a source pack: three job boards for remote work, read by their job APIs. One of them has a test, of 2026-12-28 |
 
-When one of your places holds the word "remote", the sources step adds the sources of `regions/global-remote/` to your pack at its start, with no research. You can switch each of them off.
+When one of your places holds the word "remote", the sources step adds the sources of `regions/global-remote/` to your pack at its start, with no research. You can switch each of them off. When your pack has a search of the same service for your country, only that one is asked: it holds the worldwide jobs too. The search for the whole world is asked when the country search is off, or when you look for jobs in more countries.
 
 For each other country, setup builds the conventions and the sources on your computer. A second country is one more folder below `my/region/`.
 
@@ -156,6 +156,8 @@ The state of the region says how well the search works in your region. It is one
 | by hand only | No source works |
 
 A source works when it gave at least one open ad in your region for one of your titles. How many other ads the source gave does not count. `python3 scripts/setup_sources.py test PACK` tests each source that is on, and says in one line why a source did not pass: "it gave no ad", or "it gave 300 ads, none for your titles and places". A search still reads a source that did not pass, but you can miss the jobs that only this site has.
+
+After a search, the scores of the ads decide. A source with an ad that reached the limit of a job card (a score of 50% or more) works, also when it did not pass its test. A source that passed its test and gave only ads with a lower score does not count for "ready". It stays on, the search still reads it, and your region is then "limited" at least, never "by hand only". Before the first score of a source, its test counts.
 
 Sources on one platform count as one. A source with no mark "local" is global, so a region is never ready with only global sources. One reader counts as a source of the country with no mark: the reader for Indeed that is on by default, because it searches the Indeed site of your country. The reader for LinkedIn does not count: that site has one address for all countries.
 
@@ -180,4 +182,5 @@ Some sources permit the reading and ask for a name or a link. The section "Job s
 ## Language and script
 
 - The check for instructions in an ad knows English, and each language that has phrases. The phrases are data: `regions/guard-phrases.json` has German and Portuguese, and a pack has the phrases of its language in the field `guard_phrases` of its region file. The Italy pack has Italian. For a country with no pack, the region step writes the phrases of its language. For an ad in a language with no phrases the check is weaker: it still removes hidden text.
+- The flag for an ad that can be for people of a protected category only takes its phrases from the packs for Italy and Germany (`reserved_phrases`). In Italy, a sentence that is not clear gives the flag. In Germany it gives none: there the flag needs a sentence that makes the disability a condition. An older copy of a pack needs no step. The flag asks you nothing about a disability, and it saves nothing about one.
 - This version works only with languages written in Latin letters. After your "ok" in setup, the search takes in no ad that is mainly in a script that you switched off.

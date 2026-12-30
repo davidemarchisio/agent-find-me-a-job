@@ -18,6 +18,7 @@ Commands:
     letter ok               after the ok of the user to that question. The last screen needs it
     end [PACK]              the last screen: the folder of the application and how to send it, the fixed text
                             with the one sum of the tokens and the plan share, the
+                            sites that can hold more jobs, each with the command that raises its number of ads, the
                             tokens of the application and one number for its checks (each run of
                             scripts/verify_application.py on its folder, also a run that failed), the limits, the next commands, the optional parts, each open point: the
                             list and the count of `/setup check`.
@@ -80,6 +81,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # a command writes nothing in this folder
 import job_cards  # noqa: E402
+import job_employer  # noqa: E402
 import job_pass  # noqa: E402
 import limits  # noqa: E402
 import model_call  # noqa: E402
@@ -278,6 +280,18 @@ def searched(today=None):
     return max(done, key=lambda log: log["finished"]).get("open_roles", 0) if done else None
 
 
+def more_ads(pack):
+    """The lines about the sites that can hold more jobs, each with the command that raises its number of ads: a site
+    that the newest daily or weekly search read up to a limit, and a site with a number below the usual one."""
+    newest = max((log for log in _searches() if log.get("pass") in ("daily", "weekly")), key=lambda log: str(log.get("finished")), default={})
+    cut = {run["more"].get("address") for run in newest.get("sources", []) if isinstance(run, dict) and isinstance(run.get("more"), dict)}
+    found = [f"  - {source.get('name') or source['address']}: {job_employer.more_ads(pack, source)}" for source in sources.load(pack)
+             if source.get("page") and sources.on(source["status"].get(source["reader"]))
+             and (source["address"] in cut or source["page"].get("max_ads", job_employer.MAX_ADS) < job_employer.MAX_ADS)]
+    return ["These sites can hold more jobs than a search reads. One command for each site raises its number of ads, and "
+            "each search then makes more requests to it:", *found] if found else []
+
+
 def first_search():
     """The tokens of the first search since setup started that came to its end (its pass.json) and called a model,
     or None. The search of the score check is such a search, also when the trial itself has none."""
@@ -473,7 +487,7 @@ def end(pack, today=None, cards=None, logs=None):
                 "finished documents, also one that failed. It does not count the tests during the writing. A normal "
                 "application needs one." if rounds else "no check of its finished documents is recorded."),
             *([job_cards.to_judge(judge)] if judge else []),
-            "", "Next commands:", *(f"  - {line}" for line in NEXT),
+            *more_ads(pack), "", "Next commands:", *(f"  - {line}" for line in NEXT),
             "Optional parts:", *(f"  - {line}" for line in OPTIONAL),
             *(steps if len(steps) > 1 or "were not measured" not in text[0] else []),  # nothing measured: said one time
             f"Open points: {len(points)}", *(f"  - {point}" for point in points), "",

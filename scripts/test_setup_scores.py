@@ -149,7 +149,8 @@ class List(Case):
         os.makedirs(os.path.dirname(settings.path("scoring-rules")), exist_ok=True)
         with open(settings.path("scoring-rules"), "w", encoding="utf-8") as f:
             f.write("## The person\nCared for the patients of a medical ward.\n")
-        reasons = {"flags": ["relocation: Town"], "gaps": ["No night shifts"],
+        old = 'pay: just below your lowest pay (the ad says: "2.800 EUR im Monat")'  # the words of an older version
+        reasons = {"flags": ["relocation: Town", old], "gaps": ["No night shifts"],
                    "strengths": ["Ward\ncare [from: cared for the\npatients of a medical ward]",
                                  "Led a ward [from: led a team of ten nurses]", "Kept the records"]}
         con = job_state.connect(settings.path("database"))
@@ -159,10 +160,10 @@ class List(Case):
         con.close()
         self.read_all()
         self.ok("list")
-        self.assertEqual(self.out.splitlines()[2:8], [
+        self.assertEqual(self.out.splitlines()[2:9], [
             "1. 61% | Baker | Birch | Town",
             "   fits: Ward care",  # one time: its origin was tested, and it is not printed
-            "   gap: No night shifts", "   flag: relocation: Town",
+            "   gap: No night shifts", "   flag: relocation: Town", f"   flag: {old}",
             "   not shown: 2 reason(s) of the model with no origin in the scoring rules",
             "2. 60% | Nurse | Alder | Town"])
         self.assertNotIn("Led a ward", self.out)

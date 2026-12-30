@@ -11,8 +11,12 @@ and then one line for each job: {"source", "title", "url", "location", "posted"}
 "company" and "deadline" when the page of the job gives them. "posted" is YYYY-MM-DD, or ""
 when the site gives no date. --since keeps the jobs of that day and later, each job with
 no date, and an older job whose page names a closing date that has not passed. An older job whose
-date is on the list already is not opened. "old" in the status line is the number of the older jobs
-that fit by their title and that were left out. One site that fails never stops the others.
+date is on the list already is opened in the first search of a user only (first=True). One site gets
+OLD_ADS (10) such requests at most, inside its "max_ads" and after the jobs that are in time: first
+the towns of the user, and then by date with the youngest first. "old" in the status line is the number of the older jobs
+that fit by their title and that were left out. "more" is there when a higher number of ads gives more
+of the site: its address, and the sentence with the command that raises it (more_ads). One site that
+fails never stops the others.
 
 The status of a site:
     ok          it was read
@@ -81,6 +85,9 @@ The rules:
 - Each address is opened through scripts/job_fetch.py: no private address, no host on the
   list of hosts that are not read, robots.txt for each address, and one more try after an
   error of a plain request. A refusal counts for its one page: the next page is asked.
+- One read opens one address one time, also when two titles, two towns, two forms of the address or a
+  redirect lead to it. A job that was opened has the field "page": the status and the text of its page, or
+  the error of the read. The search takes the ad from it, and setup tests the ad with it: no second request.
 - The page of each job with a wanted title is opened for its job data (JSON-LD, the type
   JobPosting): title, place, dates, employer and the full text. A page with no job data, a
   dead page, a page that the site refused and a page that must not be opened keep the data
@@ -94,6 +101,7 @@ import datetime as dt
 import html
 import json
 import re
+import shlex
 import sys
 import time
 import urllib.parse
@@ -109,6 +117,7 @@ import sources  # noqa: E402
 
 READER = job_fetch.READER
 MAX_PAGES, MAX_ADS, MAX_SITEMAPS, PAUSE = 10, 50, 20, 3
+OLD_ADS = 10  # the older ads that the first search of a user opens on one site, to read their closing date
 MAX_SEARCHES = 20  # the searches of one read of a site with a place address: titles times towns
 LIST_READER = job_fetch.LIST_READER  # the reader of a list page whose entry names none: the outside service
 SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
@@ -281,7 +290,7 @@ def _paged(address, page, one, sleep):
 def sitemap_urls(address, link, check, since=None, older=None):
     """(title, address) of the job pages in the sitemaps that robots.txt names, the newest first.
     A page with no date is kept. An address that is a .xml file is the one sitemap to start from.
-    older: a set that gets the address of each page that was left out for its date."""
+    older: a dict that gets the address and the date of each page that was left out for its date."""
     root = address.rstrip("/")
     if root.endswith(".xml"):
         todo = [root]
@@ -311,9 +320,9 @@ def sitemap_urls(address, link, check, since=None, older=None):
             if not mod or not since or mod >= since:
                 urls[page] = max(mod, urls.get(page, ""))  # one address in two sitemaps is one job
             elif older is not None:
-                older.add(page)
-    if older:
-        older -= urls.keys()
+                older[page] = max(mod, older.get(page, ""))
+    for page in urls.keys() & (older or {}).keys():
+        del older[page]
     return [(_slug(page), page) for page, _ in sorted(urls.items(), key=lambda entry: entry[1], reverse=True)]
 
 
@@ -331,6 +340,14 @@ def _clean(value):
 
 CUT = ("it was read up to a limit (max_pages pages or max_ads ads of its entry, or %d searches for your titles and towns): "
        "it can hold more jobs" % MAX_SEARCHES)
+
+
+def more_ads(pack, source):
+    """The sentence with the command that raises the number of ads of a site: to MAX_ADS, or to the double of the number."""
+    number = max(MAX_ADS, 2 * source["page"].get("max_ads", MAX_ADS))
+    return f"to read up to {number} ads: python3 scripts/setup_sources.py ads {pack} {shlex.quote(source['address'])} {number}"
+
+
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 
 
@@ -393,15 +410,16 @@ def read_searches(urls, one, by_town):
 
 
 def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sleep, titles=(), towns=(),
-              closed=lambda title, place: False):
+              closed=lambda title, place: False, first=False):
     """(jobs, status, the number of ads of the list before the title filter, the number of ads that fit and are older than
-    since) of one site. `keep` is the title filter. titles: the titles
+    since, True when a higher number of ads gives more of it) of one site. `keep` is the title filter. titles: the titles
     of the user, for an address with {q}. towns: the towns of the user, for a source with a place address. closed(title,
-    place): True for an ad of the list that is not opened."""
+    place): True for an ad of the list that is not opened. first: the first search of the user, which opens OLD_ADS older ads."""
     address, page = source["address"], source["page"]
-    by_sitemap, pause, older = page["kind"] == "sitemap", page.get("pause", PAUSE), set()
+    by_sitemap, pause, older = page["kind"] == "sitemap", page.get("pause", PAUSE), {}
     if by_sitemap:  # the words of the address stand for the title until the page is read
         found, cut = {url: (title, "", "") for title, url in sitemap_urls(address, page["link"], check, since, older)}, False
+        left_out = False
     else:
         moved, forms = [], {}  # the second address of the last read, and the form of it for each town
         one = _data_page if page["kind"] == "json" else lambda url, page, check: _list_page(url, page, check, sleep, moved)
@@ -430,24 +448,35 @@ def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sle
             return answer
 
         found, cut = read_searches(urls, by_town if place and "{q}" in place and "{n}" not in place else search, bool(place))
-        cut = cut or left_out
-    old = sum(keep(_slug(url)) and not closed(_slug(url), "") for url in older)
-    wanted = [(url, job) for url, job in found.items() if keep(job[0]) and not closed(job[0], job[1])]
-    fits = len(wanted)
-    wanted = [(url, job) for url, job in wanted if fetch_ats.in_time({"posted": job[2]}, since)]
-    old += fits - len(wanted)
-    wanted.sort(key=lambda one: not job_flags.names_a_town_of_the_user(one[1][1]))  # max_ads cuts the other places first
+    every = {**found, **{url: (_slug(url), "", day) for url, day in older.items()}}
+    fits = {}
+    for url, job in every.items():
+        if keep(job[0]) and not closed(job[0], job[1]):
+            # two forms of one address are one job only with the same title and place: a page can hold more than one job,
+            # and on a site with one page the fragment is the address of the job
+            one_page = "#/" in url or "#!" in url
+            fits.setdefault(url if one_page else (job_fetch.one_form(url), job[0], job[1]), (url, job))
+    fits = list(fits.values())
+    in_time = lambda one: fetch_ats.in_time({"posted": one[1][2]}, since)  # noqa: E731
+    elsewhere = lambda one: not job_flags.names_a_town_of_the_user(one[1][1])  # noqa: E731
+    wanted = sorted(filter(in_time, fits), key=elsewhere)  # max_ads cuts the other places first
     limit = page.get("max_ads", MAX_ADS)
+    past = sorted((one for one in fits if not in_time(one)), key=lambda one: one[1][2], reverse=True)
+    past.sort(key=elsewhere)
+    extra = past[:min(OLD_ADS, max(0, limit - len(wanted)))] if first else []  # opened for their closing date
+    old = len(past) - len(extra)
     jobs, opened, refused = [], 0, 0
-    for url, (title, place, posted) in wanted[:limit]:
+    for url, (title, place, posted) in wanted[:limit] + extra:
         job, status, text = {"title": title, "url": url, "location": place, "posted": posted}, 0, ""
         try:
             status, text = check(url)
             opened += 1
+            job["page"] = {"status": status, "text": text}
             sleep(pause)
         except PermissionError:
             refused += 1
-        except (OSError, ValueError):  # a dead page, or an address that is not public
+        except (OSError, ValueError) as error:  # a dead page, or an address that is not public
+            job["page"] = {"error": repr(error)}
             sleep(pause)
         post = jobposting(text) if status == 200 else None
         if post:
@@ -458,6 +487,7 @@ def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sle
             if job.get("deadline") and job["deadline"] < (job["posted"] or "2000"):  # some sites fill the field with 1970
                 del job["deadline"]
         elif by_sitemap:  # the words of an address alone are no job
+            old += not in_time((url, (title, place, posted)))
             continue
         if not keep(job["title"]):
             continue
@@ -466,8 +496,8 @@ def read_site(source, check, keep=lambda title: True, since=None, sleep=time.sle
                          for key, value in job.items()})
         else:
             old += 1
-    status = "list only" if refused and not opened else "truncated" if cut or len(wanted) > limit else "ok"
-    return jobs, status, len(found), old
+    status = "list only" if refused and not opened else "truncated" if cut or left_out or len(wanted) > limit else "ok"
+    return jobs, status, len(found), old, cut or len(wanted) > limit
 
 
 def refusal(items, source):  # noqa: A002 - the same name as in scripts/sources.py
@@ -480,13 +510,14 @@ def refusal(items, source):  # noqa: A002 - the same name as in scripts/sources.
 
 
 def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sleep=time.sleep, only=None, titles=None,  # noqa: A002
-         towns=()):
+         towns=(), first=False, pack=None):
     """One status dict for each site of the sources, each followed by its jobs. only: the name
     of the one site to read; each other site gets no line and no request. titles: the titles of the
     user for an address with {q} (None: profile.targets.titles). towns: the towns of the user, for a
-    source with a place address (job_flags.search_towns)."""
+    source with a place address (job_flags.search_towns). first: the first search of the user (OLD_ADS).
+    pack: the name of the pack, for the command of more_ads."""
     titles = fetch_ats._optional("profile.targets.titles", []) if titles is None else titles
-    check = check or job_fetch.make_check(items)
+    own = check
     keep = lambda title: all_titles or fetch_ats.on_track(title, words, skip)  # noqa: E731
     for source in items:
         if not source.get("page"):
@@ -503,8 +534,9 @@ def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sle
             yield line("off", error=reason)
             continue
         try:
-            jobs, status, given, old = read_site(source, check, keep, since, sleep, titles, towns,
-                                            (lambda title, place: False) if all_titles else job_flags.not_opened)
+            check = own or job_fetch.make_check(items, once=True)  # its pages are those of this site
+            jobs, status, given, old, more = read_site(source, check, keep, since, sleep, titles, towns,
+                                            (lambda title, place: False) if all_titles else job_flags.not_opened, first)
         except job_fetch.Blocked as error:
             yield line("blocked", error=str(error))
             continue
@@ -514,7 +546,9 @@ def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sle
         except Exception as error:  # one dead site must not stop the others
             yield line("failed", error=f"{type(error).__name__}: {error}")
             continue
-        yield {**line(status, len(jobs), CUT if status == "truncated" else ""), "all": given, **fetch_ats.too_old(old)}
+        more = more_ads(pack, source) if pack and more and status == "truncated" else ""
+        yield {**line(status, len(jobs), "" if status != "truncated" else f"{CUT}; {more}" if more else CUT), "all": given,
+               **fetch_ats.too_old(old), **({"more": {"address": source["address"], "text": more}} if more else {})}
         for job in jobs:
             yield {"source": name, **job}
 
@@ -522,7 +556,7 @@ def read(items, words=(), skip=(), since=None, all_titles=False, check=None, sle
 def run(pack, since=None, all_titles=False, **more):
     return read(sources.load(pack), fetch_ats._optional("profile.targets.title_words", []),
                 fetch_ats._optional("profile.targets.skip_words", []), since, all_titles,
-                **{"towns": job_flags.search_towns(pack), **more})
+                **{"towns": job_flags.search_towns(pack), "pack": pack, **more})
 
 
 def main(args):
@@ -540,7 +574,8 @@ def main(args):
         return 2
     try:
         for line in run(args[0], since, all_titles):
-            print(json.dumps({k: v for k, v in line.items() if k != "jd"}, ensure_ascii=False))  # the ad text is for Python
+            # the text of the ad and its page are for Python
+            print(json.dumps({k: v for k, v in line.items() if k not in ("jd", "page")}, ensure_ascii=False))
     except (sources.SourcesError, settings.SettingsError) as error:
         print(f"job_employer: {error}", file=sys.stderr)
         return 1

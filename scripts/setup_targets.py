@@ -51,7 +51,7 @@ How a title is compared, with no difference between small and capital letters:
   level 0, and an excluded level does not drop it.
 How many days a search looks back: the daily search 3 days, the weekly search 8 days. The first search of
 the user looks back 30 days (profile.search.first_days). In setup it is a daily search. An older ad stays
-when it names a closing date that has not passed. The test of a source in the sources step has no first day: an address with
+when it names a closing date that has not passed, and the first search opens up to 10 older ads of a site to read it. The test of a source in the sources step has no first day: an address with
 {days} gets 30.
 
 The rules:

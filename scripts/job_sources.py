@@ -44,6 +44,9 @@ The three kinds of "feed", and the address of each:
              path or a list of paths of the answer where the service names a part of the
              address that it did not use; a value there fails the source, because the
              answer is then not the search. A utm part is removed from the link of a job.
+             "country_part": the name of the part of the address that names a country, for a search
+             of the whole world whose service has the same search for one country, with the
+             worldwide jobs in it. The rule below reads it from the shared pack for remote work.
              "by_hand": true: robots.txt of the service forbids the links of its jobs, and the
              answer gives no address of the employer. The job stays, its card and its line in a
              list say that the user opens the ad by hand, and the trial takes another job first.
@@ -69,6 +72,10 @@ The rules:
 - A source is read only when its own status for the reader type api is on (scripts/sources.py)
   and its host is not on the list of hosts that are not read. Setup writes each source with
   the switch on, and the user can switch each source off.
+- One request for one title: a service can stand two times in the files of the user, with a search of the
+  whole world and with a search of the country. The country search holds the worldwide jobs too, so the
+  search and the test of the sources leave the world search out (replaced). It stays when the country search
+  is off, and when the user looks in a country that no country search names.
 - Each address is opened through scripts/robots.py with the one client name, and it gets a
   line in the log of the run. robots.txt is not asked: a feed and a job API are interfaces
   that a service makes for programs. robots.txt is for the pages of a site, and the page
@@ -400,14 +407,46 @@ def read(items, countries=(), names=(), titles=(), words=(), skip=(), keys=None,
                                       if key != "countries" and (value or key in ("title", "url", "location", "posted"))}}
 
 
+def _world_searches():
+    """The searches of the shared pack for remote work whose service has the same search for one country."""
+    try:
+        with open(os.path.join(settings.ROOT, "regions", "global-remote", "sources.json"), encoding="utf-8") as f:
+            return [source for source in json.load(f)["sources"] if (source.get("feed") or {}).get("country_part")]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def replaced(pack):
+    """The addresses of the world searches of a pack that a country search of the user replaces (REPLACED)."""
+    optional, keys = fetch_ats._optional, fetch_ats._optional("profile.keys", {})
+    world, found = {source["address"]: source["feed"]["country_part"] for source in _world_searches()}, set()
+    place = lambda url: (sources._host(url), urllib.parse.urlsplit(url).path)  # noqa: E731
+    every = [(items, source) for name in dict.fromkeys([*optional("profile.regions", []), pack]) for items in [sources.load(name)]
+             for source in items if source.get("feed") and refusal(items, source, keys) is None]
+    for source in sources.load(pack):
+        part = world.get(source["address"])
+        if not part or not source.get("feed"):
+            continue
+        searched = {one["country"] for _, one in every if place(one["address"]) == place(source["address"])
+                    and urllib.parse.parse_qs(urllib.parse.urlsplit(one["address"]).query).get(part)}
+        wanted = {str(code).upper() for code in optional(f"region.{pack}.countries", [])}
+        if not source["feed"].get("countries"):  # its place field decides, for each country of the user
+            wanted |= job_flags.wanted_countries()
+        if searched and wanted - {"ZZ"} <= searched:  # ZZ: no country (the pack for remote work)
+            found.add(source["address"])
+    return found
+
+
 def run(pack, since=None, all_titles=False, **more):
-    optional = fetch_ats._optional
-    return read(sources.load(pack), optional(f"region.{pack}.countries", []), optional(f"region.{pack}.country_names", []),
+    optional, left = fetch_ats._optional, replaced(pack)
+    return read([source for source in sources.load(pack) if source["address"] not in left],
+                optional(f"region.{pack}.countries", []), optional(f"region.{pack}.country_names", []),
                 optional("profile.targets.titles", []), optional("profile.targets.title_words", []),
                 optional("profile.targets.skip_words", []), optional("profile.keys", {}), since, all_titles,
                 **{"towns": job_flags.search_towns(pack), **more})
 
 
+REPLACED = "the search of this service for your country holds these jobs too, so this one is not asked"
 FAILED = ("forbidden", "blocked", "failed")  # the status of a source that gave no list
 
 
@@ -553,21 +592,22 @@ def page_check(items, check=None, run=subprocess.run):
     return read
 
 
-def search_sources(today, days):
-    """The sources of each pack of the user for one search of the last `days` days."""
+def search_sources(today, days, first=False):
+    """The sources of each pack of the user for one search of the last `days` days. first: the first search of the
+    user, which opens some older ads of a site for their closing date (job_employer.OLD_ADS)."""
     since = (today - dt.timedelta(days=days)).isoformat()
     keys = fetch_ats._optional("profile.keys", {})
     readers = (("ats", "ats:", lambda pack, name: fetch_ats.run(pack, since, only=name),
                 lambda items, source: fetch_ats.refusal(items, source)),
-               ("page", "site:", lambda pack, name: job_employer.run(pack, since, only=name),
+               ("page", "site:", lambda pack, name: job_employer.run(pack, since, only=name, first=first),
                 lambda items, source: job_employer.refusal(items, source)),
                ("feed", "feed:", lambda pack, name: run(pack, since, only=name), lambda items, source: refusal(items, source, keys)))
     found = {}
     for pack in settings.get("profile.regions"):
-        items = sources.load(pack)
+        items, left = sources.load(pack), replaced(pack)
         for field, prefix, lines, refused in readers:
             for source in items:
-                if not source.get(field):
+                if not source.get(field) or field == "feed" and source["address"] in left:
                     continue
                 name = source.get("name") or source["address"]
                 if field == "feed":
@@ -576,22 +616,25 @@ def search_sources(today, days):
                 if field == "page" and isinstance(source[field].get("company"), str):
                     employer = source[field]["company"]  # a recruiter, or the job page of one employer
 
-                old = {"count": 0}
+                old = {"count": 0, "more": None}
 
                 def fetch(lines=lines, name=name, employer=employer, pack=pack, old=old):
                     given = list(lines(pack, name))
                     old["count"] = sum(line.get("old", 0) for line in given if "status" in line)
+                    old["more"] = next((line["more"] for line in given if "status" in line and line.get("more")), None)
                     return [{"company": job.get("company") or employer or name, "title": job.get("title") or "",
                              "location": job.get("location") or "", "url": job.get("url"), "posted": job.get("posted") or None,
                              "deadline": job.get("deadline") or None, "jd": job.get("jd") or None, "pack": pack,
-                             **({} if job.get("company") or employer else {"stand_in": True})}
+                             **({} if job.get("company") or employer else {"stand_in": True}),
+                             **({"page": job["page"]} if job.get("page") and not job.get("jd") else {})}  # read already
                             for job in _jobs(given)]
 
                 label = prefix + name
                 if found.get(label, {"pack": pack})["pack"] != pack:  # the same name in two packs: two sources
                     label = f"{label} ({pack})"
                 entry = found.setdefault(label, {"name": label, "enabled": False, "fetch": fetch, "pack": pack, "addresses": [],
-                                                 "old": lambda old=old: old["count"]})  # the ads that its last read left out for their age
+                                                 "old": lambda old=old: old["count"],  # the ads that its last read left out for their age
+                                                 "more": lambda old=old: old["more"]})  # the command for more ads of a site that was cut
                 entry["addresses"].append(source["address"])  # for the state of the pack after a search (job_run.follow_sources)
                 if field == "feed" and source[field].get("kind") == "json" and not source[field].get("countries") \
                         and "{q}" not in source["address"]:

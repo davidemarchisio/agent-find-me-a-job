@@ -4,6 +4,29 @@ One entry for each version. A version is one release commit, and its name is its
 
 Each entry has the date, the changes, and the line "What you must do". Take a new version with `/update`.
 
+## 2026-12-30
+
+This version repairs the 10 small faults that the version 2026-12-29 named as open. Each repair has an automatic test. **No practice run has checked them**, and no practice run has checked the last repairs of the version 2026-12-29. `docs/states.md` says what was tested and what was not.
+
+### The search and the scores
+
+- Your first search also opens up to 10 older ads of a site whose list shows the dates. An old ad that is still open is not lost: it stays when its closing date has not passed. Each later search only counts such ads.
+- An ad that can be for people of a protected category only has a flag with the sentence of the ad (Italy: law 68/99, "categorie protette"; Germany: only when the disability is a condition of the job). The job keeps its score, and no search drops it for this. An ad that is open to these people too has no flag. The system asks you nothing about a disability and saves nothing about one.
+- The flag for a pay that is up to 10 percent below your lowest pay names both amounts. Before, it said "just below your lowest pay".
+- Himalayas and Jobicy get one request for one job title, not two, when your pack has a search for your country. That search holds the worldwide jobs too.
+- A search, and the test of a site in setup, open the page of an ad one time and not two times.
+- When a site can hold more jobs than one search reads, the report names one command that raises the number of ads: `python3 scripts/setup_sources.py ads PACK ADDRESS NUMBER`. The last screen of setup names it too.
+
+### Setup
+
+- A region is "ready" only because of sites with an ad that fits you well enough for a job card. A site that gave only ads with a lower score stays on, and the search still reads it. So a region that was "ready" can be "limited" after your next search.
+- The first screen is in the language of your computer. Before, it was in English when your first message was only `/setup`. The word before each question, the example of an answer and the reason of a dropped ad are in your language too.
+- When you type "show the job sites" and go on in a new session, setup still shows the list before its first request.
+- The command that switches a reader of the five large job sites takes capital and small letters. A wrong name prints the names that exist.
+- Setup says that your backup folder is saved, with its full path.
+
+What you must do: nothing, when you have the version 2026-12-29. From an older version, do the steps of the entry 2026-12-29. A job that has a score already keeps its old flags: `python3 scripts/job_rescore.py` gives each saved job the new ones, but it scores the jobs again and uses tokens.
+
 ## 2026-12-29
 
 The most important changes:

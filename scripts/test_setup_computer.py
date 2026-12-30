@@ -419,6 +419,7 @@ class Backup(Case):
         os.mkdir(folder)
         self.assertEqual(self.run_command("backup", folder), 0)
         self.assertEqual(settings.get("computer.backup_folder"), os.path.realpath(folder))
+        self.assertIn("say to the user in one sentence that this folder is saved, with its full path", self.out)
         self.assertIn("cloud service", self.out)
         self.assertIn("one backup of the personal folder", self.out)
         self.assertIn("not encrypted", self.out)
@@ -481,7 +482,7 @@ class Backup(Case):
             part = next(line for line in f if line.startswith("8. **The backup folder.**"))
         for words in ("Ask one question", "The user names the folder, not you", "Run no command that lists or searches a disk",
                       "propose no folder", "in the form of Windows", "in the form of Linux", "With 'none' there is no second copy",
-                      "are lost", "the first search of each day saves one copy", "`python3 scripts/backup.py`"):
+                      "are lost", "I saved your backup folder: <the full path>", "get computer.backup_folder", "the first search of each day saves one copy", "`python3 scripts/backup.py`"):
             self.assertIn(words, part)
 
     def test_none_is_saved_with_a_warning(self):

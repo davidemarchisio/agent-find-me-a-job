@@ -7,7 +7,8 @@ A source is {"name", "enabled", "fetch"}; fetch() returns leads. A lead is a dic
 location, url, posted, deadline, jd (the text of the ad), jd_format ("html" by default, or "text"),
 language, pack (the pack of its source; with none, the first pack of the user), low_competition,
 seniority, spacing_blocked, stand_in (true: the company is the name of the source, so another link
-is another job), and the data of a card: employer_page or company_url, contact, pay or
+is another job), page (the page of the ad, when the reader of its source opened it already: {"status", "text"} or
+{"error"}), and the data of a card: employer_page or company_url, contact, pay or
 salary, relocation. A lead with "refused" (the reason) is not taken in: its source gets the reason.
 Intake, for each lead:
 - The place filter is for one kind of source only: a source with "place_filter": True
@@ -59,10 +60,13 @@ word, and never in place of the value of the lead. A stated pay that says "no pa
 when the profile has a pay floor (job_flags.pay_reason): this is the one pay that code drops. Each
 other stated pay is judged by the scorer, against the pay floor, as a hard requirement. A job whose highest pay
 ("pay_top" of the answer) is below the pay floor by job_scorer.PAY_MARGIN percent or less is no hard requirement: it
-is scored, and it gets the flag NEAR_PAY. An ad that states only a lowest pay ("pay_lowest" of the answer, or the words
+is scored, and it gets the flag NEAR_PAY with both amounts. An ad that states only a lowest pay ("pay_lowest" of the answer, or the words
 of the pay: job_flags.lowest_only) states no highest pay: it is no hard requirement too, and it gets the flag LOW_PAY
 when that amount is below the pay floor. An ad that states its pay after tax only ("pay_net" of the answer, or the words
 of the pay: job_flags.net_pay) is no hard requirement too, and it gets the flag NET_PAY: the pay floor is before tax. The
+flag RESERVED says that an ad can be for people of a protected category only, by the phrases of the packs
+(job_flags.reserved): it drops no job and changes no score, and a hard requirement with such a quote,
+or with a few words of it, is refused (job_flags.about_reserved). The
 level of a job is the ad_level of the answer when its quote is in the ad and is no part of the title. A job
 of a level that the user excluded is then dropped. When only the title names such a level (job_levels.excluded),
 the job goes to the roles that the user must judge: the title alone drops no job whose ad was read. A job by hand stays.
@@ -119,13 +123,14 @@ MIN_QUOTE = 15  # visible characters of the quote of a hard requirement, so that
 JD_MAX = 20_000  # characters of an ad that the scorer gets: BATCH of them fit in one prompt
 MIN_PAGE = 500  # visible characters of a page that was read for its ad: fewer is a cut page or a block
 CARD = ("contact", "pay", "relocation")
-NEAR_PAY = "pay: just below your lowest pay"  # the three flags for a pay: this file makes them (_pay_flag), never the model
+NEAR_PAY = "pay: the highest pay of the ad is "  # the start: both amounts follow. The three flags for a pay: this file makes them (_pay_flag), never the model
 LOW_PAY = "pay: the ad states only a lowest pay, and it is below yours"
 NET_PAY = "pay: the ad states it after tax, and your lowest pay is before tax"
+RESERVED = "reserved: this ad can be for people of a protected category only"  # this file makes it (_write_score, job_flags.reserved)
 TRAVEL = "travel: more than you take"  # this file makes it too (_write_score)
 NOT_SURE = "place: perhaps outside your places"  # a flag of this file (_write_score)
 MISSING = "missing specialism: "  # the start of the gap for a special field that the ad requires (_missing)
-FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY, LOW_PAY, NET_PAY, TRAVEL)  # the start of each flag that a job can have
+FLAGS = ("relocation", "remote", "place", "the ad asks", NEAR_PAY, LOW_PAY, NET_PAY, TRAVEL, RESERVED)  # the start of each flag that a job can have
 NO_QUOTE, TITLE_ONLY = "no quote", "from the title only"  # the marks of a score part with no sentence of the ad
 REASONS = ("flags", "strengths", "gaps")  # kept in fit_reasons, up to 3 short texts each
 HAND = "inbox"  # the source name of the leads by hand: a person chose them, so an age limit of the profile does not apply
@@ -195,9 +200,11 @@ def verify(score, jd):
             return "hard requirement without a visible reason"
         if not _quoted(hard["quote"], _norm(jd)):
             return "hard requirement quote under 15 characters or not in the ad"
+        if job_flags.about_reserved(hard["quote"], jd):  # the job is kept with the flag RESERVED, and nobody asks the user
+            return "the ad can be for people of a protected category only: no hard requirement"
         top, floor = hard.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
         if floor and type(top) in (int, float) and top >= _near(floor):  # job_scorer.PAY_RULE: such a job is kept
-            return "the stated pay reaches the lowest pay or is just below it: no hard requirement"
+            return f"the stated pay reaches the lowest pay or is at most {job_scorer.PAY_MARGIN} percent below it: no hard requirement"
         if floor and job_flags.about_pay(f"{hard['quote']} {hard['why']}") and _lowest_only(hard, hard["quote"]):
             return "the ad states only a lowest pay: no hard requirement"
         if floor and job_flags.about_pay(f"{hard['quote']} {hard['why']}") and _net(hard, hard["quote"]):
@@ -211,7 +218,7 @@ def verify(score, jd):
 
 
 def _near(floor):
-    """The lowest amount that is just below the lowest pay (job_scorer.PAY_MARGIN): a job from there up is kept."""
+    """The lowest pay less the margin (job_scorer.PAY_MARGIN): a job whose highest pay is from there up is kept."""
     return floor * (100 - job_scorer.PAY_MARGIN) / 100
 
 
@@ -226,7 +233,7 @@ def _net(score, pay):
 
 
 def _pay_flag(score, pay):
-    """The flag of a scored job whose highest pay is just below the lowest pay, whose ad states only a lowest pay
+    """The flag of a scored job whose highest pay is below the lowest pay by the margin or less, whose ad states only a lowest pay
     that is below it, or whose ad states a pay after tax, with the pay that the ad states; else None."""
     top, floor = score.get("pay_top"), job_flags._optional("profile.targets.pay_floor.amount")
     if not floor:
@@ -238,7 +245,9 @@ def _pay_flag(score, pay):
         return {"flag": LOW_PAY, "quote": pay or ""} if type(low) in (int, float) and low < floor else None
     if type(top) not in (int, float) or not _near(floor) <= top < floor:
         return None
-    return {"flag": NEAR_PAY, "quote": pay or ""}
+    currency, period = (job_flags._optional(f"profile.targets.pay_floor.{name}") for name in ("currency", "period"))
+    unit = (f" {currency}" if currency else "") + (f" for one {period}" if period else "")
+    return {"flag": f"{NEAR_PAY}{top:.15g}{unit}, and your lowest pay is {floor:.15g}{unit}", "quote": pay or ""}
 
 
 def horizon(fit, spacing_blocked):
@@ -289,18 +298,20 @@ def _remote(score, jd):
     return _said(place.get("quote"), jd) if place.get("remote") == "full" else None
 
 
-def _flags(score, jd):
+def _flags(score, jd, title):
     """The flags as they are saved, up to 3, each with the sentence of the ad that says it. A fully remote job has no
-    flag for a relocation."""
+    flag for a relocation. The title alone can say that an ad is for a protected category."""
     remote, out = _remote(score, jd), []
     if remote:
         out.append(f'remote: full (the ad says: "{remote}")')
     for flag in score.get("flags") if isinstance(score.get("flags"), list) else []:
         flag = flag if isinstance(flag, dict) else {"flag": flag}
         text, quote = _field(flag.get("flag")) or "", _said(flag.get("quote"), jd)
-        if text in (NEAR_PAY, LOW_PAY, NET_PAY):  # a pay is short: "ab EUR 2.535" is a quote too
+        if text.startswith((NEAR_PAY, LOW_PAY, NET_PAY)):  # a pay is short: "ab EUR 2.535" is a quote too
             short = _plain(flag.get("quote"))
             quote = quote or (short if short and _norm(short) in _norm(jd) else None)
+        if text == RESERVED:  # as short as "L. 68/99", and also from the title
+            quote = _plain(flag.get("quote")) if _norm(flag.get("quote")) in _norm(f"{title}\n\n{jd}") else None
         if text.casefold().startswith(FLAGS) and not (remote and text.casefold().startswith(("relocation", "remote"))):
             out.append(f'{text} (the ad says: "{quote}")' if quote else f"{text} (not stated in the ad)")
     return out[:3]
@@ -334,7 +345,7 @@ def _reasons(score, jd, title):
     """The level by the ad (_ad_level), flags (_flags), strengths and gaps as they are saved: up to 3 visible texts each, cut; each other value is dropped."""
     def texts(v):
         return [t for t in (_field(x) for x in (v if isinstance(v, list) else [])) if t][:3]
-    saved = {**{k: texts(score.get(k)) for k in REASONS}, "flags": _flags(score, jd), "quotes": _quotes(score, jd, title)}
+    saved = {**{k: texts(score.get(k)) for k in REASONS}, "flags": _flags(score, jd, title), "quotes": _quotes(score, jd, title)}
     missing = _missing(score, jd)
     if missing:
         saved["gaps"] = [missing, *saved["gaps"]][:3]
@@ -353,8 +364,13 @@ def _field(value, url=False):
     return None if not text or url and not re.match(r"https?://", text, re.I) else text
 
 
-def _fetch_jd(fetch, url):
-    """(the clean text of the page, the flag, None), or (None, None, why the ad was not read)."""
+def _fetch_jd(fetch, url, page=None):
+    """(the clean text of the page, the flag, None), or (None, None, why the ad was not read). page: the page that the
+    reader of the source opened already: no request is made."""
+    if page:
+        if "error" in page:
+            return None, None, f"ad page not read: {_plain(page['error'])[:REASON_MAX]}"
+        fetch = lambda url: (page["status"], page["text"])  # noqa: E731
     if not url:
         return None, None, "no ad text and no address"
     try:
@@ -431,7 +447,7 @@ def _take(con, lead, source, applied, stamp, tried, aliases, fetch, jd_dir, pack
         if not has_jd and row["status"] == "new" and row["jd_path"]:  # a stopped pass left it waiting: its ad is kept
             return
         if not has_jd:  # read only for a role that is scored next, so a known role is not read in each pass
-            jd, flag, why = _fetch_jd(fetch, url)
+            jd, flag, why = _fetch_jd(fetch, url, lead.get("page"))
             if why:  # not marked as tried: a later lead for the same role can hold its ad
                 con.execute("update jobs set status='no_jd', drop_reason=? where key=?", (why, key))
                 return
@@ -629,7 +645,9 @@ def _write_score(con, key, jd, flag, score):
         return
     # The marks of this file come first: only three flags are saved. A place that is not sure is one: the job stays.
     travels = _travels(score, jd)
-    marks = [{"flag": NOT_SURE, "quote": f"{HEAD}{_plain(row['location'] or '')}"} if outside == "" else None,
+    reserved = job_flags.reserved(f"{row['title']}\n\n{jd}")
+    marks = [{"flag": RESERVED, "quote": reserved} if reserved else None,
+             {"flag": NOT_SURE, "quote": f"{HEAD}{_plain(row['location'] or '')}"} if outside == "" else None,
              {"flag": TRAVEL, "quote": travels} if travels else None, _pay_flag(score, pay)]
     score = {**score, "flags": [*filter(None, marks), *(score.get("flags") if isinstance(score.get("flags"), list) else [])]}
     p, total = score["parts"], sum(score["parts"].values())

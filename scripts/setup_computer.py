@@ -408,6 +408,7 @@ def backup(place):
         raise ComputerError("the backup folder must be outside this folder and outside the personal folder")
     settings.set(BACKUP, folder)
     return [f"saved: {BACKUP}",
+            f"say to the user in one sentence that this folder is saved, with its full path: python3 scripts/settings.py get {BACKUP}",
             "say to the user: the first daily or weekly search of a day makes one backup of the personal folder there, as one "
             "ZIP file. The newest 7 stay",
             "say to the user: the file is not encrypted, and it holds the CV and the applications. A folder of a cloud service "

@@ -161,6 +161,15 @@ class FixedText(Case):
         self.assertTrue(first.startswith(source_works.count_line(sources.load(PACK))), first)
         self.assertIn("complete when 3 sites passed (sites on one platform count as one here, so you have 1).", first)
 
+    def test_the_text_says_that_sites_with_low_scores_only_do_not_count(self):
+        self.save(source("board-one", reached=False), source("board-two", reached=True), source("board-three"))
+        self.assertEqual(limited.state(PACK), "limited")
+        first = limited.fixed_text(PACK).splitlines()[0]
+        self.assertIn("Sites that passed and gave only ads below the limit of a job card until now: 1. They do not count here.", first)
+        self.assertNotIn("one platform", first)
+        self.save(source("board-one", reached=False))
+        self.assertEqual((limited.state(PACK), limited.works(PACK), limited.search_runs(PACK)), ("limited", True, True))
+
     def test_a_source_that_the_user_switched_on_is_no_site_to_read(self):
         on = source("board-two", "forbidden")
         on["status"]["pages"]["switched_on"] = True

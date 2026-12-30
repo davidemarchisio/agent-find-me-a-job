@@ -57,7 +57,8 @@
         "location": "jobGeo",
         "posted": "pubDate",
         "deadline": "expiryDate",
-        "text": "jobDescription"
+        "text": "jobDescription",
+        "country_part": "geo"
       },
       "note": "Remote jobs of all regions. The service asks for one read in an hour at the most.",
       "status": {
@@ -84,7 +85,8 @@
         "countries": "locationRestrictions",
         "posted": "pubDate",
         "deadline": "expiryDate",
-        "text": "description"
+        "text": "description",
+        "country_part": "country"
       },
       "note": "Remote jobs of all countries: the newest 20 for each title.",
       "status": {

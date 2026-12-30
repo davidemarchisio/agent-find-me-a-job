@@ -41,6 +41,8 @@ The file is <personal folder>/region/<pack>/sources.json. Setup writes it. One s
      "place_address": "https://...",      only for a source with a search by place: the address with {place}, on the same host
      "platform": "...",                  only when sources on other hosts are one platform: they count as one
      "test": {"state": "works", ...},    the result of the test "a source works" (scripts/source_works.py)
+     "reached": false,                   only after a search gave its ads a score: true when one of them reached the limit
+                                         of a job card. With false it does not count for the state "ready" (source_works.count)
      "default": true,                    only for a source of a shared pack that setup switches on by default
      "field": "...",                     only for an employer of a shared pack: what the employer does
      "no_fit": "...",                    only for an employer of a shared pack that does not fit the direction of the user:
@@ -118,7 +120,7 @@ STATES = ("allowed", "unclear", "forbidden", "blocked")
 SWITCH = ("unclear", "forbidden")  # the states that the user can switch on
 TESTS = ("works", "fails", "needs a reader")  # the states of the test of a source
 UNTESTED = ("adzuna",)  # the kinds of a feed whose reader never ran against the real service: it is off
-OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "default", "links_page",
+OPTIONAL = ("tested", "ads", "samples", "ats", "name", "page", "feed", "local", "platform", "test", "reached", "default", "links_page",
             "field", "no_fit", "place_address")
 VALID_DAYS = 90
 RESTRICTED = ("linkedin", "indeed", "glassdoor", "xing", "arbeitsagentur")  # a part of the host name, between two dots
@@ -412,6 +414,7 @@ def problems(items):
             "local": lambda v: isinstance(v, bool),
             "platform": lambda v: isinstance(v, str) and v.strip(),
             "test": _test,
+            "reached": lambda v: isinstance(v, bool),
             "default": lambda v: v is True,
             "links_page": _host,
             "field": lambda v: isinstance(v, str) and v.strip(),

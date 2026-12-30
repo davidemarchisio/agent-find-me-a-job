@@ -878,7 +878,7 @@ class Pay(Case):
         for name in ("includes", "above"):
             self.assertEqual(json.loads(rows[name]["fit_reasons"])["flags"], [], name)  # kept with no flag
 
-    def test_a_pay_just_below_the_lowest_pay_is_kept_with_a_flag(self):
+    def test_a_pay_a_little_below_the_lowest_pay_is_kept_with_a_flag_that_names_both_amounts(self):
         # The lowest pay is 42000 a year. 14 payments of 2800 are 39200: less than 10 percent below it.
         jd = "Lagerleiter. Gehalt: 2.800 EUR im Monat, mit 14 Gehältern."
         stated, top = "2.800 EUR im Monat", 39200
@@ -893,7 +893,28 @@ class Pay(Case):
         row = self.rows()[0]
         self.assertEqual((titles(cards), asked, row["status"]), (["Lagerleiter"], [1, 1], "open"))
         self.assertEqual(json.loads(row["fit_reasons"])["flags"],
-                         ['pay: just below your lowest pay (the ad says: "2.800 EUR im Monat")'])
+                         ['pay: the highest pay of the ad is 39200 EUR for one year, and your lowest pay is 42000 EUR for one year '
+                          '(the ad says: "2.800 EUR im Monat")'])
+
+    def test_an_ad_for_a_protected_category_has_one_flag_and_the_same_score(self):
+        said = "Die Stelle ist ausschließlich für schwerbehinderte Menschen ausgeschrieben."
+        friendly = "Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt."
+        short = "schwerbehinderte Menschen"  # the scorer can quote a few words of the sentence
+        for title, jd, quote, drop in (
+                ("Lagerleiter", f"Lagerleiter in Stuttgart. {said}", said, said),
+                ("Lagerleiter", f"Lagerleiter in Stuttgart. {said}", said, short),
+                ("Lagerleiter nur für Schwerbehinderte", "Wir suchen eine Leitung für das Lager.", "Lagerleiter nur für Schwerbehinderte", said),
+                ("Lagerleiter", f"Lagerleiter in Stuttgart. {friendly}", None, said)):
+            self.set("delete from jobs")
+            asked = []
+
+            def scorer(jds):  # the first answer drops the job for it, and it is refused; the one more try scores it
+                asked.append(len(jds))
+                return [{"hard_requirement": {"quote": drop, "why": "not known"}} if said in jd and len(asked) == 1 else answer(80) for jd in jds]
+            cards = self.run_pass([src("s", [lead(title=title, jd=jd)])], scorer)
+            self.assertEqual([c["fit"] for c in cards], [80], title)
+            self.assertEqual(json.loads(self.rows()[0]["fit_reasons"])["flags"],
+                             [f'{job_pass.RESERVED} (the ad says: "{quote}")'] if quote else [], title)
 
     def test_an_ad_that_states_only_a_lowest_pay_is_kept_with_a_flag(self):
         # The lowest pay is 42000 a year. 14 payments of 2535 are 35490, more than 10 percent below it: but it is no top.
@@ -1147,6 +1168,15 @@ class ExcludedLevel(Case):
         # the same lead in a later search does not bring the level of the title back
         self.run_pass([src("s", [lead(title="Leiter Lager", jd=small, location=None)])], FakeScorer())
         self.assertEqual(next(r["seniority"] for r in self.rows() if r["title"] == "Leiter Lager"), 0)
+
+    def test_a_page_that_its_reader_opened_is_not_asked_again(self):
+        text, asked = "<p>" + "Sie leiten das Lager. " * 40 + "</p>", []
+        fetch = lambda url: asked.append(url) or (200, text)  # noqa: E731
+        self.assertEqual(job_pass._fetch_jd(fetch, "http://x/1", {"status": 200, "text": text}), job_pass._fetch_jd(fetch, "http://x/1"))
+        self.assertEqual(asked, ["http://x/1"])  # the call with no page
+        self.assertEqual(job_pass._fetch_jd(fetch, "http://x/1", {"status": 404, "text": ""})[2], "ad page answered 404")
+        self.assertEqual(job_pass._fetch_jd(fetch, "http://x/1", {"error": "OSError('down')"})[2], "ad page not read: OSError('down')")
+        self.assertEqual(asked, ["http://x/1"])
 
     def test_a_fully_remote_job_loses_an_older_relocation(self):
         jd = "Lagerleiter. Diese Stelle ist zu 100 Prozent remote."

@@ -102,6 +102,8 @@ For each ad:
      Score it, and add "pay_lowest" to its object, counted like "pay_top". Give no "pay_top" for it.
      An ad that states its pay after tax only ("net") cannot be compared with the pay floor: it is no hard requirement,
      also when the amount is lower. Score it, and add "pay_net": true to its object. Give no "pay_top" for it.
+   An ad that is for people with a disability or of another protected category is no hard requirement, no gap and no
+   flag of yours, and it changes no part: the facts do not say if the person is one of them, and the system tells the person.
    Score the fit to the real experience of the person, not the chance of an offer.
 4. Compare the place of the job with the places where the person wants to work, by the text of the ad. The place alone
    is no hard requirement: answer it in "place". "inside": the job is in one of these places or near one (a city
@@ -131,7 +133,7 @@ that show it>]"], "gaps": [0-3 short],
 "missing_specialism": {"what": "<the special field, or an empty text>", "quote": "<the sentence of the ad>"}, "card": {"contact": "<the contact person that the ad names>",
 "pay": "<the pay that the ad states>", "relocation": "<the place that the person must move to>"}}; each card value
 word for word from the ad, or "" when the ad does not say. Never guess.
-Write each strength and each gap in the language of the scoring rules, in whole words with no short form.
+Write each "why", each strength and each gap in the language of the scoring rules, in whole words with no short form.
 
 <person>
 %s

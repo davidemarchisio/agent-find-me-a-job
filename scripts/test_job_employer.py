@@ -7,6 +7,7 @@ invented and has no ending of a real domain. Each employer, title and place is i
 Run: python3 scripts/test_job_employer.py
 """
 import json
+import shlex
 import os
 import socket
 import subprocess
@@ -115,7 +116,7 @@ class JobData(Case):
                   jobLocation=[{"address": "Musterstadt"}, {"address": ["x"]}, "Probestadt",
                                {"address": {"addressLocality": "Musterstadt"}}])
         lines, _, _ = read([site(LIST, LIST_PAGE)], {JOB % 1: (200, page)}, {LIST.replace("{n}", "1"): rows(1)})
-        self.assertEqual(jobs(lines), [{"source": "Musterlager GmbH", "title": "Lagerleiter", "url": JOB % 1,
+        self.assertEqual(jobs(lines), [{"source": "Musterlager GmbH", "title": "Lagerleiter", "url": JOB % 1, "page": mock.ANY,
                                         "location": "Musterstadt", "posted": "2030-06-01",
                                         "company": "Beispiel Logistik AG"}])
 
@@ -337,7 +338,7 @@ class ListKind(Case):
                                    hiringOrganization={"name": "Beispiel Logistik AG"}, datePosted="2030-06-03T08:00:00",
                                    validThrough="2030-07-01", jobLocation=[{"address": {"addressLocality": "Probestadt"}}]))}
         lines, net, _ = read([site(LIST, LIST_PAGE)], pages, markdown, words=WORDS)
-        self.assertEqual(jobs(lines), [{"source": "Musterlager GmbH", "title": "Lagerleiter (m/w/d)", "url": JOB % 1,
+        self.assertEqual(jobs(lines), [{"source": "Musterlager GmbH", "title": "Lagerleiter (m/w/d)", "url": JOB % 1, "page": mock.ANY,
                                         "location": "Probestadt", "posted": "2030-06-03", "deadline": "2030-07-01",
                                         "company": "Beispiel Logistik AG", "jd": "<p>The text</p>"}])
         self.assertNotIn(JOB % 2, net.asked)
@@ -384,6 +385,141 @@ class ListKind(Case):
         pages = {JOB % n: (200, ld(title="Lagerleiter", datePosted="2019-03-01", validThrough=last)) for n, last in dates.items()}
         lines, _, _ = read([site(LIST, LIST_PAGE)], pages, markdown, since=SINCE)
         self.assertEqual(([job["url"] for job in jobs(lines)], lines[0]["old"]), ([JOB % 1], 2))
+
+
+class MoreAds(Case):
+    """A site that was read up to a limit names the command that raises its number of ads."""
+
+    def cut(self, page, text, **more):
+        source = site(LIST, {**LIST_PAGE, **page})
+        return read([source], {}, {LIST.replace("{n}", str(n)): rows(*numbers) for n, numbers in text.items()}, **more)[0][0]
+
+    def test_the_line_names_one_command_with_the_pack_the_address_and_a_higher_number(self):
+        command = f"python3 scripts/setup_sources.py ads de '{LIST}' "
+        line = self.cut({"max_ads": 2}, {1: (1, 2, 3)}, pack="de")
+        self.assertEqual((line["status"], line["more"]["address"]), ("truncated", LIST))
+        self.assertTrue(line["error"].startswith(job_employer.CUT) and line["error"].endswith(command + "50"), line["error"])
+        self.assertEqual(shlex.split(line["more"]["text"].split(": ", 1)[1])[2:], ["ads", "de", LIST, "50"])
+        self.assertTrue(self.cut({"max_ads": 60}, {1: range(1, 70)}, pack="de")["error"].endswith(command + "120"))
+        self.assertTrue(self.cut({"max_pages": 1}, {1: (1,)}, pack="de")["error"].endswith(command + "100"))  # the pages were the limit
+        self.assertNotIn("more", self.cut({"max_ads": 3}, {1: (1, 2, 3)}, pack="de"))  # each ad was read
+
+    def test_a_limit_of_the_searches_names_no_command_that_does_not_raise_it(self):
+        address = "http://employer-one/jobs?q={q}"
+        source = {**site(address, LIST_PAGE), "place_address": address + "&where={place}"}
+        line = read([source], {}, {}, titles=["Lagerleiter"], towns=["Ort %d" % n for n in range(21)], pack="de")[0][0]
+        self.assertEqual((line["status"], line["error"], "more" in line), ("truncated", job_employer.CUT, False))
+
+
+class OneRequest(Case):
+    """One read opens one address one time."""
+
+    def one_read(self, rows_of, answers, titles=("Lagerleiter",)):
+        """The jobs of one read, and each request of it. The page reader is the real one with a false net."""
+        source, net = site(LIST, LIST_PAGE | {"link": "/job/"}), Net(answers)
+        text = "\n".join("| [%s](%s) | Musterstadt | |" % (title, link) for title in titles for link in rows_of)
+        browser = Browser({LIST.replace("{n}", "1"): text})
+        real = job_fetch.make_check
+        with mock.patch.object(job_employer.job_fetch, "make_check",
+                               lambda items, **more: real(items, net, PUBLIC, readers={job_employer.LIST_READER: browser}, **more)):
+            lines = list(job_employer.read([source], sleep=lambda seconds: None))
+        return jobs(lines), net.opened()
+
+    def test_two_forms_of_one_address_are_one_ad_and_cost_one_request(self):
+        forms = [JOB % 1, JOB % 1 + "#apply", JOB % 1 + "/"]
+        found, asked = self.one_read(forms, {JOB % 1: (200, ld(title="Lagerleiter"))})
+        self.assertEqual(([job["url"] for job in found], asked), ([JOB % 1], [JOB % 1]))
+        found, asked = self.one_read(forms[:2], {JOB % 1: (200, "no data")}, titles=("Lagerleiter", "Lagerleiter Nacht"))
+        self.assertEqual(([job["title"] for job in found], asked), (["Lagerleiter"], [JOB % 1]))
+
+    def test_a_fragment_that_names_the_job_makes_two_jobs(self):
+        forms = ["http://employer-one/#/job/%d" % n for n in (1, 2)]
+        found, asked = self.one_read(forms, {link: (200, "Sample") for link in forms})
+        self.assertEqual(([job["url"] for job in found], asked), (forms, forms[:1]))
+
+    def test_two_jobs_on_one_page_with_a_short_fragment_stay_two_jobs_and_cost_one_request(self):
+        table = "| [Lagerleiter](http://employer-one/job/#a1) | Ort | |\n| [Lagerleiter Nacht](http://employer-one/job/#a2) | Ort | |\n" \
+                "| [Lagerleiter](http://employer-one/job/#a3) | Probeheim | |"
+        net = Net({"http://employer-one/job/#a%d" % n: (200, "Sample") for n in (1, 2, 3)})
+        check = job_fetch.make_check([], net, PUBLIC, readers={job_employer.LIST_READER: Browser({LIST.replace("{n}", "1"): table})}, once=True)
+        found = job_employer.read_site(site(LIST, LIST_PAGE | {"link": "/job/"}), check, sleep=lambda seconds: None)[0]
+        self.assertEqual([job["url"][-2:] for job in found], ["a1", "a2", "a3"])
+        self.assertEqual(len(net.opened()), 1)
+
+    def test_a_redirect_costs_no_second_request_for_its_target(self):
+        first, second = JOB % 1, JOB % 2
+        pages = {first: (301, second), second: (200, ld(title="Lagerleiter"))}
+        for forms in ([first, second], [second, first]):
+            self.assertEqual(sorted(self.one_read(forms, pages)[1]), [first, second])
+        with_slash = {first: (301, first + "/"), first + "/": (200, ld(title="Lagerleiter", description="The text"))}
+        found, asked = self.one_read([first], with_slash)
+        self.assertEqual((found[0]["jd"], asked), ("The text", [first, first + "/"]))
+
+    def test_each_job_keeps_the_page_that_was_opened_for_it(self):
+        pages = {JOB % 1: (200, "<html>Sample</html>"), JOB % 2: (404, "")}
+        lines, net, _ = read([site(LIST, LIST_PAGE)], pages, {LIST.replace("{n}", "1"): rows(1, 2, 3)})
+        self.assertEqual([job["page"] for job in jobs(lines)], [{"status": 200, "text": "<html>Sample</html>"},
+                                                                 {"status": 404, "text": ""}, {"error": "OSError('down')"}])
+
+
+class FirstSearch(Case):
+    """The first search of a user opens an older ad to read its closing date."""
+    OPEN, CLOSED = "2999-01-01", "2020-01-01"
+
+    def ad(self, last, title="Lagerleiter"):
+        return 200, ld(title=title, datePosted="2019-03-01", validThrough=last)
+
+    def test_an_older_ad_of_a_list_is_opened_and_stays_when_it_is_still_open(self):
+        markdown = {LIST.replace("{n}", "1"): rows(1, 2, 3, day="2030-04-01") + "\n" + rows(4) + "\n" + rows(5, title="Koch", day="2030-04-01")}
+        pages = {JOB % 1: self.ad(self.OPEN), JOB % 2: self.ad(self.CLOSED), JOB % 3: (200, "<html>no data</html>"),
+                 JOB % 4: (200, ld(title="Lagerleiter", datePosted="2030-06-01"))}
+        lines, net, _ = read([site(LIST, LIST_PAGE)], pages, markdown, since=SINCE, words=WORDS, first=True)
+        self.assertEqual(([job["url"] for job in jobs(lines)], lines[0]["old"], lines[0]["status"]), ([JOB % 4, JOB % 1], 2, "ok"))
+        self.assertEqual(net.opened(), [JOB % n for n in (4, 1, 2, 3)])  # the ads in time first, and no ad of another title
+        lines, net, _ = read([site(LIST, LIST_PAGE)], pages, markdown, since=SINCE, words=WORDS)  # each later search
+        self.assertEqual(([job["url"] for job in jobs(lines)], lines[0]["old"], net.opened()), ([JOB % 4], 3, [JOB % 4]))
+
+    def test_the_older_ads_have_a_small_limit_inside_the_number_of_ads_of_the_site(self):
+        self.assertEqual(job_employer.OLD_ADS, 10)
+        table = "\n".join([rows(*range(1, 13), day="2030-04-01"), rows(20, 21), rows(13, day="2030-04-02")])
+        pages = {JOB % n: self.ad(self.OPEN) for n in range(1, 22)}
+        for most, opened in ((50, 12), (5, 5), (1, 1)):
+            lines, net, _ = read([site(LIST, {**LIST_PAGE, "max_ads": most})], pages, {LIST.replace("{n}", "1"): table}, since=SINCE, first=True)
+            self.assertEqual((len(net.opened()), net.opened()[:3]), (opened, [JOB % 20, JOB % 21, JOB % 13][:opened]))  # the newest older ad first
+            self.assertEqual((len(jobs(lines)), lines[0]["old"]), (opened, 13 - max(0, opened - 2)))
+
+    def test_an_older_ad_of_a_list_as_json_is_opened(self):
+        pages = {API: (200, json.dumps(API_ROWS)), "http://employer-one/careers/a2/": self.ad(self.OPEN, "Leiter Logistik")}
+        lines, net, _ = read([site(API, API_PAGE)], pages, words=WORDS, since=SINCE, first=True)
+        self.assertIn("http://employer-one/careers/a2/", [job["url"] for job in jobs(lines)])
+        self.assertNotIn("old", lines[0])
+        self.assertNotIn("http://employer-one/careers/a3/", net.asked)
+
+    def test_an_older_ad_of_a_sitemap_is_opened_and_the_date_of_the_sitemap_counts_when_its_page_has_none(self):
+        old = "http://employer-one/jobs/old-leiter-logistik-6"
+        source = site("http://employer-one", {"kind": "sitemap", "link": "/jobs/", "pause": 0})
+        for page, kept in ((self.ad(self.OPEN, "Leiter Logistik"), 1), (self.ad(self.CLOSED, "Leiter Logistik"), 0),
+                           ((200, ld(title="Leiter Logistik")), 0), ((404, ""), 0)):
+            lines, net, _ = read([source], {"http://employer-one/sitemap.xml": (200, SITEMAP), old: page}, words=WORDS, since=SINCE, first=True)
+            self.assertEqual(([job["url"] for job in jobs(lines)], lines[0].get("old", 0)), ([old] * kept, 1 - kept), page)
+            self.assertEqual(net.asked.count(old), 1)
+
+
+    def test_the_first_search_of_a_pack_opens_an_older_ad_in_a_town_of_the_user_before_a_younger_one(self):
+        table = "\n".join([rows(1, day="2030-04-02"), rows(2, day="2030-04-01").replace("Musterstadt", "Probeheim")])
+        pages = {JOB % n: self.ad(self.OPEN) for n in (1, 2)}
+        with tempfile.TemporaryDirectory() as my:
+            os.makedirs(os.path.join(my, "region", "de"))
+            for path, data in ((os.path.join(my, "region", "de", "sources.json"), {"sources": [site(LIST, LIST_PAGE)]}),
+                               (os.path.join(my, "profile.json"), {"regions": ["de"], "places": ["Probeheim"], "targets": {"title_words": ["Lager"]}})):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({"format": settings.FORMAT, **data}, f)
+            with mock.patch.dict(os.environ, {settings.VARIABLE: my}):
+                for first, expected in ((True, [JOB % 2, JOB % 1]), (False, [])):
+                    net, browser = Net(pages), Browser({LIST.replace("{n}", "1"): table})
+                    check = job_fetch.make_check(sources.load("de"), net, PUBLIC, readers={job_employer.LIST_READER: browser})
+                    lines = list(job_employer.run("de", since=SINCE, check=check, sleep=lambda seconds: None, first=first))
+                    self.assertEqual((net.opened(), [job["url"] for job in jobs(lines)]), (expected, expected))
 
 
 class ListOnly(Case):

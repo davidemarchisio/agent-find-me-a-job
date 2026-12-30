@@ -266,6 +266,90 @@ class PayFloor(unittest.TestCase):
         self.assertIsNone(job_flags.pay_reason("1 € pro Jahr"))
 
 
+def shipped(pack):
+    with open(os.path.join(ROOT, "regions", pack, "region.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+class Reserved(unittest.TestCase):
+    """An ad that can be for people of a protected category only."""
+    ITALY = ("Azienda di logistica ricerca categorie protette per il magazzino.",
+             "L'annuncio è riservato alle categorie protette.",
+             "Cerchiamo due addetti iscritti alle liste L. 68/99.",
+             "Operational logistics specialist L. 68/99",
+             "Offerta rivolta a persone appartenenti alle categorie protette ai sensi della Legge n. 68 del 12 marzo 1999.",
+             "Ricerca rivolta a candidati ambosessi (L. 903/77) appartenenti alle categorie protette.",
+             "L'annuncio è rivolto a entrambi i sessi ed è riservato agli iscritti alle liste L. 68/99.",
+             "L'appartenenza alle categorie protette è un titolo preferenziale.",  # not clear: a flag in Italy
+             "Ricerca addetti entrambi i sessi e iscritti alle categorie protette.",
+             "This role is for candidates of the protected categories (Law 68/99).")
+    ITALY_OPEN = ("Candidature aperte anche a categorie protette.",
+                  "L'annuncio è rivolto a entrambi i sessi, ai sensi della L. 903/77 e della L. 125/91, e nel rispetto della L. 68/99.",
+                  "Valutiamo anche candidature di persone appartenenti alle categorie protette (L. 68/99).",
+                  "L'offerta non è riservata alle categorie protette.",
+                  "Applications are open to everyone, including protected categories.",
+                  "Gestione del magazzino, 68 colli l'ora e 99 clienti.")
+    GERMANY = ("Die Stelle ist ausschließlich für schwerbehinderte Menschen ausgeschrieben.",
+               "Diese Ausschreibung richtet sich nur an Menschen mit anerkannter Schwerbehinderung.",
+               "Der Arbeitsplatz ist schwerbehinderten und ihnen gleichgestellten Menschen vorbehalten.",
+               "Eine anerkannte Schwerbehinderung (GdB 50) ist zwingende Voraussetzung.",
+               "Voraussetzung ist eine anerkannte Schwerbehinderung.",
+               "Die Stelle ist nur für schwerbehinderte Menschen, keine Schichtarbeit.",
+               "Die Stelle ist nur für schwerbehinderte Menschen mit Nachweis.",
+               "Eine Schwerbehinderung ist zwingende Voraussetzung; ein Nachweis ist erforderlich.",
+               "Eine anerkannte Schwerbehinderung ist Voraussetzung, bitte fügen Sie den Nachweis bei.")
+    GERMANY_OPEN = ("Schwerbehinderte Bewerber werden bei gleicher Eignung bevorzugt.",
+                    "Menschen mit Schwerbehinderung werden bei Erfüllung der Voraussetzungen bevorzugt berücksichtigt.",
+                    "Eine Schwerbehinderung ist keine Voraussetzung.",
+                    "Die Stelle ist nicht nur für schwerbehinderte Menschen ausgeschrieben.",
+                    "Die Stelle ist nicht ausschliesslich für schwerbehinderte Menschen ausgeschrieben.",
+                    "Wir freuen uns über Bewerbungen von Menschen mit Behinderung.",
+                    "Der Arbeitsplatz ist nur eingeschränkt für Menschen mit Behinderung geeignet.",
+                    "Zur Berücksichtigung der Schwerbehinderung ist ein Nachweis erforderlich.",
+                    "Ein Nachweis über die Schwerbehinderung ist erforderlich.",
+                    "Die Stelle ist auch für schwerbehinderte Menschen geeignet.")
+
+    def test_italy_flags_each_ad_that_is_not_clearly_open_to_all(self):
+        make_person(self, pack=shipped("it"), name="it")
+        self.assertEqual(settings.check(), [])
+        for text in self.ITALY:
+            self.assertEqual(job_flags.reserved(f"Lavoro a Borgo Esempio.\n{text}\nContratto a termine."), text)
+        for text in self.ITALY_OPEN:
+            self.assertIsNone(job_flags.reserved(f"Lavoro a Borgo Esempio.\n{text}\nContratto a termine."), text)
+        self.assertIsNone(job_flags.reserved(None))
+
+    def test_germany_flags_only_an_ad_with_the_disability_as_a_condition(self):
+        make_person(self)
+        for text in self.GERMANY:
+            self.assertEqual(job_flags.reserved(f"Lagerleitung in Musterstadt. {text} Wir freuen uns auf Sie."), text)
+        for text in self.GERMANY_OPEN:
+            self.assertIsNone(job_flags.reserved(f"Lagerleitung in Musterstadt. {text} Wir freuen uns auf Sie."), text)
+
+    def test_a_few_words_of_such_a_sentence_are_about_it_and_the_rest_of_the_ad_is_not(self):
+        make_person(self)
+        ad = f"Lagerleitung in Musterstadt. {self.GERMANY[0]} Ein Staplerschein ist Pflicht. {self.GERMANY_OPEN[0]}"
+        for quote in ("schwerbehinderte Menschen", "SCHWERBEHINDERTE  Menschen ausgeschrieben", self.GERMANY[0]):
+            self.assertTrue(job_flags.about_reserved(quote, ad), quote)
+        for quote in ("Ein Staplerschein ist Pflicht", "Schwerbehinderte Bewerber", "not in the ad", ""):
+            self.assertFalse(job_flags.about_reserved(quote, ad), quote)
+
+    def test_an_older_copy_of_a_pack_has_the_phrases_of_the_shipped_one_and_an_own_pack_has_none(self):
+        old = {name: value for name, value in shipped("it").items() if name != "reserved_phrases"}
+        make_person(self, pack=old, name="it")
+        self.assertEqual(job_flags.reserved(self.ITALY[0]), self.ITALY[0])
+        make_person(self, pack=old, name="own")
+        self.assertIsNone(job_flags.reserved(self.ITALY[0]))
+        make_person(self, pack={**old, "reserved_phrases": {"reserved": ["(", "nur für uns"]}}, name="it")
+        self.assertIsNone(job_flags.reserved(self.ITALY[0]))  # the copy of the user wins, and a wrong phrase stops nothing
+        self.assertEqual(job_flags.reserved("Nur für uns."), "Nur für uns.")
+
+    def test_a_long_sentence_is_cut_around_its_phrase(self):
+        make_person(self, pack=shipped("it"), name="it")
+        said = job_flags.reserved("Cerchiamo " + "un addetto con esperienza " * 20 + "iscritto alle categorie protette")
+        self.assertLessEqual(len(said), job_flags.QUOTE_MAX)
+        self.assertTrue(said.endswith("iscritto alle categorie protette"), said)
+
+
 class Licence(unittest.TestCase):
     HARD = {"quote": "Staplerschein ist zwingend erforderlich", "why": "the profile names no such licence"}
 

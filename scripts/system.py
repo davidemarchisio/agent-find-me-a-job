@@ -4,7 +4,7 @@
 Systems:  wsl, linux, macos. Windows with no WSL is not supported.
 Browsers: those of the tables below, in their order: four, and three as a program of Windows. The first that is installed is used.
 
-Python:   system(), browsers(kind), browser(kind), profiles(browser), free_port(browser), form_port(browser, first),
+Python:   system(), language(), browsers(kind), browser(kind), profiles(browser), free_port(browser), form_port(browser, first),
           find(), save(found)
 Commands: system.py detect   print what is found, as JSON
           system.py save     write it to the computer file: the system, the browser, the place of
@@ -19,6 +19,7 @@ The values of one computer are in the computer file, and scripts/browser.sh read
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -75,6 +76,20 @@ def _line(command):
         return None
     line = done.stdout.strip()
     return None if done.returncode or not line or "\n" in line else line
+
+
+def language(kind=None, environ=None):
+    """The language in which this computer speaks to its user, as a tag such as it-IT. None when it names none.
+    On WSL it is the language of Windows: the Linux part has often none of its own."""
+    environ = os.environ if environ is None else environ
+    try:
+        kind = system() if kind is None else kind
+    except NotSupported:
+        kind = None
+    found = _line(["powershell.exe", "-NoProfile", "-Command", "(Get-UICulture).Name"]) if kind == "wsl" else None
+    found = found or next((environ[name] for name in ("LC_ALL", "LC_MESSAGES", "LANG") if environ.get(name)), "")
+    tag = re.fullmatch(r"([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)(?:[.@].*)?", found)  # "C.UTF-8" and "POSIX" are none
+    return tag[1].replace("_", "-") if tag else None
 
 
 def _windows(command):

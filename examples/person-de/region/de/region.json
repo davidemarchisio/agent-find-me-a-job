@@ -23,6 +23,24 @@
     "leider bereits besetzt", "stelle ist besetzt", "wurde besetzt"
   ],
   "unpaid_words": ["unbezahlt", "unvergütet", "ohne vergütung", "keine vergütung", "ehrenamt"],
+  "reserved_phrases": {
+    "reserved_unless_friendly": [
+      "\\b(?:ausschließlich|ausschliesslich|nur|exklusiv) (?:für|an|mit) (?:\\S+ ){0,3}(?:schwerbehindert\\w*|(?:menschen|personen|bewerb\\S*|kandidat\\S*) mit (?:\\S+ ){0,3}(?:schwer)?behinderung\\w*)",
+      "(?:schwerbehindert\\w*|(?:menschen|personen|bewerb\\S*|kandidat\\S*) mit (?:\\S+ ){0,3}(?:schwer)?behinderung\\w*).{0,60}\\b(?:vorbehalten|reserviert)\\b",
+      "\\b(?:vorbehalten|reserviert) für (?:\\S+ ){0,3}(?:schwerbehindert\\w*|(?:menschen|personen|bewerb\\S*|kandidat\\S*) mit (?:\\S+ ){0,3}(?:schwer)?behinderung\\w*)",
+      "\\b(?:schwer)?behinderung(?: oder (?:\\S+ )?gleichstellung)?(?: \\([^)]*\\))? (?:ist|wird) (?:zwingende? |unbedingt )?(?:voraussetzung|bedingung|vorausgesetzt|erforderlich|notwendig)\\b",
+      "\\b(?:zwingende |einstellungs)?voraussetzung (?:ist|für \\S+ \\S+ ist) (?:eine|die|ihre) (?:\\S+ ){0,2}(?:schwer)?behinderung"
+    ],
+    "friendly": [
+      "bevorzug",
+      "\\bgleiche[rnms]?\\b.{0,30}(?:eignung|qualifikation|befähigung)",
+      "\\bkeine? (?:\\S+ )?(?:voraussetzung|bedingung)",
+      "\\bnicht (?:nur|ausschlie(?:ß|ss)lich|zwingend)",
+      "berücksichtig",
+      "\\bnachweis\\w*\\b.{0,60}behinder",
+      "\\b(?:falls|sofern|wenn)\\b"
+    ]
+  },
   "login_submit_words": ["anmelden", "einloggen", "weiter"],
   "login_create_words": ["konto", "erstellen"],
   "login_failure_words": ["gesperrt", "sperr", "ungültig", "falsch", "konnte nicht", "nicht korrekt", "erneut", "-fehler", "-fehlgeschlagen"],

@@ -169,8 +169,9 @@ The tool of the sources step: it saves each checked source, counts against the t
 - `log PACK [--all]`: each address of the log. Exit 1: a line names a host of the five sites that no reader of the pack is on for.
 - `screen PACK [quotes]`: the sources in plain words: one count, then one line for each group with the names of its sites, first the sources that are on against their terms. `quotes`: the full text, with one line for each site, its address, the quoted sentence of its terms and the fixed text of a reader of the five large sites.
 - `switch PACK ADDRESS show|on|off`: `off` also prints which sites worked in the last test of the shared pack, and which of them are not on.
+- `ads PACK ADDRESS NUMBER`: the most ads that one read of a site opens. The number is a whole number above 0. The test of the site stays. The report of a search and the last screen of setup name this command for each site that can hold more jobs.
 - `remove PACK ADDRESS`, `outside PACK ADDRESS on|off`.
-- `optional PACK`, `optional PACK SOURCE READER on|off`: the readers of the five sites.
+- `optional PACK`, `optional PACK SOURCE READER on|off`: the readers of the five sites. Capital letters do not count, and a wrong name prints the names that exist.
 
 Exit 3: a limit is reached.
 
@@ -230,7 +231,7 @@ The trial of setup: it keeps the approval, counts the tokens, and prints the las
 
 The state of setup: what each step kept, what is open, and what repeats.
 
-- `status`: each step with its state and its parts, then the next step. When a step has the mark "repeat needed", one line names each such step for the user.
+- `status`: each step with its state and its parts, the chat language, then the next step. With no saved chat language, it names the language of this computer for the first screen. When a step has the mark "repeat needed", one line names each such step for the user.
 - `later STEP`, `changed STEP [--save]`, `done STEP`.
 - `edited PATH...`: exit 1 and the difference, when the user edited a file since the last record.
 - `record TEXT [PATH...]`: record a part in the repo of the personal folder.
@@ -413,7 +414,7 @@ The check "a source works", and the state of a region.
 
 - `state PACK COUNTRY`: save the state of the pack and print it.
 
-The state follows a search: a source that is on and that gave a daily or a weekly search at least one ad counts as working from then on, also when it did not pass its setup test. The search prints the names of these sources.
+The state follows the scores of a daily or a weekly search: a source that is on works from then on when one of its ads reached the limit of a job card, also when it did not pass its setup test. A source that passed its test and whose scored ads are all below that limit does not count for "ready". It stays on. The search prints the names of both.
 
 ### `scripts/run_metrics.py`
 

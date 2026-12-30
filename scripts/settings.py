@@ -204,6 +204,7 @@ FIELDS = {
     "setup-state.browser_tested": ("text", False),  # the day on which the search browser of the computer step started
     "setup-state.update_looked": ("text", False),  # the day of the last look for a new version (scripts/update.py)
     "setup-state.agents_approved": ("text", False),  # the day of the yes for the costly steps: region and sources
+    "setup-state.show_sites": ("text", False),  # "yes": the user wants the list of the job sites before the first request to one
     "setup-state.tokens": ("map", False),  # the measured tokens of each step of setup (scripts/setup_state.py)
     "setup-state.tokens_at": ("count", False),  # the measured sum at the last measure
     "setup-state.region_tokens": ("count", False),  # the tokens that the region step reported (scripts/setup_pack.py)
@@ -227,6 +228,8 @@ FIELDS = {
     "region.closed_words": ("list", False),  # the words of a page that say that an ad is closed (scripts/source_works.py)
     "region.language_words": ("map", False),  # each language of the ads and its common words (scripts/job_language.py)
     "region.guard_phrases": ("lists", False),  # each language and its phrases of an instruction in an ad (scripts/job_guard.py)
+    # "reserved", "reserved_unless_friendly" and "friendly": the phrases of an ad for people of a protected category (scripts/job_flags.py)
+    "region.reserved_phrases": ("lists", False),
     # The words of the filters and of the duplicate check (scripts/job_state.py reads them, with the shipped words).
     "region.company_forms": ("list", False),  # the legal forms of a company name
     "region.gender_tags": ("list", False),  # the short tags of a title, written with a stroke between them

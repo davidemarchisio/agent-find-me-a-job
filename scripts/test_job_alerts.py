@@ -456,7 +456,7 @@ class Connector(Case):
     def test_a_search_has_the_alert_source_only_when_the_reader_is_on(self):
         for answer, names in (("off", ["inbox"]), ("on", ["inbox", "alerts"])):
             self.person({**ON, "alerts.reader": answer})
-            with mock.patch.object(job_run.job_sources, "search_sources", lambda today, days: []):
+            with mock.patch.object(job_run.job_sources, "search_sources", lambda today, days, first: []):
                 self.assertEqual([s["name"] for s in job_run.pass_sources("daily", dt.date(2030, 6, 6))], names)
 
 

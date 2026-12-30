@@ -7,7 +7,7 @@ Python:  works(source, ads, today, check, ...)    the result of one test of one 
          count_line(items)                        the one count of the sites, for each screen of the user
          region_state(items), count(items)        the state of a region from its saved tests
          save_state(pack, today, country)         find the state of a pack and save it
-         follow_search(read, today)               a source that a search read an ad from works
+         follow_search(read, today)               the sources follow the scores that a search gave their ads
          page_live(check, url, closed), item_live(ad, today), from_links(address, links)
 Command: source_works.py state PACK COUNTRY       save the state of the pack and print it
 
@@ -66,10 +66,13 @@ The state of a region, from the tests that are saved in the sources of the pack:
   or its ATS, or its host.
 - The state is saved as sources.<pack>.state with the date and the country of the test. It
   is the state of the region of one user on one date.
-- The state follows a search (follow_search): a source that is on and that gave a search of
-  scripts at least one ad for a title and a place of the user works from then on, whatever its
-  test said. Its test names that search as its cause. An ad that the search dropped does not
-  count, and a source with no other ad keeps its test.
+- The state follows a search (follow_search). A source that is on works from then on, whatever its
+  test said, when one of its ads reached the limit of a job card (job_pass.THRESHOLD). Its test names
+  that search as its cause. An ad that the search dropped does not count.
+- A source that works by its test and whose ads got scores, none of which reached that limit, does
+  not count for "ready" (the field "reached" of the source is false). Before its first score, its test
+  counts. This rule switches no source off and stops no search, and it never makes a region "by hand
+  only": such a region is "limited".
 
 Test: python3 scripts/test_source_works.py
 """
@@ -234,12 +237,16 @@ def _platform(source):
 
 def count(items):
     """The numbers of the rule "ready": the platforms with a working source, those of them
-    that are local with allowed access or on by default, and those where the titles of the user gave a live ad."""
-    found = {}
+    that are local with allowed access or on by default, and those where the titles of the user gave a live ad.
+    low: the platforms that passed their test only, because no scored ad of them reached the limit of a job card."""
+    found, low = {}, set()
     for source in items:
         status = source.get("status", {}).get(source.get("reader"))
         test = source.get("test")
         if isinstance(test, dict) and test.get("state") == "works" and sources.on(status):
+            if source.get("reached") is False:
+                low.add(_platform(source))
+                continue
             marks = found.setdefault(_platform(source), set())
             default = status.get("by_default") is True
             site = default and set(COUNTRY_SITES) & set((sources._host(source.get("address")) or "").split("."))
@@ -247,14 +254,15 @@ def count(items):
                 marks.add("local")
             if test.get("own_titles") is True:
                 marks.add("own_titles")
-    return {"working": len(found), **{mark: sum(mark in marks for marks in found.values()) for mark in ("local", "own_titles")}}
+    return {"working": len(found), **{mark: sum(mark in marks for marks in found.values()) for mark in ("local", "own_titles")},
+            "low": len(low - found.keys())}
 
 
 def region_state(items):
     numbers = count(items)
     if all(numbers[name] >= least for name, least in READY.items()):
         return "ready"
-    return "limited" if numbers["working"] else "by hand only"
+    return "limited" if numbers["working"] or numbers["low"] else "by hand only"
 
 
 def save_state(pack, today, country):
@@ -271,30 +279,38 @@ def save_state(pack, today, country):
 
 
 def follow_search(read, today):
-    """The state of a pack follows what a search read. read: {pack: {address: the ads for a title and a place of the
-    user}}: the ads that the search scored, not those that it dropped. A source that is on, that did not pass its test
-    (or has none), and that gave the search such an ad works from now on. A source that gave none stays as it is: one
-    search proves nothing. It gives the names of the sources that changed."""
-    changed = []
+    """The state of a pack follows the scores of a search. read: {pack: {address: (the number of ads that the search
+    scored, True when an ad of the source reached the limit of a job card in this search or an earlier one)}}. A source
+    that is on and has such an ad works from now on, also when it did not pass its test. A source with scored ads and
+    none that reached the limit keeps its test, and it does not count for "ready". A source that gave no ad stays as it
+    is: one search proves nothing. It gives (the names of the sources that work now and did not before, the names of
+    the sources that passed their test and do not count from now on)."""
+    changed, low = [], []
     for pack, counts in read.items():
-        items = sources.load(pack)
-        found = []
+        items, new = sources.load(pack), False
         for source in items:
-            n, test = counts.get(source.get("address")), source.get("test")
-            test = test if isinstance(test, dict) else {}
-            if n and test.get("state") != "works" and sources.on(source.get("status", {}).get(source.get("reader"))):
+            n, reached = counts.get(source.get("address"), (0, False))
+            if not n or not sources.on(source.get("status", {}).get(source.get("reader"))):
+                continue
+            test = source["test"] if isinstance(source.get("test"), dict) else {}
+            name = source.get("name") or sources._host(source.get("address"))
+            if source.get("reached") is not reached:
+                source["reached"], new = reached, True
+                if not reached and test.get("state") == "works":
+                    low.append(name)
+            if reached and test.get("state") != "works":
                 source["test"] = {"list_only": False, "dates": [], **test, "state": "works", "own_titles": True,
                                   "why": f"a search found {n} ad{'s' if n > 1 else ''} for your titles and places on it on {today.isoformat()}"}
                 source["tested"] = today.isoformat()
-                found.append(source.get("name") or sources._host(source.get("address")))
-        if found:
+                changed.append(name)
+                new = True
+        if new:
             settings.set(f"sources.{pack}.sources", items)
             try:
                 save_state(pack, today, settings.get(f"sources.{pack}.state.country"))
             except settings.SettingsError:  # no setup test saved a state yet: the status reads the state from the sources
                 pass
-            changed += found
-    return changed
+    return changed, low
 
 
 def main(args):

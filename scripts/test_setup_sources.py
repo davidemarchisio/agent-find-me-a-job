@@ -731,6 +731,64 @@ class Test(Case):
         asked.extend(url for url in check.asked if url.endswith("/start"))
         return found
 
+    def test_the_wish_to_see_the_sites_first_is_kept_for_a_new_session_until_the_list_is_shown(self):
+        self.assertEqual(setup.start(PACK, "DE", TODAY)["show the job sites first"], False)
+        settings.set(setup.SHOW_FIRST, "yes")
+        self.assertEqual([setup.start(PACK, "DE", TODAY)["show the job sites first"] for _ in range(2)], [True, True])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(setup.main(["screen", PACK]), 0)
+        self.assertEqual(setup.start(PACK, "DE", TODAY)["show the job sites first"], False)
+        with open(os.path.join(settings.ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            self.assertIn(f"python3 scripts/settings.py set {setup.SHOW_FIRST} yes", f.read())
+
+    def test_the_number_of_ads_of_a_site_changes_with_one_command_and_its_test_stays(self):
+        address = "http://board-one/jobs?q={q}&page={n}"
+        entry = {name: value for name, value in feed(address).items() if name != "feed"}
+        setup.add(PACK, {**entry, "page": {"kind": "list", "link": "x", "max_ads": 10}, "reader": "pages", "status": {"pages": entry["status"]["api"]}})
+        items = self.saved()
+        items[0].update(tested="2030-06-30", test={"state": "works", "why": ""})
+        settings.set(f"sources.{PACK}.sources", items)
+        setup.end(PACK, TODAY)  # it works with no open run
+        done = lambda *args: subprocess.run([sys.executable, "-B", os.path.join(settings.ROOT, "scripts", "setup_sources.py"), "ads", PACK, *args],  # noqa: E731
+                                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        for wrong in ("0", "-3", "2.5", "many", ""):
+            answer = done(address, wrong)
+            self.assertEqual((answer.returncode, self.saved()), (1, items), wrong)
+            self.assertIn("a whole number above 0", answer.stderr)
+        answer = done(address, "25")
+        self.assertEqual((answer.returncode, answer.stdout.strip()), (0, "One read of Feed one opens up to 25 ads now, and it was 10. It reads up to 25 pages of the list, and it was 10. Its test stays."))
+        self.assertEqual(self.saved(), [{**items[0], "page": {**items[0]["page"], "max_ads": 25, "max_pages": 25}}])
+        self.assertIn("opens up to 5 ads now, and it was 25. Its test stays.", done(address, "5").stdout)
+        self.assertEqual(self.saved()[0]["page"]["max_pages"], 25)
+        self.assertEqual(done("http://nowhere/", "5").returncode, 1)
+
+    def test_the_test_of_a_site_uses_the_page_that_its_read_opened(self):
+        entry = {name: value for name, value in feed().items() if name != "feed"}
+        setup.add(PACK, {**entry, "page": {"kind": "list", "link": "x"}, "reader": "pages", "status": {"pages": entry["status"]["api"]}})
+        for page, state in (({"status": 200, "text": "Apply now"}, "works"), ({"status": 404, "text": ""}, "fails"),
+                            ({"error": "OSError('down')"}, "fails"), (None, "works")):
+            ad = {"title": "Nurse", "url": "http://board-one/ad/1", **({"page": page} if page else {})}
+            setup.read_source(PACK, FEED, {"page": lambda pack, items, ad=ad: [{"source": "x", "status": "ok", "jobs": 1}, ad]}, TODAY)
+            check = pages()
+            self.assertEqual(setup.test_source(PACK, FEED, {1}, {1}, check=check, today=TODAY)[0]["state"], state, page)
+            self.assertEqual(check.asked, [] if page else ["http://board-one/ad/1"])
+
+    def test_the_command_for_all_sources_leaves_out_a_world_search_that_a_country_search_replaces(self):
+        setup.add(PACK, feed())
+        asked = []
+        with mock.patch.object(setup.job_sources, "replaced", return_value={FEED}):
+            self.assertEqual(self.all_sources(asked), [("not tested", setup.job_sources.REPLACED)])
+        self.assertEqual(asked, [])
+
+    def test_the_command_for_one_source_tests_a_world_search_that_the_user_names(self):
+        setup.add(PACK, feed())
+        read, seen = reader()
+        with mock.patch.object(setup.job_sources, "replaced", return_value={FEED}), \
+                mock.patch.object(setup.job_flags, "foreign", lambda place: False):
+            setup.read_source(PACK, FEED, read, TODAY)
+            self.assertEqual(setup.test_source(PACK, FEED, check=pages(), today=TODAY)[0]["state"], "works")
+        self.assertEqual([len(items) for items in seen], [1])
+
     def test_the_command_for_all_sources_asks_no_source_a_second_time_on_the_same_day(self):
         settings.set("profile.targets.titles", ["Nurse"])
         setup.add(PACK, feed())
@@ -743,7 +801,11 @@ class Test(Case):
         self.assertEqual(asked, [FEED])
         self.assertEqual(sources.problems(self.saved()), [])
         settings.set("profile.targets.titles", ["Cook"])  # the test was for other titles
+        items = self.saved()
+        items[0]["reached"] = False  # a search gave its ads low scores, for the titles of before
+        settings.set(f"sources.{PACK}.sources", items)
         self.assertEqual(self.all_sources(asked)[0][0], "fails")
+        self.assertNotIn("reached", self.saved()[0])  # other titles: the test counts again
         setup.add(PACK, {**feed(), "feed": {"kind": "json", "link": "{link}", "title": "title"}})  # another way to read it
         self.assertEqual(self.all_sources(asked)[0][0], "fails")
         self.assertEqual(asked, [FEED] * 3)
@@ -1110,7 +1172,7 @@ class Optional(Case):
         self.assertEqual(len(check.asked), 1)  # a lead of an agent has no ad text: the page reader opens the page
         saved = self.saved()[0]
         self.assertEqual((saved["test"]["state"], saved["status"]["browser"]["state"], setup.group(saved)), ("works", "forbidden", "on"))
-        self.assertEqual(source_works.count(self.saved()), {"working": 1, "local": 1, "own_titles": 1})
+        self.assertEqual(source_works.count(self.saved()), {"working": 1, "local": 1, "own_titles": 1, "low": 0})
 
     def test_a_browser_reader_with_no_free_search_gives_no_task_and_a_block_of_the_agent_is_saved(self):
         printed = json.dumps({"status": "blocked", "error": "the site refused the agent"})
@@ -1241,6 +1303,27 @@ class Optional(Case):
         self.assertEqual((part["switches"], len(part["texts"])), ([], 1))
         with self.assertRaises(setup.SetupError):
             setup.optional_switch(PACK, "linkedin", "api", False)
+
+    RIGHT = (PACK, "linkedin", "api", "off")
+
+    def test_the_switch_reads_big_and_small_letters(self):
+        self.make_part(default=True)
+        for change in (str.upper, str.title):
+            answer = self.run_tool_with_part("optional", *map(change, self.RIGHT))
+            self.assertEqual(answer.returncode, 0, answer.stderr)
+            self.assertFalse(sources.on(self.saved()[0]["status"]["api"]))
+        label = setup.optional(PACK)["switches"][0]["name"]
+        self.assertEqual(setup.optional_names(PACK, label.upper(), "api"), self.RIGHT[1:3])
+
+    def test_the_switch_refuses_a_wrong_word_and_tells_the_right_ones(self):
+        self.make_part()
+        for place, told in enumerate((f"Your packs: {PACK}", "linkedin api", "linkedin api", "on or off")):
+            given = [*self.RIGHT]
+            given[place] = "xx"
+            answer = self.run_tool_with_part("optional", *given)
+            self.assertEqual(answer.returncode, 1, given)
+            self.assertIn(told, answer.stderr)
+        self.assertFalse(self.saved())
 
     def test_off_before_the_first_on_writes_no_entry(self):
         self.make_part()

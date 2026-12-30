@@ -145,7 +145,7 @@ class ScorerTest(Case):
         self.assertIn('"place": {"fits": <"inside", "outside" or "unclear">, "remote": <"full", "hybrid", "no" or "">, "near": "<the place of the person that fits, as the facts name it, or an empty text>", "quote": "<the words of the ad>"}', system)
 
     def test_the_reasons_are_in_the_language_of_the_scoring_rules_with_no_short_form(self):
-        self.assertIn("Write each strength and each gap in the language of the scoring rules, in whole words with no short form.",
+        self.assertIn("Write each \"why\", each strength and each gap in the language of the scoring rules, in whole words with no short form.",
                       " ".join(job_scorer.RULES.split()))
 
     def test_the_place_and_the_travel_are_judged_with_no_line_in_the_scoring_rules(self):

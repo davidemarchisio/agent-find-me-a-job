@@ -42,6 +42,15 @@ net_pay(text)
 about_pay(text)
     True when a text speaks of money: it holds a sign or the name of a currency, or a word for a pay (the shipped
     list pay_words). "At least 1000 hours of SAP" is an amount and no pay.
+reserved(text)
+    The sentence of an ad that says that the job can be for people of a protected category only (a disability; in Italy
+    the law 68/99), else None. The phrases are the field reserved_phrases of each pack of the user. A sentence counts when
+    it holds a phrase of "reserved", or a phrase of "reserved_unless_friendly" and none of "friendly" (an ad that is open
+    to these people too). A copy of a pack with no such field gets the phrases of the shipped pack of the same name, so
+    an older copy has them too. A pack with none finds nothing. It drops no job and changes no score.
+about_reserved(quote, text)
+    True when a quote of an ad is such a sentence, or holds a word of the phrase that makes it one ("schwerbehinderte
+    Menschen"). Another requirement of the ad is not about it.
 hard_requirement(hard, flagged)
     (status, label) for a hard requirement that the scorer found. The job is dropped. It goes to
     the list of jobs that the user must judge ("needs_check") when the ad tried to instruct the
@@ -54,6 +63,7 @@ import functools
 import json
 import os
 import re
+import unicodedata
 
 import job_levels
 import job_state
@@ -124,18 +134,28 @@ def _shipped(field):
         return json.load(f).get(field) or {}
 
 
+def _country_names():
+    """{the code of a country: its names, folded}, of the shipped word file."""
+    return {code: {_fold(name) for name in found} for code, found in _shipped("country_words").items()}
+
+
+def wanted_countries():
+    """The codes of the countries where the user looks: those of the packs, and those that a place of the user names."""
+    names = _country_names()
+    wanted = {str(code).upper() for pack in _optional("profile.regions", []) for code in _optional(f"region.{pack}.countries", [])}
+    for entry in (_fold(entry) for entry in _optional("profile.places", []) or [] if isinstance(entry, str)):
+        wanted |= {code for code, found in names.items() if _holds(entry, found)}
+        wanted |= {code for group, codes in _shipped("place_groups").items() if _holds(entry, {_fold(group)}) for code in codes}
+    return wanted
+
+
 def outside(place):
     text = _fold(place if isinstance(place, str) else "")
     places = [_fold(entry) for entry in _optional("profile.places", []) or [] if isinstance(entry, str)]
     if not text or not places or _holds(text, job_state.folded("work_words")) or _holds(text, _home() | set(places)):
         return False
-    names = {code: {_fold(name) for name in found} for code, found in _shipped("country_words").items()}
-    wanted = {str(code).upper() for pack in _optional("profile.regions", []) for code in _optional(f"region.{pack}.countries", [])}
-    for entry in places:
-        wanted |= {code for code, found in names.items() if _holds(entry, found)}
-        wanted |= {code for group, codes in _shipped("place_groups").items() if _holds(entry, {_fold(group)}) for code in codes}
-    named = {code for code, found in names.items() if _holds(text, found)}
-    return bool(named) and not named & wanted
+    named = {code for code, found in _country_names().items() if _holds(text, found)}
+    return bool(named) and not named & wanted_countries()
 
 
 def _towns():
@@ -215,6 +235,66 @@ def net_pay(text):
 def about_pay(text):
     own = _optional("profile.targets.pay_floor.currency", "")
     return bool(re.search("[€$£]", text)) or _holds(_fold(text), {_fold(word) for word in [*_shipped("pay_words"), own] if word})
+
+
+# The end of a sentence: an empty line, a new line that starts with no small letter, or a mark and a capital letter. The dot
+# of a short form of one letter ("L. 68/99", "D. Lgs.") is no end.
+SENTENCE = re.compile(r"\n\s*\n|\n(?=\s*[^\sa-zà-öø-ÿ])|(?<=[.!?])(?<!\b\w\.)\s+(?=[A-ZÀ-ÖØ-Þ])")
+QUOTE_MAX = 190  # characters of a long sentence that are given: the flag of a job is cut at 200 (job_pass.REASON_MAX)
+
+
+def _reserved_phrases(pack):
+    found = _optional(f"region.{pack}.reserved_phrases")
+    if found is None:  # an own pack, or a copy that is older than the field
+        try:
+            with open(os.path.join(settings.path("repo"), "regions", pack, settings.PACK_FILES["region"]), encoding="utf-8") as f:
+                found = json.load(f).get("reserved_phrases")
+        except (OSError, ValueError):
+            found = None
+    return found or {}
+
+
+def _match(phrases, sentence):
+    """The first match of a phrase. A phrase that is no expression is left out: it never stops a search."""
+    for phrase in phrases:
+        try:
+            match = re.search(phrase, sentence, re.I)
+        except re.error:
+            continue
+        if match:
+            return match
+    return None
+
+
+def _reserved(text):
+    """(the sentence, the match of its phrase) for each such sentence of a text."""
+    lists = [_reserved_phrases(pack) for pack in _optional("profile.regions", []) or []]
+    for part in SENTENCE.split(unicodedata.normalize("NFC", text if isinstance(text, str) else "")):
+        sentence = " ".join(part.split())
+        for phrases in lists:
+            match = _match(phrases.get("reserved", []), sentence)
+            if not match and not _match(phrases.get("friendly", []), sentence):
+                match = _match(phrases.get("reserved_unless_friendly", []), sentence)
+            if match:
+                yield sentence, match
+
+
+def reserved(text):
+    for sentence, match in _reserved(text):
+        end = max(match.end(), QUOTE_MAX)
+        return sentence[:end] if end == QUOTE_MAX else sentence[:end][-QUOTE_MAX:].split(" ", 1)[-1]
+    return None
+
+
+def about_reserved(quote, text):
+    if reserved(quote):
+        return True
+    words = " ".join(unicodedata.normalize("NFC", quote).split()).lower()
+    for sentence, match in _reserved(text):
+        start = sentence.lower().find(words) if words else -1
+        if start >= 0 and start < match.end() and match.start() < start + len(words):
+            return True
+    return False
 
 
 def hard_requirement(hard, flagged):
