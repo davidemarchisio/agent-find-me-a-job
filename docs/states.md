@@ -157,9 +157,8 @@ The tests of these parts use invented data in the form of the answers of the rea
 
 | Part | Tests |
 |---|---|
-| The search agents in Firefox, version 150 or newer | `scripts/test_firefox_agent.py`. On 2026-12-30, on Windows with WSL 2, two agents at one time read a page of this computer in Firefox, with no window and with a stand-in of the model. On Linux, the start, the block of local files and the stop ran. macOS: not tested |
+| The search agents in Firefox, version 150 or newer | `scripts/test_firefox_agent.py`. On 2026-12-30, on Windows with WSL 2, two agents at one time read a page of this computer in Firefox, with no window and with a stand-in of the model. One more run read a job site whose terms permit it, and 2 jobs arrived in the search. On Linux, the start, the block of local files and the stop ran. macOS: not tested |
 | The limits of a search agent of Claude Code, with a real model | `scripts/test_agent_shell.py`. On 2026-12-30, the real Claude Code ran with a stand-in of the model: of 53 attempts, only the commands of its own browser ran |
-| The search agents with OpenCode | `scripts/test_job_agent_sources.py`, `scripts/test_agent_shell.py`. On 2026-12-30, one live agent read a site with permitted commands only, and its token limit stopped it before it gave a job. The way of the jobs into the search ran with the real OpenCode, a real browser and a stand-in of the model |
 | The feed readers and the API readers | `scripts/test_job_sources.py` |
 | The Adzuna reader. It is off until one test with a real key | `scripts/test_job_sources.py` |
 | The ATS readers | `scripts/test_fetch_ats.py` |
@@ -195,6 +194,7 @@ An automatic test runs each of these parts on invented data.
 | The check for instructions in an ad | `scripts/test_job_guard.py`, `scripts/test_posting_guard.py` |
 | The limits | `scripts/test_limits.py` |
 | The model call: what a call can see | `scripts/test_model_call.py` |
+| The search agents with OpenCode, on Windows with WSL 2 | `scripts/test_job_agent_sources.py`, `scripts/test_agent_shell.py`. One small live search on 2026-12-30, for an invented person: one site whose terms permit it, one job title, 2 jobs arrived in the search, 0.3 million tokens. No other site ran. Linux and macOS: not tested |
 | The CV and the letter: the compile and its checks, the checks of one application | `scripts/test_latex_build.py`, `scripts/test_verify_application.py`, `scripts/test_parity_check.py` |
 | The documents to attach | `scripts/test_documents.py` |
 | An application on the local test form, with no extension | `scripts/test_apply_form.py` |

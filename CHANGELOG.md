@@ -22,7 +22,7 @@ With this version, the agent fills forms with no browser extension and in Firefo
 - A search agent of Claude Code has narrower limits: it reads pages in its own browser, and it can no longer upload a file, save a page into a file or use another browser. One list of commands holds for Claude Code and OpenCode, and each search proves it first, with no token.
 - One command makes OpenCode the program of the model calls: `python3 scripts/model_call.py program opencode`. You type no arguments, the system takes the model that you have there, and the tokens count against your limits.
 - With no proof of these limits, no agent starts, and the report says why.
-- One real session of OpenCode did the browser part of setup and one application with the word `test`. No live search agent of OpenCode has brought a job yet.
+- One real session of OpenCode did the browser part of setup and one application with the word `test`. One small live search with OpenCode read one job site for one job title: 2 jobs arrived, and it used 0.3 million tokens. No other site ran with OpenCode.
 
 ### The search and the scores
 
