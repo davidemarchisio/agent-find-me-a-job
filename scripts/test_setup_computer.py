@@ -96,6 +96,10 @@ class TheList(unittest.TestCase):
         for line in self.listed["texlive_user"]["lines"]:
             setup_computer._no_admin_rights(line)
 
+    def test_the_version_that_is_installed_is_new_enough_for_the_system(self):
+        entry = next(entry for entry in self.listed["user"] if entry["program"] == "agent-browser")
+        self.assertIn(f"agent-browser@{entry['at_least']}", entry["commands"][0])
+
     def test_a_command_with_admin_rights_is_refused(self):
         for command in (["sudo", "apt-get", "install", "x"], "cd x && sudo make install", "doas pkg_add x",
                         "sh -c 'sudo make install'", ["/" "usr/bin/sudo", "make"]):
@@ -190,6 +194,32 @@ class Look(Case):
             self.assertNotIn("util-linux", "\n".join(setup_computer.look()))
             self.assertIn("util-linux", "\n".join(setup_computer.look(["timer"])))
         self.assertEqual(self.run_command("look", "no-such-feature"), 2)
+
+    def test_an_older_browser_tool_of_the_user_does_not_count_and_stays_as_it_is(self):
+        def program(version, *folder):
+            path = os.path.join(self.top, *folder, "agent-browser")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("#!/" f"bin/sh\necho 'agent-browser {version}'\n")
+            os.chmod(path, 0o755)
+            return path
+        listed = setup_computer._data("dependencies.json")
+        listed["programs"], listed["user"] = [], [entry for entry in listed["user"] if entry["program"] == "agent-browser"]
+        own = program("0.34.0", "bin")
+        with mock.patch.object(setup_computer, "_data", lambda name: listed), \
+                mock.patch.dict(os.environ, {"PATH": os.path.dirname(own) + os.pathsep + os.defpath}):
+            text = "\n".join(setup_computer.look())
+            self.assertIn("a program of the user stays as it is", text)
+            self.assertIn("npm install", text)
+            self.assertNotIn("missing: none", text)
+            with self.assertRaises(settings.SettingsError):
+                settings.get("computer.tools.agent-browser")
+            ours = program("99.0.0", "outer", "node_modules", ".bin")  # the install ran
+            self.assertIn("missing: none", "\n".join(setup_computer.look()))
+            self.assertEqual(settings.get("computer.tools.agent-browser"), ours)
+            program("99.0.0", "bin")  # a program of the user that is new enough is taken
+            setup_computer.look()
+            self.assertEqual(settings.get("computer.tools.agent-browser"), own)
 
     def test_windows_stops_and_macos_says_not_tested(self):
         self.programs()

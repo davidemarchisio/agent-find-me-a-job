@@ -6,8 +6,13 @@ The job browser is the form browser: the browser in which the form of an applica
   setup_browser.py defaults          print the four defaults of the accounts step. It asks nothing.
   setup_browser.py look              take the first supported browser that is installed, a profile of its
                                      own and a free port. Save them and show them. A saved value stays; a
-                                     saved port that another program uses is replaced.
-  setup_browser.py list              each supported browser that is installed, with its number
+                                     saved port that another program uses is replaced. The choice "own
+                                     browser" ends.
+  setup_browser.py list              each supported browser that is installed, with its number, and one line for
+                                     an installed one that cannot do the work.
+                                     Exit 1: there is none, and the line names the browsers to install.
+                                     When the form browser is or will be Firefox, the last line says that
+                                     setup goes the port way: no extension of an agent program works there
   setup_browser.py use NUMBER        change the form browser to that one of the list. It gets a profile
                                      of its own and a new port, and the saved device ID is removed.
   setup_browser.py marker            print the address of the marker tab. The form browser must answer:
@@ -16,8 +21,8 @@ The job browser is the form browser: the browser in which the form of an applica
                                      is in the form browser: save the ID, record that the agent fills the
                                      forms, and close the tab. Exit 1: the tab is not there, so this is
                                      another browser, and nothing is saved.
-  setup_browser.py by-hand           record "forms by hand": the extension gave no answer, and the port way
-                                     failed its test (scripts/form_port.py test)
+  setup_browser.py by-hand           record "forms by hand": the port way failed its test, and an extension
+                                     gave no answer or is not there (scripts/form_port.py test)
   setup_browser.py own ID [SECONDS]  the form browser is the browser that the user uses, with its extension.
                                      The first line is the address of a page of this computer. The command
                                      waits (120 s, or SECONDS) until the browser with this device ID opens
@@ -66,10 +71,16 @@ import system  # noqa: E402
 PROGRAM, PROFILE, PORT = (system.KEYS[name] for name in ("form_program", "form_profile", "form_port"))
 DEVICE, FORMS = "computer.device_id", "computer.forms"
 BROWSER, BY_HAND, OWN, PORT_WAY = settings.FORMS
+NO_EXTENSION = ("for you, not for the screen: this browser works through its port only. Load python3 scripts/setup_state.py text accounts 2, "
+                "go on there, and say nothing about an extension")
 HOST = "127.0.0.1"
 MARKER = "marker="  # the marker address ends with this word and one random value
+NO_MARKER = ("the job browser is Firefox: no extension of an agent program works there, so it needs no marker tab and no device ID. "
+             "Test the port way: python3 scripts/form_port.py test")
 BY_HAND_TEXT = ("recorded: forms by hand. The application command prepares the answers and the files, "
-                "and you fill the form. /setup browser tries the extension again.")
+                "and you fill the form. /setup browser tries again.")
+NO_BROWSER = (f"{system.NO_BROWSER}, then type /setup browser. "
+              "Until then I prepare the answers and the files, and you fill each form yourself")
 # The login helper (scripts/fill_login.js) is on when both values are saved. "none" is the answer of a user who wants none.
 MANAGER, VAULT, NONE = "computer.tools.password_manager", "computer.tools.password_vault", "none"
 HELPER = os.path.join(settings.ROOT, "scripts", "fill_login.js")
@@ -94,6 +105,8 @@ REPAIRS = {
     "pass-item": "Check the name of the vault and the rights of the token in the password manager",
     "pass-create": "Check the name of the vault and the rights of the token in the password manager",
     "no-browser": "Start the job browser: scripts/form_browser.sh",
+    "old-node": "The user installs Node.js 22 or newer: the helper needs it for Firefox",
+    "browser-busy": "Close the window of the job browser, and start it again: scripts/form_browser.sh",
 }
 
 
@@ -130,11 +143,14 @@ def windows_ask(address, method="GET"):
 
 def ask(port, page, windows_ask=windows_ask, method="GET"):
     """The answer of the browser at this port to one page of its own, as JSON or text. None: no answer."""
-    address = f"http://{HOST}:{port}/json/{page}"
+    firefox = page == system.FIREFOX_PAGE
+    address = f"http://{HOST}:{port}/{'' if firefox else 'json/'}{page}"
     try:
         with LOCAL.open(urllib.request.Request(address, method=method), timeout=3) as reply:
             text = reply.read().decode("utf-8", "replace")
-    except (OSError, urllib.error.URLError, ValueError):
+    except (OSError, urllib.error.URLError, ValueError) as error:
+        if firefox and isinstance(error, urllib.error.HTTPError):  # it answers this page with an error, and its words are the sign
+            return error.read().decode("utf-8", "replace")
         ask_windows = windows_ask if method == "GET" else lambda address: windows_ask(address, method)
         text = ask_windows(address) if system.is_windows(value(PROGRAM) or "") else None
     if text is None:
@@ -145,8 +161,15 @@ def ask(port, page, windows_ask=windows_ask, method="GET"):
         return text
 
 
+def is_firefox():
+    """True when the form browser is Firefox: it has no extension, no list of tabs and no version page on its port."""
+    return system.is_firefox(value(PROGRAM) or "")
+
+
 def answers(port, ask=ask):
     """True when a browser answers at this port: another program that listens there is not one."""
+    if is_firefox():
+        return system.FIREFOX_SIGN in str(ask(port, system.FIREFOX_PAGE))
     return isinstance(ask(port, "version"), dict)
 
 
@@ -201,9 +224,12 @@ def look(find=system.find, save=system.save, ask=ask, port_is_free=port_is_free,
     save(found)
     program, port = value(PROGRAM), value(PORT)
     if not program:
-        raise BrowserError(f"no supported browser is found. Install one of: {', '.join(system.APPS)}")
+        raise BrowserError(". ".join([NO_BROWSER, *refused()]))
     if port is None or value(PROFILE) is None:
         raise BrowserError("the system named no port or no place for the profile")
+    if value(FORMS) == OWN:  # the user takes a job browser now: with the old choice, form_browser.sh starts nothing
+        for key in (DEVICE, FORMS):
+            settings.clear(key)
     state = "it answers on its port"
     if not answers(port, ask):
         state = "not started"
@@ -219,6 +245,17 @@ def look(find=system.find, save=system.save, ask=ask, port_is_free=port_is_free,
 
 def installed(kind=None):
     return list(system.browsers(system.system() if kind is None else kind))
+
+
+def refused():
+    return system.refused(system.system())
+
+
+def port_only(programs):
+    """The line for the agent when the form browser is Firefox, or will be: setup asks no question about an extension."""
+    saved = value(PROGRAM)
+    chosen = saved if saved in programs else (programs or [""])[0]  # a saved one that is not installed now does not count
+    return [NO_EXTENSION] if system.is_firefox(chosen) else []
 
 
 def use(number, programs, profiles=system.profiles, form_port=system.form_port):
@@ -237,10 +274,11 @@ def use(number, programs, profiles=system.profiles, form_port=system.form_port):
     settings.set(PROGRAM, program)
     settings.set(PROFILE, os.path.join(folder, f"{system.FORM_PROFILE}-{name}"))
     settings.set(PORT, str(port))
-    for key in (DEVICE, FORMS):  # the extension is not in the new profile
+    for key in (DEVICE, FORMS):  # the new profile is empty: nothing of the old one was proven in it
         settings.clear(key)
     return [f"job browser: {program}", f"port: {port}",
-            "The extension is not in the new profile: install it there and sign in, then find the device ID again."]
+            "This job browser has a new, empty profile: sign in there again. The steps after this one start again.",
+            *port_only(programs)]
 
 
 def port():
@@ -255,11 +293,15 @@ def port():
 
 def marker(token=None):
     """The address of the marker tab."""
+    if is_firefox():
+        raise BrowserError(NO_MARKER)
     return f"http://{HOST}:{port()}/json/version?{MARKER}{token or secrets.token_hex(8)}"
 
 
 def device(found, address):
     """Save the device ID when the marker tab is in the form browser. The lines for the screen."""
+    if is_firefox():
+        raise BrowserError(NO_MARKER)
     token = address.rpartition(MARKER)[2] if MARKER in address else ""
     if not found or any(sign.isspace() for sign in found) or not token.isalnum():
         raise BrowserError("give the device ID and the marker address, as they were printed")
@@ -373,6 +415,35 @@ class _TestPage(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def _open_test_page(saved, address):
+    """Open the page of the test in a new tab of the form browser."""
+    if not is_firefox():
+        ask(saved, "new?" + address, method="PUT")
+        return
+    import form_port  # it imports this module: only here, and only for the browser with no list of tabs
+    try:
+        form_port.command(("tab", "new"), [])
+        form_port.command(("open",), [address])
+    except form_port.PortError as error:
+        raise BrowserError(f"the login helper: the test failed. The page of the test does not open: {error}") from None
+
+
+def _close_test_page(saved, address):
+    """Close the tab of the test, and no other tab."""
+    if is_firefox():
+        import form_port
+        try:  # the helper leaves its tab in front, and the tool takes the tab in front
+            if form_port.command(("get", "url"), []).strip().startswith(address):
+                form_port.command(("tab", "close"), [])
+        except form_port.PortError:
+            pass  # the tab stays open: it is a page of this computer
+        return
+    tabs = ask(saved, "list")
+    for tab in tabs if isinstance(tabs, list) else []:
+        if isinstance(tab, dict) and str(tab.get("url", "")).startswith(address):
+            ask(saved, f"close/{tab.get('id')}")
+
+
 def helper_test(run=subprocess.run, which=shutil.which):
     """Prove that the helper types a login into a page of this computer. The one line for the screen."""
     if helper_state() != "on":
@@ -393,16 +464,13 @@ def helper_test(run=subprocess.run, which=shutil.which):
     if value("profile.apply.accounts") == "off":  # the test page is a page of this computer, and the user asked for the test
         command += ["--yes", "localhost"]
     try:
-        ask(saved, "new?" + address, method="PUT")
+        _open_test_page(saved, address)
         try:
             said = run(command, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             said = "failed: error"
     finally:
-        tabs = ask(saved, "list")
-        for tab in tabs if isinstance(tabs, list) else []:
-            if isinstance(tab, dict) and str(tab.get("url", "")).startswith(address):
-                ask(saved, f"close/{tab.get('id')}")
+        _close_test_page(saved, address)
         server.shutdown()
         server.server_close()
         thread.join()
@@ -430,8 +498,10 @@ def main(args):
         elif command == "look" and not rest:
             lines = look()
         elif command == "list" and not rest:
-            lines = [f"{number}. {program}" for number, program in enumerate(installed(), 1)] or \
-                [f"no supported browser is found. Install one of: {', '.join(system.APPS)}"]
+            lines, others = [f"{number}. {program}" for number, program in enumerate(installed(), 1)], refused()
+            if not lines:
+                raise BrowserError(". ".join([NO_BROWSER, *others]))
+            lines += [f"not in the list: {line}" for line in others] + port_only(installed())
         elif command == "use" and len(rest) == 1 and rest[0].isdigit():
             lines = use(int(rest[0]), installed())
         elif command == "marker" and not rest:

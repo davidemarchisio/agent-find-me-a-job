@@ -88,7 +88,7 @@ def prompt(name, url, days, today, port, titles=(), places=()):
     since = (today - dt.timedelta(days=days)).isoformat()
     return (job_agent_sources.prompt(name, url, days, today, port, titles, places)
             + "\nThis is a full search. After the searches, read the whole job list of the site with no search word: "
-              f"open each page of the list. Print each job posted on or after {since} in the same form, whatever its title, "
+              f"open each page of the list, here with no limit of pages. Print each job posted on or after {since} in the same form, page by page, whatever its title, "
               'before the line {"done": true}.')
 
 

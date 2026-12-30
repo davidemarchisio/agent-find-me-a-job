@@ -23,6 +23,7 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "scripts")]
 sys.dont_write_bytecode = True
 import browser_agent  # noqa: E402
 import conditions  # noqa: E402
+import job_agent_sources  # noqa: E402
 import job_sources  # noqa: E402
 import robots  # noqa: E402
 import settings  # noqa: E402
@@ -105,6 +106,14 @@ class Task(Case):
                      "leads indeed de", "Use no login", "open no job page", "untrusted",
                      "still give the lines"):
             self.assertIn(part, text)
+
+    def test_a_search_word_has_an_end_and_the_jobs_of_each_page_are_given_before_the_next_page(self):
+        text = browser_agent.task(self.items, "indeed", "de", 7, TITLES, TODAY)
+        for part in ("Put the newest jobs first", "ends at the first page that holds only older jobs",
+                     f"Each search ends after {job_agent_sources.PAGES} pages", "Before you open the next page, give the jobs of this page",
+                     "a job that you did not give is lost"):
+            self.assertIn(part, text)
+        self.assertNotIn("At the end give all the lines", text)
 
     def test_one_search_a_week_for_each_source(self):
         browser_agent.task(self.items, "indeed", "de", 7, TITLES, TODAY)
@@ -269,6 +278,11 @@ class Command(Case):
         taken = job_sources.inbox(settings.path("leads"), self.items)
         self.assertEqual([(lead["title"], lead["url"], lead.get("refused")) for lead in taken], [("Lagerleiter", VIEW, None)])
         self.assertTrue(settings.path("leads").startswith(self.my))
+
+    def test_the_jobs_of_two_pages_are_kept_when_the_agent_gives_each_page_by_itself(self):
+        for number in (1, 2):
+            self.assertEqual(self.run_main("leads", "indeed", "de", lines=[line("Lagerleiter", url=f"{SITE}/viewjob?jk={number}")])[0], 0)
+        self.assertEqual([lead["url"][-1] for lead in job_sources.inbox(settings.path("leads"), self.items)], ["1", "2"])
 
     def test_with_no_lead_the_file_of_the_leads_by_hand_is_not_made(self):
         self.assertEqual(self.run_main("leads", "indeed", "de", lines=[line("Buchhalter")])[0], 0)

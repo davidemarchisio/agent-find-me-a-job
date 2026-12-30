@@ -13,6 +13,7 @@
 // user (the folder agent-find-me-a-job in the config folder of the home folder). The helper keeps its own session
 // of the password manager in the folder pass-session beside it. The package playwright must be installed for
 // Node.js: npm install --no-save playwright
+// Firefox needs no package: scripts/firefox_page.js speaks to its port, and it needs Node.js 22 or newer.
 //
 // No password is shown to the agent. The helper reads the password from the password manager and types it into
 // the page. It prints one line and nothing else. Before it prints the line, it empties each password field that
@@ -42,6 +43,10 @@
 //                or with a --yes for another host: ask the user, nothing was made
 //   no-manager   the computer file names no password manager or no vault: the user signs in by hand
 //   no-playwright  the package playwright is not installed
+//   old-node     the form browser is Firefox, and this Node.js is older than version 22
+//   browser-busy   Firefox takes one control program at a time, and another one holds it, or one ended without
+//                giving it back: the user closes the window of the form browser, then scripts/form_browser.sh
+//                starts it again
 //   pass-login   the session of the password manager ended, and the login with the token of the agent failed
 //   pass-item    the item cannot be read, or it has no password
 //   pass-create  --create: the item did not exist and was not made (nothing was filled)
@@ -66,6 +71,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const firefox = require('./firefox_page.js');
 
 const SECRETS = path.join(os.homedir(), '.config', 'agent-find-me-a-job');
 const SESSION = path.join(SECRETS, 'pass-session');
@@ -105,6 +111,7 @@ const FAILURE = (() => {
 
 let finished = false;
 let itemCreated = false;  // --create made a new item: a failure says so, and the next run must log in, not sign up again
+let release = null;  // set for a browser with one control session: gives it back before the end
 let sweep = null;  // set when the tab is known: empties the password fields of the tab that still hold a value
 const filledPw = [];  // the password fields that this run filled; done() empties the ones still on the page before the result
 function finish(code) {
@@ -256,6 +263,7 @@ async function done(code) {
     if (await capped(h.evaluate(e => e.isConnected && e.value !== '').catch(() => false), true)) left = true;
   }
   if (code !== 'ok' && sweep && await capped(sweep().catch(() => true), true)) left = true;
+  if (release) await capped(release().catch(() => {}));
   const result = left ? 'not-cleared' : code;
   return finish(itemCreated && result !== 'ok' ? `${result} (item created)` : result);
 }
@@ -281,7 +289,10 @@ async function main() {
   VAULT = setting('computer.tools.password_vault');
   if (!PASS_CLI || PASS_CLI === 'none' || !VAULT) return finish('no-manager');  // "none": the answer of a user who wants no helper
   let engine;  // the browser engine of the package; its name is joined from parts, so that no shared file holds a browser name
-  try { engine = require('playwright')['chrom' + 'ium']; } catch { return finish('no-playwright'); }
+  const isFirefox = /^\d+$/.test(port) && await firefox.answers(port);
+  if (isFirefox && typeof WebSocket === 'undefined') return finish('old-node');
+  // A Firefox that does not run needs its start and no package: the settings say which browser it is.
+  if (!isFirefox) try { engine = require('playwright')['chrom' + 'ium']; } catch { return finish(firefox.saved() ? 'no-browser' : 'no-playwright'); }
 
   let login = readItem(title);
   if (login === 'missing') login = create ? { urls: [regUrl], pending: true } : 'pass-item';
@@ -308,12 +319,15 @@ async function main() {
   const sites = create ? items.filter(i => trusted(regUrl, [i])).map(i => ({ ...i, host: siteHost, exact: true })) : items;
   if (!sites.length) return finish('no-tab');
 
-  const remote = /^\d+$/.test(port) ? await engine.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10000 }).catch(() => null) : null;
+  const remote = isFirefox ? await firefox.connect(port).catch(() => null) : /^\d+$/.test(port) ? await engine.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10000 }).catch(() => null) : null;
   if (!remote) return done('no-browser');  // no answer on the port
+  if (remote === 'busy') return done('browser-busy');
+  if (isFirefox) release = () => remote.end();
   const tabs = remote.contexts().flatMap(c => c.pages()).filter(p => trusted(p.url(), sites));
   if (!tabs.length) return done('no-tab');
   if (tabs.length > 1) return done('many-tabs');
   const page = tabs[0];
+  if (isFirefox) await page.front().catch(() => {});  // the form tool goes on in the tab in front
   // After a failure: empty each password field with a value in the trusted frames of the tab, also a field that
   // the page put in the place of the filled one. True when a field keeps a value.
   sweep = () => Promise.all(page.frames().filter(f => trusted(f.url(), sites)).map(f => f.evaluate(() => {

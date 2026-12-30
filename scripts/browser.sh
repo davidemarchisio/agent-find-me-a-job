@@ -11,15 +11,22 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 COUNT=100
 NAME=search-agent
+SIGN="" PAGE=json/version
 
-setting() { python3 -B "$ROOT/scripts/settings.py" get "$1"; }
+setting() { python3 -B "$ROOT/scripts/settings.py" get "$1" 2>/dev/null; }
+
+tool() { python3 -B "$ROOT/scripts/system.py" tool; }  # the same program for each part of the system
 
 load() {
   BROWSER="$(setting computer.browsers.search_agents)" && FIRST="$(setting computer.ports.search_agents)" &&
-    PROFILES="$(setting computer.profiles.search_agents)" && return 0
-  echo "a value of the computer file is missing. Run first: python3 scripts/system.py save" >&2
-  return 1
+    PROFILES="$(setting computer.profiles.search_agents)" || { ready; return 1; }
+  # Firefox has no version page: it is asked for another page, and only its own words count as its answer (scripts/system.py).
+  SIGN="$(python3 -B "$ROOT/scripts/system.py" sign search)" || return 1
+  [ -z "$SIGN" ] || PAGE=session
 }
+
+# With no browser on this computer, the line names the browsers to install (scripts/system.py).
+ready() { python3 -B "$ROOT/scripts/system.py" ready search; }
 
 # A browser of Windows, started from WSL. Only this case uses a Windows command.
 windows() { [[ "$BROWSER" == *.[eE][xX][eE] ]]; }
@@ -37,7 +44,19 @@ valid_port() {
   [[ "${1:-}" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -ge "$FIRST" ] && [ "$1" -lt "$((FIRST + COUNT))" ]
 }
 
-answers() { curl -s --max-time 2 "http://127.0.0.1:$1/json/version" >/dev/null; }
+answers() {
+  local said
+  said="$(curl -s --max-time 2 "http://127.0.0.1:$1/$PAGE")" && [[ "$said" == *"$SIGN"* ]]
+}
+
+# The proof that a page cannot make this browser open a local file. Firefox needs more than one question (scripts/firefox_agent.py).
+proven() {
+  if [ -n "$SIGN" ]; then
+    python3 -B "$ROOT/scripts/firefox_agent.py" proof "$1"
+  else
+    "$TOOL" --cdp "$1" open "file:///" 2>&1 | grep -q ERR_BLOCKED_BY_ADMINISTRATOR
+  fi
+}
 
 matching_pids() {  # the browser processes that were started with the profile of this port
   if windows; then
@@ -65,6 +84,7 @@ stop() {
   end_processes "$1"
   for try in 1 2 3 4 5 6; do
     if ! answers "$1" && [ -z "$(matching_pids "$1")" ]; then
+      TOOL="$(tool 2>/dev/null)" && "$TOOL" close >/dev/null 2>&1  # the process of the tool for this port ends too
       echo "stopped $1"
       return 0
     fi
@@ -76,28 +96,34 @@ stop() {
 }
 
 start() {
-  local dir="$PROFILES/$NAME-$1"
+  local dir="$PROFILES/$NAME-$1" command=() lines line
   if answers "$1"; then
     echo "port $1 is already in use: pick another port or stop it first" >&2
     return 1
   fi
   # The proof of the block needs this tool: with no tool, no browser is started.
-  command -v agent-browser >/dev/null || { echo "the tool agent-browser is not installed: no browser is started" >&2; return 1; }
-  block_files "$1" || { echo "could not block file:// in the profile for port $1" >&2; return 1; }
-  if windows; then
-    dir="$(wslpath -w "$dir")" || { echo "the place of the profiles must be on a Windows drive" >&2; return 1; }
+  command -v "$BROWSER" >/dev/null || { ready; return 1; }
+  TOOL="$(tool)" || return 1
+  if [ -n "$SIGN" ]; then  # a copy of Firefox with the block in it, and its options
+    lines="$(python3 -B "$ROOT/scripts/firefox_agent.py" start "$1")" || return 1
+    while IFS= read -r line; do command+=("$line"); done <<< "$lines"
+  else
+    block_files "$1" || { echo "could not block file:// in the profile for port $1" >&2; return 1; }
+    if windows; then
+      dir="$(wslpath -w "$dir")" || { echo "the place of the profiles must be on a Windows drive" >&2; return 1; }
+    fi
+    command=("$BROWSER" --remote-debugging-port="$1" "--user-data-dir=$dir" --no-first-run --no-default-browser-check about:blank)
   fi
-  "$BROWSER" --remote-debugging-port="$1" "--user-data-dir=$dir" \
-    --no-first-run --no-default-browser-check about:blank >/dev/null 2>&1 &
+  "${command[@]}" >/dev/null 2>&1 &
   for _ in $(seq 20); do
     if answers "$1"; then
       # Prove the block before an agent uses this browser: a browser that ignores it is stopped, never handed out.
-      if ! agent-browser --cdp "$1" open "file:///" 2>&1 | grep -q ERR_BLOCKED_BY_ADMINISTRATOR; then
+      if ! proven "$1"; then
         echo "file:// is not blocked in the browser on port $1: stopping it" >&2
         stop "$1" >/dev/null
         return 1
       fi
-      agent-browser --cdp "$1" open about:blank >/dev/null 2>&1
+      "$TOOL" --cdp "$1" open about:blank >/dev/null 2>&1
       echo "$1"
       return 0
     fi
@@ -110,6 +136,8 @@ start() {
 
 run() {
   valid_port "${2:-}" || { echo "the port must be one of the $COUNT ports from $FIRST on" >&2; return 1; }
+  # A session of the tool for each port, and no check of the version on the web (scripts/system.py, tool_environment).
+  export AGENT_BROWSER_SESSION="$NAME-$2" AGENT_BROWSER_NO_VERSION_CHECK=1
   "$1" "$2"
 }
 

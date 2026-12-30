@@ -177,6 +177,7 @@ class Prompt(Case):
             text = make(name, url, 8, MONDAY, 9333, ["Lagerleiter"], ["Germany"])
         self.assertTrue(text.startswith("BASE Brett https://brett.example/jobs 8 2030-06-03 9333 ['Lagerleiter'] ['Germany']"))
         self.assertIn("full search", text)
+        self.assertIn("in the same form, page by page", text)
         self.assertIn("2030-05-26", text)  # the first day of the full search
 
 

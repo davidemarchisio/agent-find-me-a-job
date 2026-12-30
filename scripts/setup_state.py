@@ -91,7 +91,7 @@ WAYS = dict(zip(settings.FORMS, (
     "the agent fills them with the browser extension, in the job browser",
     "you fill them, with the answer file of the application",
     "the agent fills them with the browser extension, in the browser that you use",
-    "the agent fills them through the port of the job browser, with no browser extension (scripts/form_port.py)")))
+    "the agent fills them through the port of the job browser (scripts/form_port.py)")))
 TELL = "Say this line to the user: these steps use an answer that changed. To repeat one: /setup and its name"
 TEXT = os.path.join(settings.ROOT, ".claude", "setup-text.md")  # the whole setup text: a session loads it in parts
 SAID = "I wrote it down; setup goes on"  # the one sentence that the session says after a note

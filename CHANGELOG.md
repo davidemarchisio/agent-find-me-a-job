@@ -6,10 +6,27 @@ Each entry has the date, the changes, and the line "What you must do". Take a ne
 
 ## 2026-12-30
 
-This version repairs the 10 small faults that the version 2026-12-29 named as open. Each repair has an automatic test. **No practice run has checked them**, and no practice run has checked the last repairs of the version 2026-12-29. `docs/states.md` says what was tested and what was not.
+With this version, the agent fills forms with no browser extension and in Firefox, and OpenCode can do more of the work. It also repairs the 10 small faults that the version 2026-12-29 named as open. Each repair has an automatic test. **No practice run has checked them**, and no practice run has checked the last repairs of the version 2026-12-29. `docs/states.md` says what was tested and what was not.
+
+### The forms and the browsers
+
+- You use an agent program that has no browser extension, such as OpenCode? Setup asks nothing about an extension any more. The job browser opens, you sign in there one time to each portal, and one test proves that the agent can fill a form. With Claude Code, the browser extension stays the first way.
+- The agent can upload your CV and your letter from WSL into a browser of Windows, also into a hidden field and into a form inside another page.
+- Firefox fills the forms too, from version 150. Setup takes it by itself only when there is no other supported browser, and `/setup browser` changes it. It needs no browser extension, and the login helper works in it with Node.js 22 or newer. The Snap package does not work. Not tested: Firefox on macOS.
+- With only Firefox on your computer, the weekly search has its agents too. They use a copy of the Firefox program (about 370 MB on Windows) that opens no file of this computer. Each start proves this block, and with no proof no agent starts. Your own Firefox stays as it is.
+- With no supported browser on your computer, setup says so before it asks about the browser, and it names the browsers that you can install.
+- When you change from Claude Code to another agent program, `/setup browser` makes a job browser also when you used your own browser before.
+
+### OpenCode and the search agents
+
+- A search agent of Claude Code has narrower limits: it reads pages in its own browser, and it can no longer upload a file, save a page into a file or use another browser. One list of commands holds for Claude Code and OpenCode, and each search proves it first, with no token.
+- One command makes OpenCode the program of the model calls: `python3 scripts/model_call.py program opencode`. You type no arguments, the system takes the model that you have there, and the tokens count against your limits.
+- With no proof of these limits, no agent starts, and the report says why.
+- One real session of OpenCode did the browser part of setup and one application with the word `test`. No live search agent of OpenCode has brought a job yet.
 
 ### The search and the scores
 
+- A search agent in a browser reads at most 10 list pages for each job title, the newest jobs first, and it gives the jobs of each page at once. An agent that a limit stops keeps the jobs that it read. The report names a title that has more pages.
 - Your first search also opens up to 10 older ads of a site whose list shows the dates. An old ad that is still open is not lost: it stays when its closing date has not passed. Each later search only counts such ads.
 - An ad that can be for people of a protected category only has a flag with the sentence of the ad (Italy: law 68/99, "categorie protette"; Germany: only when the disability is a condition of the job). The job keeps its score, and no search drops it for this. An ad that is open to these people too has no flag. The system asks you nothing about a disability and saves nothing about one.
 - The flag for a pay that is up to 10 percent below your lowest pay names both amounts. Before, it said "just below your lowest pay".
@@ -27,7 +44,7 @@ This version repairs the 10 small faults that the version 2026-12-29 named as op
 - The command that switches a reader of the five large job sites takes capital and small letters. A wrong name prints the names that exist.
 - Setup says that your backup folder is saved, with its full path.
 
-What you must do: nothing, when you have the version 2026-12-29. From an older version, do the steps of the entry 2026-12-29. A job that has a score already keeps its old flags: `python3 scripts/job_rescore.py` gives each saved job the new ones, but it scores the jobs again and uses tokens.
+What you must do: type `/setup computer` one time. It installs version 0.45.1 of the browser tool for this folder only: an older one of your own stays as it is. Until then, the search agents in a browser, and the forms with no browser extension, stop with one line that says this. When you have the version 2026-12-29, that is all. From an older version, do the steps of the entry 2026-12-29. A job that has a score already keeps its old flags: `python3 scripts/job_rescore.py` gives each saved job the new ones, but it scores the jobs again and uses tokens.
 
 ## 2026-12-29
 

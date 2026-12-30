@@ -63,6 +63,13 @@ class Case(ExamplePerson):
 
 
 class ScorerTest(Case):
+    def test_a_program_that_names_its_own_model_and_cost_has_them_in_the_log(self):
+        counts = {**dict.fromkeys(job_scorer.KEYS, 1), "model": "house/large", "cost_usd": 0.25}
+        job_scorer.make_scorer(self.log, "haiku", lambda *_: ("[]", counts))([AD])
+        with open(self.log, encoding="utf-8") as f:
+            row = json.loads(f.read().splitlines()[-1])
+        self.assertEqual((row["model"], row["cost_usd"], row["input_tokens"]), ("house/large", 0.25, 1))
+
     def test_one_call_for_a_batch_answers_by_id_and_the_tokens_are_in_the_log(self):
         calls = []
         text = "```json\n" + json.dumps([{"id": "r1", **answer(60)}, {"id": "r0", **answer(70)}]) + "\n```"

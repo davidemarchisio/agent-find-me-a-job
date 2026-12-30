@@ -54,6 +54,7 @@ import job_fetch  # noqa: E402
 import latex_build  # noqa: E402
 import settings  # noqa: E402
 import setup_start  # noqa: E402
+import system  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = ("pre-commit", "commit-msg", "pre-push")
@@ -105,12 +106,14 @@ def _texlive():
     return os.path.join(os.path.expanduser("~"), _data("dependencies.json")["texlive_user"]["folder"])
 
 
-def find(program):
-    """The place of a program: on the search path, or where an install for the user only puts it."""
+def find(program, at_least=None):
+    """The place of a program: on the search path, or where an install for the user only puts it. One that is older
+    than at_least does not count."""
     repo = settings.path("repo")
     places = [os.path.join(repo, ".venv", "bin"), os.path.join(repo, "node_modules", ".bin"),
               *sorted(glob.glob(os.path.join(_texlive(), "tl", "bin", "*")))]
-    return shutil.which(program) or shutil.which(program, path=os.pathsep.join(places))
+    found = (shutil.which(program), shutil.which(program, path=os.pathsep.join(places)))
+    return next((place for place in found if place and (not at_least or system.new_enough(place, at_least))), None)
 
 
 def _there(entry):
@@ -118,7 +121,7 @@ def _there(entry):
     if "file" in entry:  # a program of LaTeX that works only with this file of a package
         return find(entry["program"]) if _has_language(entry) else None
     if "test" not in entry:
-        return find(entry["program"])
+        return find(entry["program"], entry.get("at_least"))
     try:
         done = subprocess.run(entry["test"], cwd=settings.path("repo"), capture_output=True, stdin=subprocess.DEVNULL)
     except OSError:
@@ -207,10 +210,10 @@ def _shown(command):
 
 def look(features=(), no_admin=False):
     """Find each program, save its place, and give the lines of the screen."""
-    system = _system()
+    kind = _system()
     setup_start._guarded()
     listed = _data("dependencies.json")
-    lines = [MACOS] if system == "macos" else []
+    lines = [MACOS] if kind == "macos" else []
     found, missing = [], []
     for entry in _wanted(listed["programs"], features):
         place = _there(entry)
@@ -223,6 +226,9 @@ def look(features=(), no_admin=False):
             settings.set(f"computer.tools.{entry['program']}", place)
         if place:
             found.append(entry)
+        elif entry.get("at_least") and find(entry["program"]):
+            lines.append(f"{entry['program']}: the one on this computer is older than version {entry['at_least']}, which this system "
+                         "needs. The install of approval 2 is for this folder only: a program of the user stays as it is")
     tongue = language()
     tex_there = not any(entry.get("tex") for entry in missing)
     need_language = bool(tongue) and not (tex_there and _has_language(tongue))

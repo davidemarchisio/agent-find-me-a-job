@@ -20,7 +20,11 @@ When you do not find your message here, run `/setup check`. It tests everything,
 | "This version works only with languages written in Latin letters. <Language> is not one of them." | The script of your CV or of the job ads of your country is not Latin | "ok": go on with the limits that the message names. "stop": end setup |
 | "the personal folder has no repo of its own: run `python3 scripts/setup_start.py repo` first" | The guard of `my/` is missing | Run `/setup start` |
 | A line "FAILED" in the computer step | One install did not work | Run the install line that the step printed, in a terminal of your own. The other parts go on |
-| "no supported browser is found. Install one of: ..." | The accounts step found no browser that it can start | Install one of the named browsers, then type `/setup browser` |
+| "no supported browser is found. Install one of: ..." | The accounts step found no browser that it can start. It asked no question about a browser, and it stays open | Install one of the named browsers, then type `/setup browser` |
+| "Firefox ... is older than version 150" or "... is the Snap package" | This Firefox cannot do the work here. The line names what to install | Update Firefox, or install the package of its maker, then type `/setup browser` |
+| "the block of the local files is not proven: ..." | A search agent got no Firefox, because it could open a file of your computer. A policy of your company can be the cause | Install one of the other supported browsers. Then `python3 scripts/setup_browser.py list` shows its program. Save it: `python3 scripts/settings.py set computer.browsers.search_agents PROGRAM` |
+| "the copy of Firefox for the search agents cannot be made" | The search agents use a copy of your Firefox, and it needs about 400 MB below the folder of the browser profiles | Make space, or install one of the other supported browsers and save it as in the row above |
+| "the job browser is held by another control program, or by one that was stopped in the middle" | Firefox takes one control program at a time | Close the window of the job browser. Then run `scripts/form_browser.sh` |
 | "edited since the last record" | You changed a file of `my/` after setup wrote it | Read the difference that setup shows, and say "ok" only when setup may overwrite the file |
 | "no shipped pack covers the country of the profile" | No folder of `regions/` names your country | Nothing: setup builds the pack on your computer |
 | "saved: candidate N of 20. You can leave now." | No fault: the sources step saved one source | Nothing. You can stop here |
@@ -100,6 +104,8 @@ Setup asks one time for the password manager and its vault. After setup, `/setup
 | `captcha`, `code` | Solve the captcha or type the emailed code yourself, then the helper runs again |
 | `still-on-login` | The login failed. Sign in by hand |
 | `no-browser`, `no-tab` | Start the form browser, and open the login page of the site in it |
+| `browser-busy` | Firefox takes one control program at a time: close the window of the form browser, then run `scripts/form_browser.sh` |
+| `old-node` | Install Node.js 22 or newer: the helper needs it for Firefox |
 | `not-cleared` | Close that tab before any tool reads it |
 
 ## The tracker, the mail and the timer

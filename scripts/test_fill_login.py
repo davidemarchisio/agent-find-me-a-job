@@ -8,15 +8,19 @@ personal folder with a fake password manager that leaves a mark when it is calle
 
 The last test runs scripts/test_fill_login.js: the helper on local login pages in a browser. It needs
 the package playwright and its browser, and it is skipped with a message when one of them is missing.
-Its cases run in SHARDS runs side by side, each with its own browser.
+Its cases run in SHARDS runs side by side, each with its own browser. The variable FILL_LOGIN_TEST_BROWSER
+names another browser: with the program of a Firefox, the same cases run there, with no package. A Firefox that
+the system finds on Linux gets the cases too, without that variable.
 
 Run: python3 scripts/test_fill_login.py
 """
+import http.server
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
 import settings  # noqa: E402
+import system  # noqa: E402
 
 HELPER = os.path.join(ROOT, "scripts", "fill_login.js")
 PAGES_TEST = os.path.join(ROOT, "scripts", "test_fill_login.js")
@@ -111,9 +116,60 @@ class Case(unittest.TestCase):
                 self.assertEqual((done.stdout, done.stderr, done.returncode), ("failed: no-manager\n", "", 1))
                 self.assertFalse(os.path.exists(self.mark))
 
+    def test_a_firefox_that_does_not_answer_or_takes_no_control_session_needs_no_package(self):
+        for key in ("password_manager", "password_vault"):
+            self.save(f"computer.tools.{key}", self.manager)
+        self.save(system.KEYS["form_program"], os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0]))
+        with open(self.manager, "w", encoding="utf-8") as f:  # an item with a login
+            f.write("#!" + "/".join(("", "usr", "bin", "env")) + " node\n"
+                    "console.log(JSON.stringify({item: {content: {content: {Login: {email: 'a', password: 'b', urls: ['portal.example']}}}}}));\n")
+
+        # A stand-in for the form tool: the helper asks it to give the browser back, and no program of the user is called.
+        tool, calls = os.path.join(self.home, "tool"), os.path.join(self.home, "calls")
+        with open(tool, "w", encoding="utf-8") as f:
+            f.write("#!" + "/".join(("", "usr", "bin", "env")) + " node\n"
+                    f"require('fs').appendFileSync({calls!r}, process.env.AGENT_BROWSER_SESSION + ' ' + process.argv.slice(2) + '\\n');\n"
+                    "console.log('9.9.9');\n")
+        os.chmod(tool, 0o755)
+        self.save("computer.tools.agent-browser", tool)
+
+        class Port(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - the name is the interface
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(system.FIREFOX_SIGN.encode())
+
+            def log_message(self, *args):
+                pass
+        done = self.helper("Some Item", "--port", "1")
+        self.assertEqual((done.stdout, done.stderr), ("failed: no-browser\n", ""))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Port)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join()))
+        done = self.helper("Some Item", "--port", str(server.server_address[1]))
+        self.assertIn((done.stdout, done.stderr), (("failed: no-browser\n", ""), ("failed: old-node\n", "")))
+        if "old-node" not in done.stdout:
+            with open(calls, encoding="utf-8") as f:
+                self.assertIn(f"form-browser-{server.server_address[1]} close\n", f.read())
+
+    def test_the_words_of_firefox_on_its_port_are_the_same_in_both_languages(self):
+        with open(os.path.join(ROOT, "scripts", "firefox_page.js"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"SIGN = '{system.FIREFOX_SIGN}', PAGE = '{system.FIREFOX_PAGE}'", text)
+
     def test_the_helper_on_local_login_pages(self):
+        self.pages()
+
+    def test_the_helper_on_local_login_pages_in_firefox(self):
+        found = next(filter(system.is_firefox, system.browsers("linux")), None)
+        if not found:
+            self.skipTest("this computer has no Firefox of Linux that can do the work")
+        self.pages(FILL_LOGIN_TEST_BROWSER=found)
+
+    def pages(self, **more):
         def run(shard):
-            env = {**os.environ, "SHARD": f"{shard}/{SHARDS}"}
+            env = {**os.environ, "SHARD": f"{shard}/{SHARDS}", **more}
             return subprocess.run(["node", PAGES_TEST], env=env, capture_output=True, text=True,
                                   stdin=subprocess.DEVNULL, timeout=1500)
 

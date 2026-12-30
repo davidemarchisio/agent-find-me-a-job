@@ -18,14 +18,18 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
 import apply_form  # noqa: E402
 import settings  # noqa: E402
+import system  # noqa: E402
+import setup_browser  # noqa: E402
 import setup_state  # noqa: E402
 
 PERSON = os.path.join(ROOT, "examples", "person-de")
@@ -403,8 +407,8 @@ def free_port():
 class FormBrowserTest(PersonCase):
     SCRIPT = os.path.join(ROOT, "scripts", "form_browser.sh")
 
-    def run_script(self):
-        return subprocess.run([self.SCRIPT], env={**os.environ, settings.VARIABLE: self.my},
+    def run_script(self, **more):
+        return subprocess.run([self.SCRIPT], env={**os.environ, settings.VARIABLE: self.my, **more},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
 
     def program(self, body):
@@ -421,11 +425,22 @@ class FormBrowserTest(PersonCase):
         settings.set("computer.ports.form_browser", str(port))
         settings.set("computer.profiles.form_browser", self.profile_folder)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS finds a browser by its application, not on the search path")
     def test_with_no_values_in_the_computer_file_the_script_names_the_command_that_writes_them(self):
         os.remove(os.path.join(self.my, "computer.json"))
-        done = self.run_script()
+        folder = os.path.join(self.my, "programs")
+        os.mkdir(folder)
+        os.symlink(sys.executable, os.path.join(folder, system.COMMANDS[0]))  # a browser is on the search path
+        done = self.run_script(PATH=folder + os.pathsep + os.environ["PATH"])
         self.assertEqual(done.returncode, 1)
         self.assertIn("python3 scripts/system.py save", done.stderr)
+
+    def test_a_browser_that_is_not_installed_any_more_is_one_line_at_once(self):
+        self.set_values(os.path.join(self.my, "no-such-browser"), free_port())
+        done = self.run_script()
+        self.assertEqual((done.returncode, len(done.stderr.strip().splitlines())), (1, 1), done.stderr)
+        self.assertRegex(done.stderr, "Install one of|is not installed")
+        self.assertFalse(os.path.exists(self.profile_folder))
 
     def test_the_browser_is_started_with_its_port_and_its_profile(self):
         port = free_port()
@@ -446,6 +461,70 @@ class FormBrowserTest(PersonCase):
         os.remove(program + ".args")
         self.assertEqual(self.run_script().returncode, 0)
         self.assertFalse(os.path.exists(program + ".args"))
+
+    def test_firefox_gets_its_own_options_and_values_and_another_program_on_its_port_is_not_taken_for_it(self):
+        port = free_port()
+        page = os.path.join(os.path.dirname(self.my), "port.py")
+        with open(page, "w", encoding="utf-8") as f:  # it answers as the port of Firefox does
+            f.write("import http.server, sys\nclass Page(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n"
+                    "        self.send_response(400)\n        self.end_headers()\n"
+                    f"        self.wfile.write({system.FIREFOX_SIGN.encode()!r} if self.path == '/{system.FIREFOX_PAGE}' else b'')\n"
+                    "http.server.HTTPServer(('127.0.0.1', int(sys.argv[1])), Page).serve_forever()\n")
+        program = self.program(f'[ "$1" = --version ] && echo "X 156.0" && exit\nexec python3 "{page}" "$3"')
+        firefox = os.path.join(os.path.dirname(program), system.FIREFOX_COMMANDS[0])
+        os.rename(program, firefox)
+        self.set_values(firefox, port)
+
+        def stop():
+            with open(firefox + ".pid", encoding="utf-8") as f:
+                subprocess.run(["kill", f.read().strip()], check=False)
+        other = subprocess.Popen([sys.executable, "-m", "http.server", "--bind", "127.0.0.1", str(port)],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        for _ in range(100):
+            if subprocess.run(["curl", "-s", f"http://127.0.0.1:{port}/"], capture_output=True).returncode == 0:
+                break
+            time.sleep(0.05)
+        with mock.patch.dict(os.environ, {settings.VARIABLE: self.my}):
+            self.assertFalse(setup_browser.answers(port))
+        other.kill()
+        other.wait()
+        done = self.run_script()
+        self.addCleanup(stop)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        with open(firefox + ".args", encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["--no-remote", "--remote-debugging-port", str(port), "--profile", self.profile_folder, "about:blank"])
+        with open(os.path.join(self.profile_folder, "user.js"), encoding="utf-8") as f:
+            values = f.read()
+        for name in ("remote.prefs.recommended", "browser.aboutwelcome.enabled", "browser.shell.checkDefaultBrowser"):
+            self.assertIn(f'user_pref("{name}", false);', values)
+        os.remove(firefox + ".args")
+        self.assertEqual(self.run_script().returncode, 0)  # it answers: no second one is started
+        self.assertFalse(os.path.exists(firefox + ".args"))
+
+    def test_firefox_gets_no_folder_that_holds_files_of_the_user(self):
+        program = self.program('echo "X 156.0"')
+        firefox = os.path.join(os.path.dirname(program), system.FIREFOX_COMMANDS[0])
+        os.rename(program, firefox)
+        self.set_values(firefox, free_port())
+        os.makedirs(self.profile_folder)
+        with open(os.path.join(self.profile_folder, "prefs.js"), "w", encoding="utf-8") as f:
+            f.write("mine\n")
+        done = self.run_script()
+        self.assertEqual((done.returncode, len(done.stderr.strip().splitlines())), (1, 1), done.stderr)
+        self.assertIn("did not make", done.stderr)
+        self.assertEqual(os.listdir(self.profile_folder), ["prefs.js"])
+
+    def test_a_firefox_that_is_too_old_is_one_line_at_once_and_makes_no_profile(self):
+        program = self.program('echo "X 140.3"')
+        firefox = os.path.join(os.path.dirname(program), system.FIREFOX_COMMANDS[0])
+        os.rename(program, firefox)
+        self.set_values(firefox, free_port())
+        done = self.run_script()
+        self.assertEqual((done.returncode, len(done.stderr.strip().splitlines())), (1, 1), done.stderr)
+        self.assertIn(f"{system.FIREFOX_VERSION} or newer", done.stderr)
+        self.assertFalse(os.path.exists(self.profile_folder))
 
     def test_a_browser_of_windows_that_answers_only_on_windows_is_found(self):
         tools = os.path.join(os.path.dirname(self.my), "tools")

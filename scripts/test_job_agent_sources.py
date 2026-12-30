@@ -24,12 +24,16 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
+import agent_proof  # noqa: E402
+import agent_shell  # noqa: E402
 import job_agent_sources as jas  # noqa: E402
 import job_pass  # noqa: E402
 import job_run  # noqa: E402
 import limits  # noqa: E402
+import model_call  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
+import system  # noqa: E402
 from test_job_flags import ExamplePerson, make_person  # noqa: E402
 from test_job_pass import FakeBoard, answer  # noqa: E402
 
@@ -207,6 +211,18 @@ class Sources(Person):
             self.assertIn(part, text)
         self.assertNotIn("logistikmarkt", text)  # one site for each agent
 
+    def test_a_search_word_has_an_end_and_the_jobs_of_each_page_are_printed_before_the_next_page(self):
+        text = jas.prompt("x", "https://x.example/", 8, TODAY, FIRST, ["Lagerleiter"])
+        for part in ("Put the newest jobs first", "ends at the first page that holds only older jobs", f"Each search ends after {jas.PAGES} pages",
+                     "Print the jobs of each list page in your reply before you open the next page", '{"more": "the search word"}'):
+            self.assertIn(part, text)
+        self.assertNotIn("After each search, print", text)
+
+    def test_a_word_with_more_pages_keeps_its_leads_and_the_source_says_which_word(self):
+        source = self.found(lambda p, *_, **_k: reply(role(), {"more": "Lagerleiter"}, {"more": "Lagerleiter"}, {"done": True}))[0]
+        self.assertEqual([lead["title"] for lead in source["fetch"]()], ["Lagerleiter"])
+        self.assertEqual(source["cut_reason"](), f"more than {jas.PAGES} pages, not all read: Lagerleiter")
+
     def test_the_reply_of_an_agent_becomes_leads_of_the_search(self):
         def agent(p, *_, **_k):
             return reply(role(), role(url="https://lagerboerse.example/1"),
@@ -300,8 +316,64 @@ class Sources(Person):
         self.assertTrue(all(t is None for _, _, t in seen))  # no agent is stopped by a clock
 
     def test_the_numbers_come_from_the_first_number_of_the_computer_file(self):
-        with mock.patch.object(settings, "get", lambda key: FIRST if key == "computer.ports.search_agents" else None):
+        with mock.patch.object(settings, "get", lambda key: FIRST if key == "computer.ports.search_agents" else None), \
+                mock.patch.object(system, "ready", self.assertTrue), mock.patch.object(system, "browser_tool", lambda: system.TOOL), \
+                mock.patch.object(agent_proof, "prove") as prove:
             self.assertEqual(jas._ports(), NUMBERS)
+        prove.assert_called_once_with(FIRST)
+
+    def test_with_no_browser_the_source_names_the_browsers_and_no_agent_starts(self):
+        settings.clear(system.KEYS["program"])
+        with mock.patch.object(system, "browsers", lambda kind, **places: iter(())):
+            for source in jas.sources(TODAY, agent=lambda *_, **_k: self.fail("an agent started")):
+                if source["enabled"]:
+                    with self.assertRaisesRegex(system.Lacking, ".*".join(system.APPS)):
+                        source["fetch"]()
+
+    def test_with_no_tool_or_an_old_one_no_agent_starts_and_the_source_says_why(self):
+        def lacking():
+            raise system.Lacking("the tool is too old")
+        with mock.patch.object(system, "ready", self.assertTrue), mock.patch.object(system, "browser_tool", lacking):
+            for source in jas.sources(TODAY, agent=lambda *_, **_k: self.fail("an agent started")):
+                if source["enabled"]:
+                    with self.assertRaisesRegex(system.Lacking, "too old"):
+                        source["fetch"]()
+
+    def test_the_program_is_proven_one_time_in_a_search_and_with_no_proof_no_agent_starts(self):
+        settings.set("computer.ports.search_agents", FIRST)
+        no = agent_proof.NotProven("no search agent of OpenCode starts")
+        for program, error in (("claude", None), ("claude", no), ("opencode", None), ("opencode", no)):
+            settings.set(model_call.PROGRAM, program)
+            started = []
+            with mock.patch.object(system, "ready"), mock.patch.object(system, "browser_tool"), \
+                    mock.patch.object(agent_proof, "prove", side_effect=error) as prove:
+                for source in jas.sources(TODAY, agent=lambda *a, **k: started.append(a) or reply({"done": True})):
+                    if error:
+                        with self.assertRaisesRegex(agent_proof.NotProven, "no search agent of OpenCode starts"):
+                            source["fetch"]()
+                    else:
+                        source["fetch"]()
+            prove.assert_called_once_with(FIRST)
+            self.assertEqual(len(started), 0 if error else 3)
+
+    def test_another_program_has_no_proof_and_its_agents_start_with_the_arguments_of_the_user(self):
+        settings.set("computer.ports.search_agents", FIRST)
+        settings.set(model_call.PROGRAM, "another-agent")
+        with mock.patch.object(system, "ready"), mock.patch.object(system, "browser_tool"), \
+                mock.patch.object(agent_proof, "prove") as prove:
+            for source in jas.sources(TODAY, agent=lambda *a, **k: reply({"done": True})):
+                source["fetch"]()
+        prove.assert_not_called()
+
+    def test_the_agent_may_run_one_program_on_one_port_and_the_prompt_names_the_same(self):
+        settings.set(f"computer.tools.{system.TOOL}", "/a place/" + system.TOOL)
+        with mock.patch.dict(os.environ, {settings.VARIABLE: os.environ[settings.VARIABLE]}):
+            made = agent_run([said("m1", json.dumps({"done": True})), {"type": "result", "is_error": False}])[3]
+        command, options = made[0]
+        self.assertEqual(command[command.index("--allowedTools") + 1], agent_shell.claude_arguments()[1])
+        self.assertEqual(options["env"][agent_shell.PORT], str(FIRST))
+        self.assertEqual(agent_shell.permitted(f"'/a place/{system.TOOL}' --cdp {FIRST} get url", str(FIRST), system.tool())[-1], "url")
+        self.assertIn(f"`'/a place/{system.TOOL}' --cdp {FIRST}`", jas.prompt("x", "https://x.example/", 8, TODAY, FIRST))
 
     def test_the_search_records_the_leads_of_an_agent_and_an_agent_that_fails(self):
         def agent(p, *_, **_k):
@@ -391,6 +463,48 @@ class Agent(ExamplePerson):
         self.assertEqual({(r["source"], r["model"], r["cost_usd"]) for r in rows}, {("agent:x", "sonnet", None)})
         self.assertEqual(calls, [[str(jas.BROWSER), "stop", str(FIRST)]])
 
+    def opencode(self, events, code=0, **kw):
+        make_person(self)  # its own folder: the example person keeps its program
+        settings.set(model_call.PROGRAM, "opencode")
+        with mock.patch.object(model_call, "_own_opencode", lambda name: ("house/large", {})):
+            model_call._opencode_model.cache_clear()
+            self.addCleanup(model_call._opencode_model.cache_clear)
+            return agent_run([{"type": kind, "part": part} if kind != "error" else {"type": kind, "error": part}
+                              for kind, part in events], code, **kw)
+
+    def test_an_agent_of_opencode_has_its_leads_its_tokens_and_the_limits_of_its_browser(self):
+        used = ("step_finish", {"cost": 0.5, "tokens": {"input": 100, "output": 5, "reasoning": 3, "cache": {"read": 1000, "write": 0}}})
+        meter = jas.Meter(10_000, 0)
+        out, rows, calls, made = self.opencode([("text", {"text": json.dumps(role())}), ("tool_use", {"tool": "shell"}), used,
+                                                ("text", {"text": json.dumps({"done": True})}), used], meter=meter)
+        leads, why = jas.parse(out)
+        self.assertEqual(([lead["title"] for lead in leads], why), (["Lagerleiter"], None))
+        self.assertEqual([(r["model"], r["cost_usd"], r["output_tokens"], r["cache_read_input_tokens"]) for r in rows],
+                         [("house/large", 0.5, 8, 1000)] * 2)
+        self.assertEqual(meter.spent, 2216)
+        self.assertEqual(calls, [[str(jas.BROWSER), "stop", str(FIRST)]])
+        (command, options), = made
+        self.assertEqual(command, ["opencode", *model_call.OPENCODE_ARGUMENTS, "--model", "house/large"])
+        self.assertEqual(options["env"][agent_shell.PORT], str(FIRST))
+        self.assertEqual(options["env"]["AGENT_BROWSER_SESSION"], f"search-agent-{FIRST}")
+
+    def test_an_agent_of_opencode_that_is_stopped_in_a_long_search_keeps_the_jobs_of_each_page_that_it_read(self):
+        used = ("step_finish", {"tokens": {"input": 60, "output": 1}})
+        pages = [("text", {"text": json.dumps(role(url=f"https://lagerboerse.example/{n}"))}) for n in (1, 2)]
+        out = self.opencode([pages[0], ("tool_use", {"tool": "shell"}), used, pages[1], used], -15,
+                            gate=threading.Event(), ceiling=100, poll=0.01)[0]
+        leads, why = jas.parse(out)
+        self.assertEqual([lead["url"][-1] for lead in leads], ["1", "2"])
+        self.assertRegex(why, "ceiling cut")
+
+    def test_an_agent_of_opencode_stops_at_its_ceiling_and_a_failed_one_says_why(self):
+        used = ("step_finish", {"tokens": {"input": 100, "output": 5}})
+        out = self.opencode([("text", {"text": json.dumps(role())}), used], -15, gate=threading.Event(), ceiling=100, poll=0.01)[0]
+        self.assertRegex(jas.parse(out)[1], "ceiling cut")
+        out = self.opencode([("error", {"message": "the login is gone"})], 1)[0]
+        self.assertIsInstance(out, RuntimeError)
+        self.assertIn("the login is gone", str(out))
+
     def test_the_agent_is_one_filtered_model_call_with_a_browser_and_no_other_tool(self):
         planted = {"ANTHROPIC_API_KEY": "planted", "PLANTED_VALUE": "planted", settings.VARIABLE: os.environ[settings.VARIABLE]}
         with mock.patch.dict(os.environ, planted):
@@ -400,11 +514,14 @@ class Agent(ExamplePerson):
             self.assertIn(part, command)
         self.assertEqual(command[command.index("--tools") + 1], "Bash")
         self.assertEqual(command[command.index("--setting-sources") + 1], "")
-        self.assertEqual(command[command.index("--allowedTools") + 1],  # the commands of its own number only
-                         f"Bash(agent-browser --cdp {FIRST} *),Bash({jas.BROWSER} start {FIRST}),Bash({jas.BROWSER} stop {FIRST})")
+        at = command.index("--allowedTools")  # one rule: each command goes to the shell of the agent
+        self.assertEqual(command[at:at + 4], agent_shell.claude_arguments())
+        self.assertEqual((options["env"][agent_shell.PORT], agent_shell.PROOF in options["env"]), (str(FIRST), False))
         self.assertTrue(options["start_new_session"])
         self.assertNotIn("ANTHROPIC_API_KEY", options["env"])
         self.assertNotIn("PLANTED_VALUE", options["env"])
+        self.assertEqual({key: value for key, value in options["env"].items() if key.startswith("AGENT_BROWSER")},
+                         {"AGENT_BROWSER_SESSION": f"search-agent-{FIRST}", "AGENT_BROWSER_NO_VERSION_CHECK": "1"})
         self.assertIn(settings.VARIABLE, options["env"])  # the browser script reads the computer file of the user
         self.assertNotEqual(os.path.abspath(options["cwd"]), ROOT)  # an empty folder: no file of the user below it
 

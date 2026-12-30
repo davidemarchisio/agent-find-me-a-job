@@ -6,6 +6,8 @@
 // The test needs the package playwright (npm install --no-save playwright) and its browser (npx playwright
 // install). The variable FILL_LOGIN_TEST_BROWSER names another browser program. With no package or no
 // browser the test prints SKIP and ends with exit 3.
+// When that program is Firefox, the same cases run in Firefox, with no package. The test writes a log of all that the
+// stand-in of the form tool gets, and no password may be in it.
 // Usage: node scripts/test_fill_login.js      ONLY=<part of a name> runs the cases with that part in the name
 //        SHARD=<i>/<n> runs each n-th case, from case i: n runs side by side, each with its own browser, are the full test
 const fs = require('fs');
@@ -17,7 +19,9 @@ const net = require('net');
 
 const skip = why => { console.log(`SKIP ${why}`); process.exit(3); };
 // The name of the browser engine is joined from parts, so that no shared file holds a browser name.
-const engine = (() => { try { return require('playwright')['chrom' + 'ium']; } catch { return skip('the package playwright is not installed'); } })();
+const firefox = require('./firefox_page.js');
+const IN_FIREFOX = /^firefox/i.test(path.basename(process.env.FILL_LOGIN_TEST_BROWSER || ''));  // then no package is needed
+const engine = IN_FIREFOX ? null : (() => { try { return require('playwright')['chrom' + 'ium']; } catch { return skip('the package playwright is not installed'); } })();
 const BROWSER = process.env.FILL_LOGIN_TEST_BROWSER || engine.executablePath();
 if (!fs.existsSync(BROWSER)) skip('the browser of the package playwright is not installed');
 
@@ -240,6 +244,13 @@ else if (cmd === 'item') {
 }
 `, { mode: 0o755 });
 const MARK = path.join(tmp, 'created');
+// The stand-in of the form tool: it writes down each call of the helper. No program of the user is called.
+const TOOL_LOG = path.join(tmp, 'tool.log');
+fs.writeFileSync(path.join(tmp, 'agent-browser'), `#!${['', 'bin', 'sh'].join('/')}
+echo "$AGENT_BROWSER_SESSION $*" >> "${TOOL_LOG}"
+echo "agent-browser 9.9.9"
+`, { mode: 0o755 });
+process.env.PATH = tmp + path.delimiter + process.env.PATH;
 fs.mkdirSync(path.join(HOME, '.config', 'agent-find-me-a-job'), { recursive: true });
 fs.writeFileSync(path.join(HOME, '.config', 'agent-find-me-a-job', 'pass-token'), 'pst_fake::fake', { mode: 0o600 });
 for (const my of [MY, ASKS]) { set(my, 'computer.tools.password_manager', FAKE); set(my, 'computer.tools.password_vault', 'Portals'); }
@@ -264,18 +275,40 @@ function run(folder, mode, urls, args, killAfter) {
   const web = `http://127.0.0.1:${server.address().port}`;
   const port = await freePort();
   for (const my of [MY, BARE, ASKS]) set(my, 'computer.ports.form_browser', port);  // the helper reads the port from the settings
-  const browserProcess = spawn(BROWSER, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${port}`,
-    `--user-data-dir=${path.join(tmp, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
+  if (IN_FIREFOX) for (const my of [MY, BARE, ASKS]) set(my, 'computer.browsers.form_browser', BROWSER);
+  fs.mkdirSync(path.join(tmp, 'profile'));
+  const start = IN_FIREFOX
+    ? ['--headless', '--no-remote', '--remote-debugging-port', String(port), '--profile', path.join(tmp, 'profile'), 'about:blank']
+    : ['--headless=new', '--no-sandbox', `--remote-debugging-port=${port}`,
+      `--user-data-dir=${path.join(tmp, 'profile')}`, 'about:blank'];
+  const browserProcess = spawn(BROWSER, start, { stdio: 'ignore' });
   const cleanup = () => { browserProcess.kill('SIGKILL'); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); };
   browserProcess.on('error', () => { console.log('FAIL the browser did not start'); cleanup(); process.exit(1); });
   process.on('unhandledRejection', e => { console.log(`FAIL the test crashed: ${e && e.message}`); cleanup(); process.exit(1); });
   let remote;
   for (let i = 0; i < 150 && !remote; i++) {
-    remote = await engine.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
+    remote = IN_FIREFOX ? await firefox.answers(port) : await engine.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
     if (!remote) await new Promise(r => setTimeout(r, 200));
   }
   if (!remote) { console.log('FAIL the browser did not open its debugging port in 30 s'); cleanup(); process.exit(1); }
-  const ctx = remote.contexts()[0];
+  // Firefox has one control session: the test takes it to open the pages and gives it back, then the helper takes it,
+  // and the test takes it again. So each case also proves that the helper gave it back.
+  let held = null;
+  async function session() {
+    if (!held) held = await firefox.connect(port);
+    if (!held || held === 'busy') { console.log('FAIL the helper did not give the control session back'); cleanup(); process.exit(1); }
+    return held;
+  }
+  const giveBack = async () => { if (held) await held.end(); held = null; };
+  async function tab(address) {
+    if (!IN_FIREFOX) { const pg = await remote.contexts()[0].newPage(); await pg.goto(address); return pg; }
+    const { context } = await (await session()).send('browsingContext.create', { type: 'tab' });
+    await held.send('browsingContext.navigate', { context, url: address, wait: 'complete' });
+    // Firefox gives a tab a new number in each control session. A case opens one tab, or it asks for the first of them.
+    const mine = async () => (await session()).contexts()[0].pages().find(p => p.url() !== 'about:blank');
+    return { evaluate: async fn => (await mine()).evaluate(fn),
+      close: async () => { const { id } = await mine(); await held.send('browsingContext.close', { context: id }); } };
+  }
   let failures = 0, count = 0;
   const [SHARD_I, SHARD_N] = (process.env.SHARD || '0/1').split('/').map(Number);
 
@@ -285,7 +318,8 @@ function run(folder, mode, urls, args, killAfter) {
     posted = [];
     fs.rmSync(MARK, { force: true });
     const opened = [];
-    for (const p of pages) { const pg = await ctx.newPage(); await pg.goto(p.startsWith('http') ? p : web + '/' + p); opened.push(pg); }
+    for (const p of pages) opened.push(await tab(p.startsWith('http') ? p : web + '/' + p));
+    await giveBack();
     const result = await run(my, mode, urls, args, killAfter);
     const want = expect === 'ok' ? 'ok\n' : `failed: ${expect}\n`;
     const problems = [];
@@ -432,7 +466,18 @@ function run(folder, mode, urls, args, killAfter) {
   await check('shared-platform item with company= on another company', { pages: [sf + '/one?company=beta'], urls: [sf + '/x?company=acme'], expect: 'no-tab', posts: nothing });
   await check('shared-platform item with company= on the same company', { pages: [sf + '/one?company=ACME'], urls: [sf + '/x?company=acme'], expect: 'ok', posts: gotLogin });
 
-  await remote.close().catch(() => {});
+  if (IN_FIREFOX) {
+    const calls = fs.existsSync(TOOL_LOG) ? fs.readFileSync(TOOL_LOG, 'utf8') : '';
+    if (calls.includes(CANARY) || calls.includes(USER) || !process.env.ONLY && !calls.includes(`form-browser-${port} close`)) {
+      failures++;
+      console.log('FAIL the form tool got a value of the login, or it was not asked to give the browser back');
+    }
+    await giveBack();
+    const other = await firefox.connect(port);  // another program holds the one control session
+    const busy = await run(MY, 'ok', [web]);
+    if (busy.out !== 'failed: browser-busy\n') { failures++; console.log(`FAIL a held browser is one line: ${JSON.stringify(busy.out)}`); }
+    await other.end();
+  } else await remote.close().catch(() => {});
   cleanup();
   console.log(failures ? `${failures} failed` : `all passed (${count} cases, this run: each case ${SHARD_I} of ${SHARD_N})`);
   process.exit(failures ? 1 : 0);

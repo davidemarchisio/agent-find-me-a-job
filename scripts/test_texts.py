@@ -131,7 +131,7 @@ class Lists(unittest.TestCase):
         self.assertEqual(programs.get("gs"), "always")  # scripts/documents.py small
         for script in ("browser.sh", "form_browser.sh"):  # each asks its port with this program
             with open(os.path.join(ROOT, "scripts", script), encoding="utf-8") as f:
-                self.assertRegex(f.read(), r"(?m)^\s*(answers\(\) \{ )?curl ")
+                self.assertRegex(f.read(), r"(?m)^\s*(said=\"\$\()?curl ")
         self.assertEqual(programs.get("curl"), "always")
 
     def test_the_approved_list_has_no_line_for_a_file_that_is_gone(self):

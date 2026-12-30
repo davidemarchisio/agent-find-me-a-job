@@ -139,6 +139,8 @@ No run used these parts with a real account, a real service, or on that system.
 | Setup: the mail account, and the form browser with the browser extension | The job mail part had one run on a real mailbox, on 2026-12-28. No run had the extension |
 | The alert reader (`scripts/job_alerts.py`) | One run on a real mailbox, on 2026-12-28. It read 23 of 24 jobs right, and it changed nothing in the mailbox. The fault of that run, a wrong first job in many alert emails of one large job site, is repaired. No run on a real mailbox has checked the repair: `scripts/test_job_alerts.py` uses invented mail |
 | An application by a form of an employer: the agent fills the form in the form browser and submits it (`/apply`) | Nothing went to a real employer. No run of this version filled or submitted a form of an employer |
+| The steps of setup other than the browser part, and an application on a page of an employer, by an agent program other than Claude Code | On 2026-12-30, one real session of OpenCode did the browser part of setup and one application with the word `test`, for an invented person: it filled the local test form with both files, and nothing was submitted. No other part ran with it |
+| The forms in Firefox on macOS, with the real password manager, or on a page of an employer | On 2026-12-30, one run by hand on Windows with WSL 2, in the Firefox of Windows and in one of Linux, with no window: it filled the local test form, uploaded files and read each value back, and the login helper typed a login of a simulated password manager. The Snap package is refused |
 | A new account on a portal with the login helper, with no question for each account | `scripts/test_fill_login.py` uses local pages and a simulated password manager |
 | An application by email, which the agent sends (`/apply-email`, `scripts/apply_email.py`) | No run had a real mail account |
 | The submission of a form that was left open (`/apply-submit`) | Not tested on a form of an employer |
@@ -148,7 +150,6 @@ No run used these parts with a real account, a real service, or on that system.
 | The Google Sheet storage of the tracker (`scripts/tracker_sheet.py`) | `scripts/test_tracker_sheet.py` uses a simulated Sheet |
 | Batch applications in Herdr (`scripts/batch_herdr.py`) | Not tested by a user |
 | The part "cowork" (`scripts/setup_cowork.py`) | No run with Claude Desktop |
-| OpenCode as the agent program | No session of OpenCode ran |
 
 ## Built, not tested live
 
@@ -156,6 +157,9 @@ The tests of these parts use invented data in the form of the answers of the rea
 
 | Part | Tests |
 |---|---|
+| The search agents in Firefox, version 150 or newer | `scripts/test_firefox_agent.py`. On 2026-12-30, on Windows with WSL 2, two agents at one time read a page of this computer in Firefox, with no window and with a stand-in of the model. On Linux, the start, the block of local files and the stop ran. macOS: not tested |
+| The limits of a search agent of Claude Code, with a real model | `scripts/test_agent_shell.py`. On 2026-12-30, the real Claude Code ran with a stand-in of the model: of 53 attempts, only the commands of its own browser ran |
+| The search agents with OpenCode | `scripts/test_job_agent_sources.py`, `scripts/test_agent_shell.py`. On 2026-12-30, one live agent read a site with permitted commands only, and its token limit stopped it before it gave a job. The way of the jobs into the search ran with the real OpenCode, a real browser and a stand-in of the model |
 | The feed readers and the API readers | `scripts/test_job_sources.py` |
 | The Adzuna reader. It is off until one test with a real key | `scripts/test_job_sources.py` |
 | The ATS readers | `scripts/test_fetch_ats.py` |
@@ -201,7 +205,7 @@ An automatic test runs each of these parts on invented data.
 | The block on a write of a session to a file of the system | `scripts/test_write_guard.py` |
 | The backup of the personal folder: what is in it, what is deleted, each failure. The tests use folders of Linux; one run by hand used a Windows disk, on 2026-12-29. No test used a folder of a cloud service | `scripts/test_backup.py` |
 | The scratch copy of the personal folder, and each refusal of its remove | `scripts/test_scratch_copy.py` |
-| The port way to fill a form. No test starts a browser: a stand-in takes each command of the browser program | `scripts/test_form_port.py` |
+| The port way to fill a form. No automatic test starts a browser: a stand-in takes each command of the browser program. On 2026-12-30, one run by hand on Windows with WSL 2 filled the local test form in the three supported browsers of Windows, with no window: each value and each file was read back, and nothing was submitted | `scripts/test_form_port.py` |
 | The interview guide | `scripts/test_interview_guide.py` |
 | The emails to recruiters and the contact log | `scripts/test_outreach.py` |
 | The labour-law tools, for Germany | `scripts/test_law_deadline.py`, `scripts/test_law_norm.py` |

@@ -71,10 +71,12 @@ On Windows with no WSL each command stops.
 
 ### `scripts/system.py`
 
-It finds the system of this computer and a browser for the search agents.
+It finds the system of this computer, a browser for the search agents and the form browser. Firefox (version 150 or newer, not the Snap package) comes last. `sign search|form` is for the scripts that start or ask a browser: it prints how that browser answers on its port. `start` is for `scripts/form_browser.sh`: it prints the options of the start.
 
 - `detect`: print what is found, as JSON.
 - `save`: write it to the computer file. A value that is set stays.
+- `tool`: print the program of the browser tool. Exit 1, with one line: it is not installed, or it is too old.
+- `ready search|form`: exit 1, with one line, when the search agents or the forms have no browser to start.
 
 ### `scripts/setup_cv.py`
 
@@ -201,7 +203,7 @@ The score check of setup.
 
 The job browser part of the accounts step: the form browser, its port and its device ID.
 
-- `defaults`, `look`, `list`, `use NUMBER`, `marker`, `by-hand`.
+- `defaults`, `look`, `list`, `use NUMBER`, `marker`, `by-hand`. With Firefox there is no marker and no device ID: `list` and `use` say in their last line that setup goes the port way.
 - `device ID MARKER`: exit 1: the marker tab is not in the form browser, and nothing is saved.
 - `own ID [SECONDS]`: the form browser is the browser that the user uses. It prints the address of a page of this computer and waits until the browser with this device ID opens it. Exit 1: no browser opened the page, and nothing is saved.
 - `helper`: one line: the login helper is on, off, or not asked. `helper PROGRAM VAULT` turns it on, `helper none` turns it off.
@@ -364,6 +366,10 @@ The search agents: one agent in a browser for each job site that no script can r
 
 - `--only NAME[,NAME] [--days N]`: one live agent for each named source. It uses tokens. The weekly search starts the agents search itself. Exit 2: the call is wrong, or a NAME is the name of no source; one line names it, and no agent starts.
 
+An agent reads at most 10 list pages for each job title, the newest jobs first, and it prints the jobs of a page before it opens the next one. So an agent that a limit stops keeps the jobs that it read. A title with more pages is named in the line of the source.
+
+Each search proves first that the installed Claude Code or OpenCode limits an agent to its own browser (`scripts/agent_proof.py`). It takes some seconds and no token. With no proof, no agent starts, and the line of each source says why. For another program of the model calls there is no such limit and no proof: its arguments are yours.
+
 ### `scripts/job_sources.py`
 
 The feed and API readers.
@@ -444,7 +450,7 @@ The script of a text.
 
 ### `scripts/browser.sh`
 
-One browser for each search agent, with its own profile and its own debugging port.
+One browser for each search agent, with its own profile and its own debugging port. With Firefox it starts a copy of it (`scripts/firefox_agent.py`).
 
 - `start PORT`, `stop PORT`, `self-test`.
 
@@ -461,6 +467,7 @@ A wrong call prints the usage and ends with exit 1.
 | `scripts/job_spacing.py` | The company limit of the search |
 | `scripts/job_levels.py` | The title levels of the profile |
 | `scripts/job_language.py` | The language of an ad, from lists of common words |
+| `scripts/agent_proof.py` | The proof before the search agents start: the installed Claude Code or OpenCode runs the commands of one browser only. A stand-in of the model on this computer asks for permitted and forbidden commands, so the proof uses no token |
 | `scripts/page_decode.py` | Third-party code (MIT): decode a saved web page by the charset that it declares |
 
 ## Tools of an application
@@ -557,6 +564,10 @@ The login helper, an option: it types a login from a password manager into the o
 
 It prints `ok` (exit 0) or `failed: <code>` (exit 1). Exit 2: the usage is wrong. The first lines of the file explain each code.
 
+### `scripts/firefox_page.js`
+
+A part of the login helper, with no command of its own: it speaks to a Firefox that runs, through its port. The helper takes the one control session of Firefox from the form tool, and gives it back at its end. No value of a login goes through the form tool.
+
 ### `scripts/interview_guide.py`
 
 - `render FILE.md`: make the PDF of an interview guide. Exit 1: it was not made, and no PDF stays. The guide has one font, Inter: when it is not installed, one line names the font and how to install it, and no PDF is made.
@@ -580,7 +591,7 @@ The port way to fill a form, for a session with no browser extension: each comma
 
 - `tabs`, `open URL`, `tab ID`, `read`: the tabs, a new tab with an address, another tab, and the page with a mark for each field.
 - `fill FIELD TEXT`, `select FIELD VALUE`, `check FIELD`, `value FIELD`, `click FIELD`: one act on one field.
-- `upload FIELD FILE...`: exit 1 when a file is not a file of the personal folder, given by its full path.
+- `upload FIELD FILE...`: give files to a file field. With a browser of Windows, driven from WSL, and with Firefox, the bytes of each file go into the field, because that browser cannot read the path; the command then reads the names and the sizes back. A hidden field has no mark: give the CSS selector of its input. Exit 1: a file is not a file of the personal folder, given by its full path, the field is no file field or takes one file only, or it does not hold the files.
 - `test`: setup. It fills one field of the local test form, reads it back and submits nothing. Exit 0: `computer.forms` is saved as `port`.
 
 Exit 1: the browser or the program gave no answer, or a command failed. Exit 2: the call is wrong, or an argument reads as an option.
@@ -675,7 +686,21 @@ Exit 0: found. Exit 1: the norm was not found. Exit 2: bad input, a refusal or a
 The one place that starts a model call.
 
 - `[--source NAME] [--model NAME] [--tools LIST] [--allowed LIST]`: the prompt comes on standard input, and the answer goes to standard output.
-- `program [NAME [ARGUMENTS [AGENT_ARGUMENTS]]]`: save the program of the model calls and its two lists of arguments (JSON) in the computer file, make one small call, and print the result in one line. With no name: test the saved program. Exit 1: the call gave no answer. The default program is `claude`.
+- `program [NAME [ARGUMENTS [AGENT_ARGUMENTS]]]`: save the program of the model calls and its two lists of arguments (JSON) in the computer file, make one small call, and print the result in one line. `claude` and `opencode` need no arguments. OpenCode takes the model that you have in it, or the one of `computer.models.default` when that has the form `provider/model` and OpenCode knows it. With no name: test the saved program. Exit 1: the call gave no answer. The default program is `claude`. For `opencode`, the line also says that a search agent runs only the commands of its own browser, or why no search agent starts.
+
+### `scripts/firefox_agent.py`
+
+Firefox for the search agents. `scripts/browser.sh` starts it: the user does not.
+
+- `start PORT`: make the copy of the installed Firefox when it is not there, with a policy that blocks each file of this computer. Print the program and the options of its start. The Firefox of the user is only read.
+- `proof PORT`: exit 0 when the running browser opens no local file: by each form of an address (also on a share of the network), by its source view, by a redirect and by a link of a page. Exit 1, with one line, in each other case.
+
+### `scripts/agent_shell.py`
+
+The shell of a search agent. Claude Code and OpenCode start it: the user does not.
+
+- `-c COMMAND`: it runs `scripts/browser.sh start PORT`, `scripts/browser.sh stop PORT`, or the browser tool with `--cdp PORT` and one of its permitted commands. PORT comes from the environment (`AFMAJ_AGENT_PORT`). Exit 126, with a line that starts with `refused:`: each other command, a second command, a redirect, an upload and a screenshot.
+- `hook`: Claude Code asks it before each command of a search agent. It changes the command into a call of `-c`.
 
 ## The update
 

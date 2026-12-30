@@ -98,6 +98,29 @@ class SystemTest(unittest.TestCase):
         system.browser("macos", drive=DRIVE, apps=APPS, exists=lambda place: asked.append(place), which=lambda name: None)
         self.assertFalse([place for place in asked if place.startswith(DRIVE) or place.endswith(".exe")])
 
+    def forms(self, kind, files=(), commands=(), **parts):
+        """The browsers for the forms on a simulated computer."""
+        return list(system.browsers(kind, drive=DRIVE, apps=APPS, exists=lambda place: place in files,
+                                    which=lambda name: os.path.join(os.sep + "bin", name) if name in commands else None, **parts))
+
+    def test_firefox_comes_last_for_the_forms_and_for_the_search_agents(self):
+        app = os.path.join(APPS, system.FIREFOX_APP)
+        windows = [os.path.join(DRIVE, folder, system.FIREFOX_WINDOWS) for folder in system.WINDOWS_FOLDERS]
+        command = os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0])
+        first = os.path.join(os.sep + "bin", system.COMMANDS[-1])
+        with mock.patch.object(system, "refusal", lambda program: None):
+            self.assertEqual(self.forms("wsl", files=windows, commands=(system.FIREFOX_COMMANDS[0], system.COMMANDS[-1])),
+                             [first, *windows, command])
+            self.assertEqual(self.forms("linux", files=windows, commands=system.FIREFOX_COMMANDS[:1]), [command])
+            self.assertEqual(self.forms("macos", files=[app]), [app])
+        # A search agent never gets it: with only this browser, the search agents have none.
+        for kind, files in (("wsl", windows), ("macos", [app]), ("linux", ())):
+            self.assertIsNone(finder(kind, files=files, commands=system.FIREFOX_COMMANDS))
+
+    def test_a_firefox_that_cannot_do_the_work_is_not_listed(self):
+        with mock.patch.object(system, "refusal", lambda program: "a reason"):
+            self.assertEqual(self.forms("linux", commands=system.FIREFOX_COMMANDS), [])
+
     def test_a_windows_browser_gets_its_profiles_on_a_windows_drive(self):
         place = windows_places()[0]
         self.assertTrue(system.is_windows(place))
@@ -117,6 +140,69 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(system.free_port(place, windows_port=lambda: 50123), 50123)
         self.assertEqual(system.free_port(place, windows_port=lambda: 65535), 65536 - system.BLOCK)
         self.assertIsNone(system.free_port(place, windows_port=lambda: None))
+
+
+class RefusalTest(unittest.TestCase):
+    """The version of an installed program, read with no window, and the packages that cannot do the work."""
+
+    def setUp(self):
+        self.folder = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+
+    def program(self, name, text="exit 1", folder="program"):
+        path = os.path.join(self.folder, folder, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/" f"bin/sh\n{text}\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def ini(self, version, folder="program"):
+        os.makedirs(os.path.join(self.folder, folder), exist_ok=True)
+        with open(os.path.join(self.folder, folder, "application.ini"), "w", encoding="utf-8") as f:
+            f.write(f"[App]\nName=x\nVersion={version}\n")
+
+    def test_the_version_comes_from_the_file_beside_the_program_and_the_program_is_not_started(self):
+        name = os.path.basename(system.FIREFOX_WINDOWS)
+        started = os.path.join(self.folder, "started")
+        path = self.program(name, f"touch '{started}'; echo 'X 200.0'")
+        for version, good in (("150.0", True), ("156.0.1", True), ("1000.0", True), ("149.9", False), ("140.3.0esr", False)):
+            self.ini(version)
+            said = system.refusal(path)
+            self.assertEqual(said is None, good, (version, said))
+            if not good:
+                self.assertIn(version.removesuffix("esr"), said)
+                self.assertIn(str(system.FIREFOX_VERSION), said)
+        os.remove(os.path.join(self.folder, "program", "application.ini"))
+        self.assertIn("cannot be read", system.refusal(path))  # a program of Windows is never started for its version
+        self.assertFalse(os.path.exists(started))
+
+    def test_the_file_beside_the_real_program_counts_also_for_an_application_of_macos(self):
+        other = os.path.join(self.folder, system.FIREFOX_COMMANDS[0])
+        os.symlink(self.program(system.FIREFOX_COMMANDS[0]), other)
+        self.ini("156.0")
+        self.assertIsNone(system.refusal(other))
+        app = self.program(os.path.basename(system.FIREFOX_APP), folder="one/Contents/MacOS")
+        self.ini("151.0", "one/Contents/Resources")
+        self.assertIsNone(system.refusal(app))
+
+    def test_a_script_with_no_file_beside_it_is_asked_for_its_version(self):
+        self.assertIsNone(system.refusal(self.program(system.FIREFOX_COMMANDS[0], "echo 'X 156.0'")))
+        self.assertIn("128.4", system.refusal(self.program(system.FIREFOX_COMMANDS[0], "echo 'X 128.4.0esr'")))
+
+    def test_the_snap_package_is_refused_with_the_name_of_the_other_package(self):
+        name = system.FIREFOX_COMMANDS[0]
+        snap = os.path.join(self.folder, "snap", "bin")
+        os.makedirs(snap)
+        os.symlink(self.program("snap", "echo 'X 156.0'"), os.path.join(snap, name))
+        script = self.program(name, f"exec {os.sep}snap/bin/{name} \"$@\"")  # the package of the system that only starts the Snap
+        for path in (os.path.join(snap, name), script):
+            said = system.refusal(path)
+            self.assertIn("Snap", said)
+            self.assertIn("https://www.", said)
+
+    def test_each_other_browser_has_no_such_check(self):
+        self.assertIsNone(system.refusal(os.path.join(os.sep + "bin", system.COMMANDS[0])))
 
 
 class SaveTest(unittest.TestCase):
@@ -174,11 +260,34 @@ class SaveTest(unittest.TestCase):
     def test_with_no_browser_nothing_is_saved_and_the_message_holds_no_path(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = system.main(["save"], find=lambda: {**self.found, "program": None})
+            code = system.main(["save"], find=lambda: {**self.found, "program": None, "form_program": None})
         self.assertEqual(code, 1)
-        self.assertIn("no browser", err.getvalue())
+        self.assertIn(system.NO_BROWSER, err.getvalue())
         self.assertNotIn(os.sep, err.getvalue())
         self.assertFalse(os.path.exists(os.path.join(self.my, "computer.json")))
+
+    def test_with_only_firefox_the_forms_and_the_search_agents_get_it(self):
+        firefox = os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0])
+
+        with mock.patch.object(system, "browsers", lambda kind, **more: iter([firefox])), mock.patch.object(system, "system", lambda: "linux"), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            found = system.find()
+            self.assertEqual((found["program"], found["form_program"]), (firefox, firefox))
+            self.assertEqual(found["form_profile"], os.path.join(settings.path("browser-profiles"), system.FORM_PROFILE))
+            self.assertEqual(system.main(["save"]), 0)
+            self.assertEqual(self.saved()["browsers"], {"search_agents": firefox, "form_browser": firefox})
+            settings.set(system.KEYS["form_program"], os.path.join(os.sep + "bin", system.COMMANDS[0]))  # the two parts can have two browsers
+            out.truncate(0)
+            self.assertEqual((system.main(["sign", "form"]), system.main(["sign", "search"])), (0, 0))
+        self.assertEqual(out.getvalue().strip("\0"), f"\n{system.FIREFOX_SIGN}\n")
+
+    def test_a_first_port_that_comes_later_keeps_the_port_of_the_forms_outside_its_block(self):
+        native = os.path.join(os.sep + "bin", system.COMMANDS[0])
+        with mock.patch.object(system, "browsers", lambda kind, **more: iter([native])), \
+                mock.patch.object(system, "free_port", lambda program: 20000):
+            for form, first in ((20050, 20051), (20000, 20001), (19999, 20000), (20100, 20000), (65535, 20000)):
+                settings.set(system.KEYS["form_port"], str(form))
+                self.assertEqual(system.find()["first"], first)
 
     def test_a_system_that_is_not_supported_stops_the_command(self):
         def refuse():
@@ -189,23 +298,153 @@ class SaveTest(unittest.TestCase):
         self.assertIn("not supported", err.getvalue())
 
 
+def make_tool(folder, version):
+    """A program with the name of the browser tool that prints this version. Its path."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, system.TOOL)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#!/" f"bin/sh\necho '{system.TOOL} {version}'\n")
+    os.chmod(path, 0o755)
+    return path
+
+
+class ToolTest(unittest.TestCase):
+    """The browser tool: one place names the program, and a program that is too old is one clear line."""
+    setUp = SaveTest.setUp
+
+    def ask(self, version=None, saved=True):
+        folder = os.path.join(self.my, "tools")
+        path = make_tool(folder, version) if version else os.path.join(folder, system.TOOL)
+        if saved:
+            settings.set(f"computer.tools.{system.TOOL}", path)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.dict(os.environ, {"PATH": folder + os.pathsep + os.defpath}):
+            code = system.main(["tool"], find=None)
+        return code, out.getvalue().strip(), err.getvalue().strip()
+
+    def test_the_saved_program_is_the_tool_and_with_none_the_one_on_the_search_path(self):
+        self.assertEqual(self.ask("99.0.0", saved=False), (0, system.TOOL, ""))
+        self.assertEqual(self.ask("99.0.0"), (0, os.path.join(self.my, "tools", system.TOOL), ""))
+
+    def test_an_old_program_after_an_update_with_no_new_setup_is_one_line(self):
+        for version in ("0.34.0", "0.45.0", "no version"):
+            code, out, err = self.ask(version)
+            self.assertEqual((code, out, len(err.splitlines())), (1, "", 1), version)
+            self.assertIn("/setup computer", err)
+        self.assertEqual(self.ask("0.100.0")[0], 0)  # numbers, not letters
+
+    def test_a_program_that_is_not_there_is_one_line(self):
+        code, out, err = self.ask()
+        self.assertEqual((code, out, len(err.splitlines())), (1, "", 1))
+        self.assertIn("not installed", err)
+
+
+class ReadyTest(unittest.TestCase):
+    """The first line of the search agents and of the forms when the browser is missing."""
+    setUp = SaveTest.setUp
+
+    def line(self, part, installed=None):
+        try:
+            return system.ready(part, browser=lambda kind: installed)
+        except system.Lacking as error:
+            return str(error)
+
+    def test_with_no_browser_the_line_names_the_browsers_to_install(self):
+        with mock.patch.object(system, "browsers", lambda kind, **places: iter(())):
+            for part in system.PARTS:
+                self.assertEqual(self.line(part), system.NO_BROWSER + ", then type /setup browser")
+                with mock.patch.object(system, "refused", lambda kind: ["the reason"]):  # an installed browser that is too old
+                    self.assertEqual(self.line(part), system.NO_BROWSER + ", then type /setup browser. the reason")
+        self.assertTrue(all(name in system.NO_BROWSER for name in (*system.APPS, system.FIREFOX)))
+
+    def test_with_a_browser_the_line_names_the_step_that_is_missing(self):
+        for part in system.PARTS:
+            self.assertIn("scripts/system.py save", self.line(part, "a browser"))
+        system.save(self.found)  # its program is not on this computer
+        for part, key in (("search", "program"), ("form", "form_program")):
+            self.assertIn(f"set {system.KEYS[key]} ", self.line(part, "a browser"))
+            with mock.patch.object(system, "browsers", lambda kind, **places: iter(())):
+                self.assertRegex(self.line(part), "Install one of.*, then type /setup browser")  # the browser was removed and no other one is there
+            settings.set(system.KEYS[key], sys.executable)
+            self.assertIsNone(self.line(part))
+
+    def test_a_browser_that_no_table_names_is_a_browser(self):
+        settings.set(system.KEYS["program"], sys.executable)
+        self.assertIn("scripts/system.py save", self.line("search"))
+
+    def test_a_computer_file_that_cannot_be_read_keeps_its_own_line(self):
+        with open(os.path.join(self.my, "computer.json"), "w", encoding="utf-8") as f:
+            f.write("{")
+        with self.assertRaises(settings.SettingsError):
+            system.ready("search", browser=lambda kind: None)
+
+    def test_the_command_gives_one_line(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), mock.patch.object(system, "browsers", lambda kind, **places: iter(())):
+            self.assertEqual(system.main(["ready", "search"], find=None), 1)
+        self.assertEqual(err.getvalue(), f"system: {system.NO_BROWSER}, then type /setup browser\n")
+
+
 @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "the browser script needs bash and jq")
 class BrowserScriptTest(unittest.TestCase):
     SCRIPT = os.path.join(ROOT, "scripts", "browser.sh")
 
-    def run_script(self, *args, my=None):
-        env = {**os.environ, settings.VARIABLE: my or tempfile.gettempdir()}
+    def run_script(self, *args, my=None, **more):
+        env = {**os.environ, settings.VARIABLE: my or tempfile.gettempdir(), **more}
         return subprocess.run([self.SCRIPT, *args], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
 
     def test_the_self_test_passes_with_the_block_of_local_files(self):
         done = self.run_script("self-test")
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "self-test passed"), done.stderr)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS finds a browser by its application, not on the search path")
     def test_with_no_values_in_the_computer_file_a_start_names_the_command_that_writes_them(self):
         with tempfile.TemporaryDirectory() as my:
-            done = self.run_script("start", "20000", my=my)
+            os.symlink(sys.executable, os.path.join(my, system.COMMANDS[0]))  # a browser is on the search path
+            done = self.run_script("start", "20000", my=my, PATH=my + os.pathsep + os.environ["PATH"])
         self.assertEqual(done.returncode, 1)
         self.assertIn("scripts/system.py save", done.stderr)
+        self.assertEqual(len(done.stderr.strip().splitlines()), 1)
+
+    def values(self, my, program, tool):
+        env = {**os.environ, settings.VARIABLE: my}
+        for key, value in ((system.KEYS["program"], program), (system.KEYS["first"], "20000"), (system.KEYS["profiles"], my),
+                           (f"computer.tools.{system.TOOL}", tool)):
+            subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "settings.py"), "set", key, value],
+                           env=env, check=True, capture_output=True)
+
+    def test_a_browser_that_was_removed_is_one_line_at_once(self):
+        with tempfile.TemporaryDirectory() as my:
+            self.values(my, os.path.join(my, "no-such-browser"), make_tool(os.path.join(my, "tools"), "99.0.0"))
+            done = self.run_script("start", "20000", my=my)
+        self.assertEqual((done.returncode, len(done.stderr.strip().splitlines())), (1, 1), done.stderr)
+        self.assertRegex(done.stderr, "Install one of|is not installed")
+
+    def test_a_stop_ends_the_process_of_the_tool_for_this_port_only(self):
+        with tempfile.TemporaryDirectory() as my:
+            tool = make_tool(os.path.join(my, "tools"), "99.0.0")
+            with open(tool, "a", encoding="utf-8") as f:
+                f.write('echo "$1 $AGENT_BROWSER_SESSION $AGENT_BROWSER_NO_VERSION_CHECK" >> "$0.calls"\n')
+            self.values(my, "no-such-browser", tool)
+            done = self.run_script("stop", "20007", my=my)
+            self.assertEqual((done.returncode, done.stdout), (0, "stopped 20007\n"), done.stderr)
+            with open(tool + ".calls", encoding="utf-8") as f:
+                ended = [line.split() for line in f if line.startswith("close")]
+        self.assertEqual(ended, [["close", *system.tool_environment("search-agent-20007").values()]])  # one place names both values
+
+    def test_with_a_tool_that_is_too_old_no_browser_is_started(self):
+        with tempfile.TemporaryDirectory() as my:
+            started = os.path.join(my, "started")
+            program = os.path.join(my, "browser")
+            with open(program, "w", encoding="utf-8") as f:
+                f.write("#!/" f"bin/sh\ntouch '{started}'\n")
+            os.chmod(program, 0o755)
+            self.values(my, program, make_tool(os.path.join(my, "tools"), "0.34.0"))
+            done = self.run_script("start", "20000", my=my)
+            self.assertEqual((done.returncode, done.stdout, len(done.stderr.strip().splitlines())), (1, "", 1), done.stderr)
+            self.assertIn("/setup computer", done.stderr)
+            self.assertFalse(os.path.exists(started))
 
     def test_a_port_outside_the_block_and_an_unknown_command_are_refused(self):
         with tempfile.TemporaryDirectory() as my:

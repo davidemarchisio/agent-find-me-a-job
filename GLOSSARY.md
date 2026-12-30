@@ -233,7 +233,7 @@ The way that the ad names for an application: a form, an email, or another way. 
 _Not_: route, method
 
 **Form browser**:
-The browser in which the form of an application is filled. It is the browser that the user uses, with its extension, or a browser with a profile of its own that `scripts/form_browser.sh` starts. The user chooses in setup. With no extension, the agent fills a form in the browser with a profile of its own through its debugging port (`scripts/form_port.py`).
+The browser in which the form of an application is filled. It is the browser that the user uses, with its extension, or a browser with a profile of its own that `scripts/form_browser.sh` starts. With an extension, the user chooses in setup. With no extension, it is the browser with a profile of its own: the user signs in there to each portal, and the agent fills a form through its debugging port (`scripts/form_port.py`).
 _Not_: job browser, apply browser
 
 **Forms by hand**:

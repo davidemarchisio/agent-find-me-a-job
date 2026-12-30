@@ -36,12 +36,12 @@ When no card is left, stop.
 
 ## Step 2: Read the forms
 
-The forms are in the open tabs of the form browser, where the application command left them. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. With no saved ID, ask the user which browser is the form browser. One case needs no ID: when `python3 scripts/settings.py get computer.forms` prints `port`, your session has no browser extension, and each act of this command is one command of `scripts/form_port.py` (`tabs`, `tab ID`, `read`, `check FIELD`, `click FIELD`). The tool works on the port of the form browser and in no other browser.
+The forms are in the open tabs of the form browser, where the application command left them. Use only the browser with the device ID that `python3 scripts/settings.py get computer.device_id` prints. With no saved ID, ask the user which browser is the form browser. One case needs no ID: when `python3 scripts/settings.py get computer.forms` prints `port`, or when you have no browser tools of an extension. Then ask for no browser, and each act of this command is one command of `scripts/form_port.py` (`tabs`, `tab ID`, `read`, `check FIELD`, `click FIELD`). The tool works on the port of the form browser and in no other browser. When `python3 scripts/form_port.py tabs` ends with exit 1, leave each card out and say its line.
 
 For each card that is left, find the tab of its form and read it. Change nothing. Write down:
 
 - the address of the form,
-- each field and its value. A field for a file shows the name of the file: write down the name,
+- each field and its value. A field for a file shows the name of the file: write down the name (when `read` shows none, `python3 scripts/form_port.py value FIELD` prints it),
 - each field that the page marks as required and that is empty,
 - the full text of each box of a declaration or of a consent, word for word, and if the page marks the box as required.
 

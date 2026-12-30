@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "The dependency list of the computer step (scripts/setup_computer.py). Each entry has a condition: always, or the name of a feature. A program of the system comes from the package manager, which sets its version: this list names the package. An install for the user only has a fixed version. The versions of the page reader, of Playwright and of agent-browser are those that the build of this system ran with. The version of PyJWT is the newest release at the time of the build: the build did not run it. Not in this list: the board (copied), a font file, and the script reader of the folder optional/restricted-sources/ (its install step is a file in that folder).",
+  "about": "The dependency list of the computer step (scripts/setup_computer.py). Each entry has a condition: always, or the name of a feature. A program of the system comes from the package manager, which sets its version: this list names the package. An install for the user only has a fixed version. With \"at_least\", a program of the user that is older does not count: setup installs its own in this folder. The versions of the page reader, of Playwright and of agent-browser are those that the build of this system ran with. The version of PyJWT is the newest release at the time of the build: the build did not run it. Not in this list: the board (copied), a font file, and the script reader of the folder optional/restricted-sources/ (its install step is a file in that folder).",
   "programs": [
     {"program": "git", "when": "always", "apt": "git", "brew": "git"},
     {"program": "jq", "when": "always", "apt": "jq", "brew": "jq"},
@@ -36,8 +36,8 @@
       ["python3", "-m", "venv", ".venv"],
       [".venv/bin/pip", "install", "--no-cache-dir", "playwright==1.65.1"]
     ]},
-    {"program": "agent-browser", "when": "always", "commands": [
-      ["npm", "install", "--no-save", "--no-package-lock", "--cache=node_modules/.npm", "agent-browser@0.34.0"],
+    {"program": "agent-browser", "when": "always", "at_least": "0.45.1", "commands": [
+      ["npm", "install", "--no-save", "--no-package-lock", "--cache=node_modules/.npm", "agent-browser@0.45.1"],
       ["node_modules/.bin/agent-browser", "install"]
     ]},
     {"program": "PyJWT", "when": "sheet", "test": [".venv/bin/python", "-c", "import jwt"], "commands": [

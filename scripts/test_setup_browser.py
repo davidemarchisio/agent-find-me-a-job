@@ -168,6 +168,43 @@ class LookTest(Case):
             self.assertFalse(setup_browser.answers(FORM, ask=lambda port, page: answer))
         self.assertTrue(setup_browser.answers(FORM, ask=lambda port, page: {"Browser": "test"}))
 
+    def test_firefox_answers_with_its_own_words_and_each_other_program_on_the_port_is_not_firefox(self):
+        firefox = os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0])
+        settings.set(setup_browser.PROGRAM, firefox)
+        asked = []
+
+        class Port(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - the name is the interface
+                asked.append((self.path, self.headers.get("Upgrade")))
+                self.send_response(self.server.code)
+                self.end_headers()
+                self.wfile.write(self.server.body)
+
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer((setup_browser.HOST, 0), Port)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join()))
+        for code, body, good in ((400, system.FIREFOX_SIGN.encode() + b": undefined", True), (404, b"not found", False),
+                                 (200, b'{"Browser": "another one"}', False), (200, b"", False)):
+            server.code, server.body = code, body
+            self.assertEqual(setup_browser.answers(server.server_address[1]), good, body)
+        self.assertEqual(set(asked), {("/" + system.FIREFOX_PAGE, None)})  # no upgrade: the one control session stays free
+        settings.set(setup_browser.PROGRAM, NATIVE[0])
+        server.code, server.body = 400, system.FIREFOX_SIGN.encode()
+        self.assertFalse(setup_browser.answers(server.server_address[1]))  # and it is not the answer of another browser
+
+    def test_a_firefox_of_windows_that_only_windows_reaches_is_found(self):
+        settings.set(setup_browser.PROGRAM, os.path.join(os.sep, "place", system.FIREFOX_WINDOWS))
+        asked = []
+
+        def windows(address):
+            asked.append(address)
+            return system.FIREFOX_SIGN + ": undefined"
+        self.assertTrue(setup_browser.answers(1, lambda port, page: setup_browser.ask(port, page, windows)))
+        self.assertEqual(asked, [f"http://{setup_browser.HOST}:1/{system.FIREFOX_PAGE}"])
+
     def test_a_page_of_this_computer_is_asked_through_no_proxy(self):
         server = self.browser()
         for name in ("http_proxy", "HTTP_PROXY"):
@@ -211,6 +248,33 @@ class LookTest(Case):
             self.look(nothing)
 
 
+    def test_the_list_with_no_browser_gives_exit_1_and_the_same_message_with_the_command_that_goes_on(self):
+        with unittest.mock.patch.object(setup_browser, "installed", lambda: []):
+            self.assertEqual(self.command("list"), 1)
+        for words in ("no supported browser is found. Install one of: " + ", ".join(system.APPS), "then type /setup browser"):
+            self.assertIn(words, self.out)
+        self.assertEqual(os.listdir(self.my), [])  # nothing is saved, so the step stays open
+        nothing = dict.fromkeys(self.found(), None) | {"system": "linux"}
+        with self.assertRaises(setup_browser.BrowserError) as error:
+            self.look(nothing)
+        self.assertIn(str(error.exception), self.out)
+        with unittest.mock.patch.object(setup_browser, "installed", lambda: NATIVE):
+            self.assertEqual(self.command("list"), 0)
+        self.assertIn(f"1. {NATIVE[0]}", self.out)
+
+    def test_an_installed_browser_that_cannot_do_the_work_is_one_clear_line(self):
+        with unittest.mock.patch.object(setup_browser, "refused", lambda: ["X has version 140"]):
+            for programs, code, words in ((NATIVE, 0, f"2. {NATIVE[1]}\nnot in the list: X has version 140\n"),
+                                          ([], 1, "Install one of")):
+                with unittest.mock.patch.object(setup_browser, "installed", lambda: programs):
+                    self.assertEqual(self.command("list"), code)
+                self.assertIn(words, self.out)
+                self.assertIn("X has version 140", self.out)
+            nothing = dict.fromkeys(self.found(), None) | {"system": "linux"}
+            with self.assertRaisesRegex(setup_browser.BrowserError, "X has version 140"):
+                self.look(nothing)
+
+
 class UseTest(Case):
     def setUp(self):
         super().setUp()
@@ -228,7 +292,7 @@ class UseTest(Case):
         self.assertNotEqual(self.saved(setup_browser.PROFILE), before)
         self.assertIsNone(self.saved(setup_browser.DEVICE))
         self.assertIsNone(self.saved(setup_browser.FORMS))
-        self.assertIn("extension", lines[-1])
+        self.assertIn("sign in there again", lines[-1])
 
     def test_the_same_browser_changes_nothing(self):
         setup_browser.use(1, NATIVE, **self.parts)
@@ -240,6 +304,30 @@ class UseTest(Case):
             with self.assertRaises(setup_browser.BrowserError):
                 setup_browser.use(number, NATIVE, **self.parts)
         self.assertEqual(self.command("use", "first"), 2)
+
+
+class NoExtensionTest(Case):
+    """An agent program with no browser extension: no line of the screen names one."""
+
+    def test_the_lines_of_look_use_and_by_hand_name_no_extension(self):
+        parts = {"ask": lambda port, page: None, "port_is_free": lambda port: True}
+        lines = setup_browser.look(find=self.found, **parts)
+        lines += setup_browser.use(2, NATIVE, profiles=lambda program: self.my, form_port=lambda program, first: FOURTH)
+        self.assertEqual(self.command("by-hand"), 0)
+        self.assertIn("/setup browser tries again", self.out)
+        self.assertNotIn("extension", "\n".join([*lines, self.out]).lower())
+
+    def test_a_new_job_browser_takes_the_place_of_the_own_browser_of_the_user(self):
+        # The user had an agent program with an extension before: with "own browser" the start script starts nothing.
+        settings.set(setup_browser.FORMS, setup_browser.OWN)
+        settings.set(setup_browser.DEVICE, DEVICE)
+        nothing = dict.fromkeys(self.found(), None) | {"system": "linux"}
+        with self.assertRaises(setup_browser.BrowserError):
+            setup_browser.look(find=lambda: nothing)
+        self.assertEqual(self.saved(setup_browser.FORMS), setup_browser.OWN)  # with no new browser, the old way stays
+        setup_browser.look(find=self.found, ask=lambda port, page: None, port_is_free=lambda port: True)
+        self.assertIsNone(self.saved(setup_browser.FORMS))
+        self.assertIsNone(self.saved(setup_browser.DEVICE))
 
 
 class DeviceTest(Case):
@@ -441,6 +529,25 @@ class HelperTest(Case):
         setup_browser.helper_test(run=self.typed("ok"), which=lambda name: name)
         self.assertEqual(self.calls[0][-2:], ["--yes", "localhost"])
 
+    def test_the_test_of_the_helper_in_firefox_opens_and_closes_its_own_tab_through_the_form_tool(self):
+        import form_port
+        self.command("helper", self.program(), "Portals")
+        settings.set(setup_browser.PROGRAM, os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0]))
+        settings.set(setup_browser.PORT, "9333")
+        for same in (True, False):  # another page in front is a page of the user: it stays open
+            words = []
+
+            def command(name, args, words=words, same=same):
+                words.append([*name, *args])
+                page = next(call[1] for call in words if call[0] == "open") if name == ("get", "url") else ""
+                return page if same else "https://portal.example/"
+            with unittest.mock.patch.object(form_port, "command", command), \
+                 unittest.mock.patch.object(setup_browser, "answers", lambda port: True), \
+                 unittest.mock.patch.object(setup_browser, "ask", side_effect=AssertionError("no list of tabs")):
+                self.assertIn("tested", setup_browser.helper_test(run=self.typed("ok"), which=lambda name: name)[0])
+            self.assertEqual([call[:2] if call[0] != "open" else call[:1] for call in words],
+                             [["tab", "new"], ["open"], ["get", "url"], *([["tab", "close"]] if same else [])])
+
     def test_a_failed_test_names_the_one_step_that_repairs_it(self):
         self.browser()
         self.command("helper", self.program(), "Portals")
@@ -494,6 +601,36 @@ class SwitchesTest(Case):
         settings.set("profile.apply.consent", "on")
         self.assertEqual(self.shown(), [])
         self.assertEqual(self.command("switches", "other"), 2)
+
+
+class FirefoxWayTest(Case):
+    """With Firefox there is no question about an extension: the port way at once."""
+
+    def test_the_list_and_the_choice_tell_the_agent_to_go_the_port_way(self):
+        firefox, other = os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0]), os.path.join(os.sep + "bin", "other")
+        for programs, saved, said in (([firefox], None, True), ([other, firefox], None, False), ([other, firefox], firefox, True), ([other], firefox, False)):
+            settings.clear(setup_browser.PROGRAM)
+            if saved:
+                settings.set(setup_browser.PROGRAM, saved)
+            with unittest.mock.patch.object(setup_browser, "installed", lambda: programs), \
+                 unittest.mock.patch.object(setup_browser, "refused", lambda: []):
+                self.assertEqual(self.command("list"), 0)
+            self.assertEqual(setup_browser.NO_EXTENSION in self.out, said, (programs, saved))
+        settings.clear(setup_browser.PROGRAM)
+        ways = {"profiles": lambda program: self.my, "form_port": lambda program, first: 9400}
+        self.assertIn(setup_browser.NO_EXTENSION, setup_browser.use(2, [other, firefox], **ways))
+        self.assertNotIn(setup_browser.NO_EXTENSION, setup_browser.use(1, [other, firefox], **ways))
+
+    def test_the_marker_and_the_device_id_are_not_for_firefox(self):
+        settings.set(setup_browser.PROGRAM, os.path.join(os.sep + "bin", system.FIREFOX_COMMANDS[0]))
+        for call in (("marker",), ("device", "id-1", "http://127.0.0.1:1/?marker=ab")):
+            self.assertEqual(self.command(*call), 1)
+            self.assertIn("python3 scripts/form_port.py test", self.out)
+
+    def test_the_accounts_step_follows_that_line_before_it_asks_for_an_extension(self):
+        with open(os.path.join(ROOT, ".claude", "setup-text.md"), encoding="utf-8") as f:
+            step = f.read().split("## /setup accounts")[1].split("\n## /setup forms")[0]
+        self.assertLess(step.index("this browser works through its port only"), step.index("Yes, or you are Claude Code"))
 
 
 class CommandFileTest(unittest.TestCase):

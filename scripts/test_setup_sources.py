@@ -1162,6 +1162,8 @@ class Optional(Case):
         task = setup.browser_task(PACK, self.XING, agent=agent)
         self.assertTrue(task.startswith("Read the job list.\n"))
         self.assertIn(f"setup_sources.py read {PACK} {self.XING} --lines", task)
+        self.assertLess(task.index("write the lines of each page into one file before you open the next page"),
+                        task.index("at the end give that file one time"))  # a stop keeps the pages that were read
         status, found = setup.read_source(PACK, self.XING, lines="the lines of the agent", agent=agent)
         self.assertEqual((status["status"], status["jobs"], len(found)), ("ok", 6, 6))
         self.assertEqual(calls, [(setup.BROWSER_FILE, ("task", "xing", PACK, str(setup.PART_DAYS)), None),

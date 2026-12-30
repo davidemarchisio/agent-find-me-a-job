@@ -309,7 +309,8 @@ def _called(log_path, row, call, system, user, model):
         _log(log_path, {**row, "error": repr(e)})
         raise
     unmeasured = {"measured": False} if usage.get("measured") is False else {}  # a model program that reports no tokens
-    _log(log_path, {**row, **{k: usage.get(k) for k in KEYS}, **unmeasured, "reply": text})
+    paid = {k: usage[k] for k in ("model", "cost_usd") if usage.get(k) is not None}  # a program that names its own model and cost
+    _log(log_path, {**row, **{k: usage.get(k) for k in KEYS}, **paid, **unmeasured, "reply": text})
     return text
 
 

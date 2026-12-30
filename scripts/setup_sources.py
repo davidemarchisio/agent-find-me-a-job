@@ -284,8 +284,8 @@ STOP = 3  # the exit code of "save and stop"
 TESTED = 30  # the ads of one source that a test reads
 PART_DAYS = 8  # the days of the search of a reader of the optional part in a test: those of the weekly search
 BROWSER, BROWSER_FILE = "browser", "browser_agent.py"  # the reader type of an agent in a browser, and its reader in the optional part
-AFTER_TASK = ("In setup the last command of the task is another one: give all the lines to "
-              "`python3 scripts/setup_sources.py read {pack} {address} --lines` on its input. It gives them to the reader.")
+AFTER_TASK = ("In setup the last command of the task is another one: write the lines of each page into one file before you "
+              "open the next page, and at the end give that file one time to `python3 scripts/setup_sources.py read {pack} {address} --lines` on its input. It gives them to the reader.")
 FROM_TEST = ("tested", "ads", "samples", "test", "reached")  # the fields that only a test or a search writes
 REMOTE_PACK, REMOTE_WORD = "global-remote", "remote"  # the shared pack for remote work, and the word of a place that asks for it
 NO_LINKS_PAGE = ("this website has a search by word: name a page of the site that holds a link of the search, as "

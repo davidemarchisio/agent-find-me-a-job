@@ -104,6 +104,7 @@ class Steps(Case):
             settings.set("computer.forms", way)
             self.run_command("status")
             self.assertRegex(self.out, rf"accounts: done\n(  .*\n)*  the forms: .*{words}")
+            self.assertEqual("extension" in self.out, way in ("own browser", "browser"))  # the two ways that use one
         # Each other open step names its own command.
         self.run_command("later", "forms")
         self.run_command("status")
@@ -589,6 +590,60 @@ class CommandFile(unittest.TestCase):
         start = self.text[self.text.index("## /setup start"):self.text.index("## /setup computer")]
         self.assertIn("part 2 of the accounts step asks before it reads", start)
 
+    def test_the_browser_part_has_two_ways_and_the_one_with_no_extension_names_none_on_the_screen(self):
+        first, with_tools, without = (setup_state.text("accounts", *n) for n in ((), (1,), (2,)))
+        # The agent finds its way by itself, before the first question of the browser part.
+        self.assertIn("Do I have a tool that lists the connected browsers, each with its device ID?", first)
+        self.assertIn("load them first, then look again", first)
+        self.assertIn("Never ask the user which agent program they use", first)
+        # Claude Code gets the offer of its extension also before the user installed it.
+        self.assertIn("- Yes, or you are Claude Code: `python3 scripts/setup_state.py text accounts 1`.", first)
+        self.assertLess(first.index("each with its device ID?"), first.index("7. **The scheduled tracker update.**"))
+        for words in ("Load one of the two, never both", "text accounts 1", "text accounts 2"):
+            self.assertIn(words, first)
+        # What the agent says at the start of the step (rule 10) holds for each user.
+        for line in first.splitlines()[1:6]:
+            self.assertNotRegex(line, "extension|device ID")
+        # With the tools: the parts as they were. With no such tools: two questions less and no such word on a screen.
+        for words in ("Do you have time for the browser part now, at this computer?", "3. **The job browser: one question.**",
+                      "6. **The device ID, with a marker tab.**"):
+            self.assertIn(words, with_tools)
+            self.assertNotIn(words, without)
+        self.assertIn("python3 scripts/form_port.py test", with_tools)
+        self.assertNotIn("extension", without.lower())
+        self.assertEqual(without.count("?"), 1)
+        self.assertIn("Do you have time now? (yes / later)", without)
+        order = [without.index(words) for words in (
+            "Do you have time now?", "python3 scripts/setup_browser.py look", "scripts/form_browser.sh",
+            "python3 scripts/form_port.py test", "python3 scripts/setup_browser.py by-hand")]
+        self.assertEqual(order, sorted(order))
+        for words in ("open no tab and no window", 'record no "forms by hand"', "python3 scripts/setup_state.py later accounts", "`/setup browser`"):
+            self.assertIn(words, without)
+
+    def test_on_both_ways_the_user_learns_where_to_sign_in_before_the_first_application(self):
+        first, with_tools, without = (setup_state.text("accounts", *n) for n in ((), (1,), (2,)))
+        # For each user, before the browser part: the second line of the defaults says who signs in, and where.
+        self.assertLess(first.index("python3 scripts/setup_browser.py defaults"), first.index("The parts 3 to 6"))
+        self.assertIn("the user signs in to the portals or the login helper does", first)
+        self.assertIn("the user signs in to each portal in the job browser", first)
+        # In the window of a new profile, on each way, the user signs in by hand.
+        self.assertIn("Sign in there to each job portal on which you apply", without)
+        by_hand = with_tools[with_tools.index("5. **By hand"):with_tools.index("6. **The device ID")]
+        self.assertIn("each portal on which the user applies", by_hand)
+        self.assertLess(self.text.index("5. **By hand: the sign-in.**"), self.text.index("## /setup trial"))
+
+    def test_with_no_supported_browser_the_message_comes_before_each_question_that_needs_one(self):
+        first = setup_state.text("accounts")
+        look = first.index("python3 scripts/setup_browser.py list")
+        self.assertLess(first.index("2. **The job mail.**"), look)  # the mail needs no browser
+        for later in ("text accounts 1", "text accounts 2", "Do you want me to type your logins"):
+            self.assertLess(look, first.index(later))
+        none = first[look:first.index("Ask yourself, not the user")]
+        for words in ("Exit 1", "say the line, which names the browsers to install", "python3 scripts/setup_state.py later accounts", "Ask no question of the parts 3 to 6 and of part 8",
+                      'Record no "forms by hand"'):
+            self.assertIn(words, none)
+        self.assertIn("it runs part 8 when it was left out", first)  # /setup browser asks it after the install
+
     def test_a_notice_period_is_saved_under_its_own_name_too(self):
         step = self.text[self.text.index("## /setup forms"):self.text.index("## /setup trial")]
         self.assertIn("apply_form.py remember notice_period '<the notice period>' 'What is your notice period?'", step)
@@ -667,8 +722,9 @@ class CommandFile(unittest.TestCase):
         computer = self.text[self.text.index("## /setup computer"):self.text.index("## /setup cv")]
         self.assertNotIn("Ask which agent program", self.text)  # rule 1: setup asks for no value that it can find
         self.assertIn("Never ask which agent program the user has: you run in it, and you know its name. For Claude Code, "
-                      "say nothing and go on. For a program that is not Claude Code, run "
-                      "`python3 scripts/model_call.py program NAME 'ARGUMENTS' 'AGENT_ARGUMENTS'` and tell the user its one line.",
+                      "say nothing and go on. For OpenCode, run `python3 scripts/model_call.py program opencode`: it needs no "
+                      "arguments, and it takes the model that the user has in OpenCode. For another program, run "
+                      "`python3 scripts/model_call.py program NAME 'ARGUMENTS' 'AGENT_ARGUMENTS'`. Tell the user its one line.",
                       computer)
 
     def test_no_screen_of_a_mail_part_says_not_tested_and_a_part_with_no_real_run_is_not_offered(self):

@@ -45,6 +45,29 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json"),
     json.dump(seen, f)
 print("ok")
 '''
+# OpenCode: the list of its configuration, the list of its models, and a call that prints one JSON line for each event.
+OPENCODE = '''#!{python}
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+if args[:2] == ["debug", "config"]:
+    print(open(os.path.join(here, "config.json")).read())
+elif args[0] == "models":
+    print("house/large\\nhouse/small")
+else:
+    prompt = sys.stdin.read()
+    config = os.environ.get("OPENCODE_CONFIG_DIR")
+    with open(os.path.join(here, "seen.json"), "w") as f:
+        json.dump({{"env": dict(os.environ), "args": args, "prompt": prompt, "files": os.listdir(".") if not config else os.listdir(config)}}, f)
+    say = lambda kind, **part: print(json.dumps({{"type": kind, "part": part}}))
+    if prompt == "error":
+        print(json.dumps({{"type": "error", "error": {{"type": "unknown", "message": "the login is gone"}}}}))
+        sys.exit(1)
+    say("step_start")
+    say("text", text="the answer")
+    if prompt != "no count":
+        say("step_finish", cost=0.25, tokens={{"input": 11, "output": 4, "reasoning": 3, "cache": {{"read": 5, "write": 2}}}})
+'''
 
 
 class ModelCallTest(unittest.TestCase):
@@ -266,6 +289,81 @@ class ModelCallTest(unittest.TestCase):
         failed = subprocess.run([sys.executable, "-B", os.path.join(ROOT, MODULE), "program"], capture_output=True, text=True)
         self.assertEqual((failed.returncode, failed.stdout), (1, ""))
         self.assertIn("the model program gave no answer", failed.stderr)
+
+    def opencode(self, *found):
+        """OpenCode is installed: a stand-in, with the configuration files of the user from the lowest to the highest."""
+        program = os.path.join(self.folder.name, "opencode")
+        with open(program, "w", encoding="utf-8") as f:
+            f.write(OPENCODE.format(python=sys.executable))
+        os.chmod(program, os.stat(program).st_mode | stat.S_IXUSR)
+        with open(os.path.join(self.folder.name, "config.json"), "w", encoding="utf-8") as f:
+            json.dump([{"type": "document", "info": info} for info in found] + [{"type": "directory", "path": "/x"}], f)
+        for one in (model_call._own_opencode, model_call._opencode_model):
+            one.cache_clear()
+            self.addCleanup(one.cache_clear)
+
+    def test_opencode_needs_no_arguments_and_gets_no_tool_and_nothing_of_the_user_but_the_model(self):
+        self.opencode({"model": {"providerID": "house", "model": "large"}, "plugins": ["a-plugin"], "instructions": ["a.md"],
+                       "mcp": {"servers": {"mail": {}}}, "providers": {"house": {"name": "planted-house"}, "other": {}}})
+        done = subprocess.run([sys.executable, "-B", os.path.join(ROOT, MODULE), "program", "opencode"], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertIn("the model program opencode answered with the model house/large (2 word(s)); its tokens are counted", done.stdout)
+        self.assertIn("But no search agent of OpenCode starts", done.stdout)  # the stand-in proves no limit
+        answer, usage = model_call.ask("the prompt", system="the system text", source="scoring", model="haiku")
+        seen = self.seen()
+        self.assertEqual(answer, "the answer")
+        self.assertEqual([usage[key] for key in model_call.KEYS], [11, 7, 2, 5])
+        self.assertEqual((usage["model"], usage["cost_usd"]), ("house/large", 0.25))
+        self.assertEqual(seen["args"], [*model_call.OPENCODE_ARGUMENTS, "--model", "house/large"])  # `haiku` is no name there
+        self.assertEqual((seen["prompt"], seen["files"]), ("the system text\n\nthe prompt", []))
+        config = json.loads(seen["env"]["OPENCODE_CONFIG_CONTENT"])
+        self.assertEqual(config["permissions"], [{"action": "*", "resource": "*", "effect": "deny"}])
+        self.assertEqual(config["providers"], {"house": {"name": "planted-house"}})
+        self.assertFalse({"plugins", "instructions", "mcp", "skills", "agents"} & set(config))
+        self.assertEqual((seen["env"]["OPENCODE_DISABLE_PROJECT_CONFIG"], seen["env"]["OPENCODE_DISABLE_CLAUDE_CODE"]), ("1", "1"))
+        self.assertFalse({"AFMAJ_PLANTED", settings.VARIABLE, *model_call.NEVER} & set(seen["env"]))
+        row = self.rows()[-1]
+        self.assertEqual((row["source"], row["model"], row["cost_usd"]), ("scoring", "house/large", 0.25))
+        self.assertEqual([row[key] for key in model_call.KEYS], [11, 7, 2, 5])
+        self.assertNotIn("measured", row)
+
+    def test_opencode_takes_a_model_of_the_settings_only_when_it_knows_it(self):
+        self.opencode({"model": {"providerID": "house", "model": "large"}}, {"model": {"providerID": "house", "model": "last"}})
+        settings.set(model_call.PROGRAM, "opencode")
+        for wanted, used in (("sonnet", "house/last"), ("house/small", "house/small"), ("house/unknown", "house/last")):
+            settings.set("computer.models.default", wanted)
+            self.assertEqual(model_call.ask("the prompt")[1]["model"], used)
+        self.opencode({})  # the user named no model: OpenCode takes its own default
+        settings.set("computer.models.default", "sonnet")
+        model_call.ask("the prompt")
+        self.assertNotIn("--model", self.seen()["args"])
+
+    def test_a_key_in_the_configuration_of_opencode_does_not_go_through_the_environment(self):
+        self.opencode({"model": {"providerID": "house", "model": "large"}, "providers": {"house": {"settings": {"apiKey": "***"}}}})
+        settings.set(model_call.PROGRAM, "opencode")
+        model_call.ask("the prompt")
+        self.assertNotIn("providers", json.loads(self.seen()["env"]["OPENCODE_CONFIG_CONTENT"]))
+
+    def test_a_failed_call_of_opencode_says_why_and_a_call_with_no_count_says_so(self):
+        self.opencode({})
+        settings.set(model_call.PROGRAM, "opencode")
+        with self.assertRaisesRegex(model_call.ModelCallError, "exit 1 and no answer: the login is gone"):
+            model_call.ask("error")
+        self.assertEqual(model_call.ask("no count")[1]["measured"], False)
+        self.assertEqual(self.rows()[-1]["measured"], False)
+
+    def test_a_user_of_opencode_keeps_saved_arguments_and_the_arguments_of_another_program_go(self):
+        self.opencode({})
+        settings.set(model_call.PROGRAM, "opencode")
+        settings.set(model_call.ARGUMENTS, ["run", "--mine"])
+        patch = mock.patch("agent_proof.prove")  # its own test is scripts/test_agent_shell.py
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.assertIn("not measured", model_call.set_program("opencode"))
+        self.assertEqual(self.seen()["args"], ["run", "--mine"])
+        self.other_program()
+        self.assertIn("its tokens are counted", model_call.set_program("opencode"))
+        self.assertEqual([model_call._saved(name) for name in (model_call.ARGUMENTS, model_call.AGENT_ARGUMENTS)], [None, None])
 
     def test_one_function_only_starts_a_model_call(self):
         listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT,

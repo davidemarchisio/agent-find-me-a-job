@@ -39,6 +39,12 @@
       "link": "https://opencode.ai/"
     },
     {
+      "name": "Firefox",
+      "kind": "tool",
+      "values": ["mozilla.org", "www.mozilla.org"],
+      "link": "https://www.mozilla.org/firefox/"
+    },
+    {
       "name": "jq",
       "kind": "tool",
       "values": ["jqlang.org"],
@@ -77,7 +83,7 @@
     {
       "name": "agent-browser",
       "kind": "tool",
-      "values": ["agent-browser@0.34.0"],
+      "values": ["agent-browser@0.34.0", "agent-browser@0.45.1"],
       "link": "https://www.npmjs.com/package/agent-browser"
     },
     {

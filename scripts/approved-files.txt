@@ -195,6 +195,8 @@ new	regions/uk/sources.json
 new	regions/us/region.json
 new	scripts/Containerfile
 copied	scripts/LICENSE-ai-job-search
+new	scripts/agent_proof.py
+new	scripts/agent_shell.py
 new	scripts/allow-rules.json
 new	scripts/apply_email.py
 new	scripts/apply_form.py
@@ -215,6 +217,8 @@ new	scripts/dependencies.json
 new	scripts/documents.py
 rewritten	scripts/fetch_ats.py
 rewritten	scripts/fill_login.js
+new	scripts/firefox_agent.py
+new	scripts/firefox_page.js
 rewritten	scripts/form_browser.sh
 new	scripts/form_port.py
 new	scripts/fresh-reader-task.md
@@ -285,6 +289,7 @@ new	scripts/source_works.py
 new	scripts/sources.py
 new	scripts/system.py
 new	scripts/test-form.html
+new	scripts/test_agent_shell.py
 new	scripts/test_apply_email.py
 new	scripts/test_apply_form.py
 new	scripts/test_backup.py
@@ -300,6 +305,7 @@ new	scripts/test_example.py
 rewritten	scripts/test_fetch_ats.py
 rewritten	scripts/test_fill_login.js
 new	scripts/test_fill_login.py
+new	scripts/test_firefox_agent.py
 new	scripts/test_fixed_values.py
 new	scripts/test_form_port.py
 new	scripts/test_fresh_reader.py

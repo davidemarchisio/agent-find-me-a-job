@@ -32,7 +32,7 @@ For an agent program:
 
 ## Before you start
 
-- **The scripts need one agent program for their model calls.** The default is Claude Code: setup checks the kind of login in its first turn, and the system works with a Claude plan, not with an API key. A user with no Claude program names another program in the computer file (the section "Agent programs"): that path is built, not tested with a real program.
+- **The scripts need one agent program for their model calls.** The default is Claude Code: setup checks the kind of login in its first turn, and the system works with a Claude plan, not with an API key. A user with no Claude program names another program in the computer file (the section "Agent programs"). With OpenCode, one real call was tested. With each other program, that path is built, not tested.
 - **Your text goes to the model provider.** The text of your CV, of your profile and of each ad goes to the model provider in each model call. The part "What leaves your computer" of `docs/limits-cost-privacy.md` lists each other thing that leaves it.
 - **The session logs of Claude Code hold the text of your CV** and of the ads. They are outside `my/`, in the home folder. A backup or a copy of the home folder holds them too.
 - **A backup is made only when you name a backup folder.** Setup asks for it. Then the first search of each day saves your folder `my/` there as one ZIP file that is not encrypted, and `python3 scripts/backup.py` makes one now. A folder of a cloud service sends your CV and your applications to that service. With "none" there is no second copy of your data.
@@ -82,7 +82,11 @@ Read this first: the three full runs of this version are missing. In such a run 
 | CV and letter: the compile and its checks, the checks of one application | all | tested | `scripts/test_latex_build.py`, `scripts/test_verify_application.py`, `scripts/test_parity_check.py` |
 | CV and letter: the lines of the header that you can add (a LinkedIn address, a GitHub address, a website, other lines), and the line below the name that one application has for itself | all | tested | `scripts/test_latex_build.py`, `scripts/test_setup_cv.py`, `scripts/test_verify_application.py`. No agent wrote such a line for a real ad in the build |
 | Application by a form: the local test form | Windows with WSL 2 | tested | `scripts/test_apply_form.py` |
-| A form with no browser extension, for another agent program: the port way (`scripts/form_port.py`) | Linux | built, not tested | `scripts/test_form_port.py` tests each command with a stand-in. One run by hand filled the local test form in a browser with no window. No run with a second agent program, and none with a browser of Windows |
+| A form with no browser extension, for another agent program: the port way (`scripts/form_port.py`) | Windows with WSL 2 | tested | On 2026-12-30, a run by hand in the three supported browsers of Windows, with no window, filled the local test form, uploaded files and read each value back. `scripts/test_form_port.py` tests each command with a stand-in |
+| The browser part of setup, and one application with the word `test`, by another agent program (OpenCode) | Windows with WSL 2 | tested | On 2026-12-30, one run for an invented person, in a browser with no window: the CV, the letter, their check and the filled test form with both files. Nothing was submitted. The automatic tests of the parts start no agent: `scripts/test_setup_browser.py`, `scripts/test_form_port.py` |
+| The port way in Firefox, version 150 or newer, with the login helper | Windows with WSL 2, Linux | tested | On 2026-12-30, a run by hand with no window filled the local test form, uploaded files and read each value back in the Firefox of Windows and in one of Linux. The login helper typed a login of a simulated password manager on local pages. `scripts/test_form_port.py`, `scripts/test_fill_login.py` |
+| The port way in Firefox | macOS | built, not tested | No Mac was there |
+| The port way in another browser | Linux | built, not tested | `scripts/test_form_port.py` tests each command with a stand-in. One run by hand filled the local test form in a browser with no window |
 | Application by a form of an employer: the agent fills the form and submits it | all | built, not tested | Nothing went to a real employer. `scripts/test_apply_form.py` tests the answers, the local test form and the text of the command |
 | Application by email, which the agent sends | all | built, not tested | `scripts/test_apply_email.py`. No run had a real mail account |
 | The login helper with a password manager | Windows with WSL 2 | built, not tested live | `scripts/test_fill_login.py` uses local login pages and a simulated password manager |
@@ -100,9 +104,13 @@ Read this first: the three full runs of this version are missing. In such a run 
 | The documentation: it names each tool, each command and each skill, and each file that it names is there | all | tested | `scripts/test_docs.py` |
 | The readers of the five sources (the optional folder) | all | tested | The tests of the folder `optional/restricted-sources/`, on invented data: one test file for the conditions and one for each reader. One live search for each reader on 2026-12-26: the section "The five sources whose terms forbid automated reading" has the counts |
 | Cowork: the tracker skill for Claude Desktop | all | built, not tested | `scripts/test_setup_cowork.py` |
-| OpenCode as the agent program | all | built, not tested | No session of OpenCode ran |
+| OpenCode as the agent program, for each other part | all | built, not tested | The browser part of setup and one test application are the only parts that ran: they have a row of their own above |
 | The model calls of the scripts with Claude Code | all | tested | `scripts/test_model_call.py` |
-| The model calls of the scripts with another program | all | built, not tested | `scripts/test_model_call.py`, with a stand-in program: a scoring call, a title list call and one search agent. No call of a real second program ran |
+| The model calls of the scripts with OpenCode, with no tool | Windows with WSL 2 | tested | `scripts/test_model_call.py`, and one real call on 2026-12-30, with its tokens in the record |
+| The search agents in Firefox, through a copy that opens no file of this computer | Windows with WSL 2 | tested | On 2026-12-30, runs by hand with no window, on a page of this computer and with a stand-in of the model: the block held at each start, and two agents at one time ended only their own browsers. No job site was read. `scripts/test_firefox_agent.py` |
+| The search agents in Firefox | Linux, macOS | built, not tested | On Linux, the start, the block of local files and the stop ran by hand. No Mac was there |
+| The search agents with OpenCode | Windows with WSL 2 | built, not tested live | `scripts/test_job_agent_sources.py`, `scripts/test_agent_shell.py`. On 2026-12-30, one live agent read a site with permitted commands only, and its token limit stopped it before it gave a job. The way of the jobs into the search ran with the real OpenCode, a real browser and a stand-in of the model |
+| The model calls of the scripts with each other program | all | built, not tested | `scripts/test_model_call.py`, with a stand-in program: a scoring call, a title list call and one search agent |
 
 ### Regions
 
@@ -273,7 +281,17 @@ The skill analyses. It gives no legal advice, and it does not replace a lawyer.
 
 Each model call of a script of this repo (the scoring of an ad, the title list, an alert email with no named reader, a search agent) starts one agent program. The default is Claude Code: tested.
 
-Another program: built, not tested. The first one that the build looked at is OpenCode; no call of it ran, and the tests use a stand-in program. One command saves the program and its arguments in the computer file, makes one small call, and says the result in one line. When the call gives no answer, the command saves the program and the arguments from before again:
+OpenCode: tested on 2026-12-30 with one real call. One command is enough, and you type no arguments:
+
+```
+python3 scripts/model_call.py program opencode
+```
+
+- The model is the one that you have in OpenCode. The tokens go into the record, so your limits count them.
+- A call loads none of your plugins, connections, instructions and skills.
+- A search agent runs only the commands of its own browser. Each search proves this before the first agent starts, with no token. With no proof, no agent starts, and the report says why.
+
+Another program: built, not tested. The tests use a stand-in program. One command saves the program and its arguments in the computer file, makes one small call, and says the result in one line. When the call gives no answer, the command saves the program and the arguments from before again:
 
 ```
 python3 scripts/model_call.py program NAME 'ARGUMENTS' 'AGENT_ARGUMENTS'
@@ -282,10 +300,10 @@ python3 scripts/model_call.py program NAME 'ARGUMENTS' 'AGENT_ARGUMENTS'
 - `NAME` is the program. `ARGUMENTS` is the JSON list of its arguments for a call with no tool. `AGENT_ARGUMENTS` is the list for a search agent, which runs shell commands for its own browser. In an argument, `{model}` becomes the model name of the settings (`computer.models.default`, `computer.models.scoring`): set these two to names that your program knows.
 - The program gets the prompt on its standard input, and all that it prints is the answer.
 - The same rules hold as for Claude Code: a filtered environment, no key and no token of yours. One part is yours: give the program no tool in `ARGUMENTS`, because an ad is untrusted text.
-- Such a program reports no token count to the scripts. The run list shows "not measured" for its searches, the token limits of a search and of a week count nothing for it, and a search agent stops by its idle time only.
+- Such a program, and OpenCode with arguments of your own, reports no token count to the scripts. The run list shows "not measured" for its searches, the token limits of a search and of a week count nothing for it, and a search agent stops by its idle time only.
 - One part needs Claude Code and does not run with another program: the scheduled tracker update, because it reads the mail through the connections of the Claude account.
 - `python3 scripts/model_call.py program claude` goes back to the default.
 
 An agent program that starts with only the link of the repo gets the file [Install and setup, for an agent](INSTALL-FOR-AGENTS.md). It also says how a program with no slash commands runs setup: it reads `.claude/commands/setup.md` and follows it. That path is built, not tested.
 
-OpenCode: built, not tested. This repo holds no copy of a file for OpenCode and no tool that makes one. OpenCode reads `AGENTS.md` and the skills below `.claude/skills/` by itself. A text that is an agent in Claude Code is a skill in OpenCode: the agent file in `.claude/agents/` holds one line that names the skill file, and the skill file holds the text. No session of OpenCode ran in this version, so expect faults. The block that refuses a write of a session to a file of the system is a hook of Claude Code: OpenCode does not have it.
+OpenCode as the program in which you type: on 2026-12-30, one real session did the browser part of setup and one application with the word `test`. Each other part is built, not tested. This repo holds no copy of a file for OpenCode and no tool that makes one. OpenCode reads `AGENTS.md` and the skills below `.claude/skills/` by itself. A text that is an agent in Claude Code is a skill in OpenCode: the agent file in `.claude/agents/` holds one line that names the skill file, and the skill file holds the text. Expect faults in the parts that did not run. The block that refuses a write of a session to a file of the system is a hook of Claude Code: OpenCode does not have it.
