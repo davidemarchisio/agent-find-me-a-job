@@ -126,7 +126,9 @@ class LevelsTest(unittest.TestCase):
     def test_a_phrase_with_another_meaning_names_no_level(self):
         levels = [{"level": 1, "words": ["tecnico"]}, {"level": 3, "words": ["quadro", "Head", "Lead"]}]
         with mock.patch.object(job_levels, "_list", side_effect=lambda key=job_levels.KEY: levels if key == job_levels.KEY else [1, 3]):
-            for title in ("Quadri elettrici", "Tester quadri elettronici", "Quadri di comando", "Cablatore quadri elettrici", "Addetto Quadro Elettrico (m/f)", "Montatore quadri di comando", "Impiegata ufficio tecnico",
+            for title in ("Quadri elettrici", "Tester quadri elettronici", "Quadri di comando", "Cablatore quadri elettrici",
+                          "Progettista – Quadri di potenza BT", "Progettista quadri distribuzione elettrica", "Collaudatore di macchine e quadri", "Quadri MT",
+                          "Addetto Quadro Elettrico (m/f)", "Montatore quadri di comando", "Impiegata ufficio tecnico",
                           "Head Office Receptionist", "Lead Generation Specialist"):
                 self.assertIsNone(job_levels.excluded(title), title)
                 self.assertEqual((job_levels.level(title), job_levels.words(title)), (0, ()), title)
