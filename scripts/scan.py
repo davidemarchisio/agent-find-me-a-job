@@ -28,7 +28,9 @@ Three kinds of check:
   label ID, a GitHub noreply address and a long mixed token are refused.
 
 The file LICENSE names the owner of the repo, so the exception list excuses it from the
-check with the private search list. No other file is excused from that check.
+check with the private search list. No other file is excused from that check. The address of
+the repo is public: the scan reads it from the first line of LICENSE and accepts it in each
+file, file name and commit message. The name of the owner in any other place is refused.
 
 Limits: a company is found by its legal form and a person name by a title before
 it. Any other name is found only when the search list holds it.
@@ -50,6 +52,7 @@ import zlib
 SETTING = "afmaj.searchlist"  # local git setting: the file of the private search list
 INVENTED = "examples/invented-values.json"
 PUBLIC = "scripts/public-names.json"
+LICENCE = "LICENSE"
 RULES = "scripts/scan-exceptions.json"
 MAX_MEMBER = 64 * 1024 * 1024  # bytes of one unpacked zip member or PDF stream
 MAX_DEPTH = 3  # a zip in a zip in a zip
@@ -174,8 +177,16 @@ def search_entries(text):
     return entries
 
 
+def repo_address(licence):
+    """The pattern of the public address of the repo, from the first line of the licence, or None."""
+    found = re.match(r"Required Notice: [^\n]*\(https://([^/\s]+)/([^\s)]+)\)", licence)
+    # Also the form of git with a colon. A longer name of a repo is another address.
+    return found and re.compile(rf"(?<![\w.-]){re.escape(found[1])}[:/]{re.escape(found[2])}(?:\.git)?(?![\w-]|\.\w)", re.I)
+
+
 class Scan:
-    def __init__(self, invented, public, rules, search):
+    def __init__(self, invented, public, rules, search, address=None):
+        self.address = address
         self.search = search
         self.readers = [fold(value) for value in rules["reader_strings"]]
         self.exceptions = rules["exceptions"]
@@ -276,13 +287,14 @@ class Scan:
         # A number is searched in the folded text: spaces, punctuation and line ends between
         # its digits are removed, and a letter between two digits ends it. So the digits of
         # two code constants do not join to a number of the list.
-        forms = {"fold": fold(text), "whole": fold(text), "words": words(text), "digits": fold(text)}
+        listed = self.address.sub(" ", text) if self.address else text
+        forms = {"fold": fold(listed), "whole": fold(listed), "words": words(listed), "digits": fold(listed)}
         marked = None
         for kind, form, key in () if self.excused(path, "search list") else sorted(self.search):
             if key not in forms[form]:
                 continue
             if form == "whole":
-                marked = marked or edges(text)
+                marked = marked or edges(listed)
                 if not whole(key, *marked):
                     continue
             self.refuse(label, f"search list, {kind}")
@@ -451,7 +463,7 @@ def main():
             search = set()
         if not search:
             sys.exit(f"scan: the search list that {SETTING} names cannot be read or is empty, refused")
-    scan = Scan(*lists, search)
+    scan = Scan(*lists, search, repo_address(decode(git("show", f"{tree}:{LICENCE}").stdout)))
     if mode == "--message":
         scan.before_commit(args[1])
     elif mode == "--commits":

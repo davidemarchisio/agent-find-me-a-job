@@ -327,6 +327,23 @@ class ScanTest(unittest.TestCase):
         self.write("docs/LICENSE", text)
         self.assert_refused("docs/LICENSE: " + HIT)
 
+    def test_the_address_of_the_repo_in_the_licence_is_accepted_everywhere(self):
+        owner = WORD.replace(" ", "").lower()
+        address = f"https://github.com/{owner}/repo"
+        self.write("README.md", f"Clone {address} now.\n".encode())
+        self.assert_refused("README.md: " + HIT)  # no licence names the address
+        self.write("LICENSE", f"Required Notice: Copyright 2026 {WORD} ({address})\n\ntext\n".encode())
+        forms = (address, address.upper(), f"{address}.git", f"{address}/issues", f"github.com:{owner}/repo.git", f"({address}).")
+        self.write("docs/notes.md", "\n".join(forms).encode())
+        self.assert_clean()
+        self.commit("-m", f"The text names {address}")
+        self.assert_clean("--commits", "HEAD")
+        for more in (WORD, f"https://github.com/{owner}", f"https://github.com/{owner}/other",
+                     f"{address}-extra", f"{address}.other", f"{address}.gitx", f"https://example.com/{owner}/repo",
+                     "https://evil" f"github.com/{owner}/repo"):
+            self.write("docs/notes.md", f"{address} {more}\n".encode())
+            self.assert_refused("docs/notes.md: " + HIT)
+
     def test_name_of_a_company_is_found_as_whole_words_only(self):
         with open(self.planted, "w", encoding="utf-8") as f:
             f.write("string.company\tPlantex\nstring.project\tRed Pump\nstring.name\tPlanted Word\n")

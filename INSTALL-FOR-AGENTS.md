@@ -6,7 +6,7 @@ Do the parts in their order. Run each command as one plain command. When a check
 
 ## 1. Check first
 
-Run these checks before you get the repo.
+Run these checks before you get the repo. When the repo is already cloned, run them now.
 
 | Check | Command | When it fails |
 |---|---|---|
@@ -20,6 +20,8 @@ You install no other program now. The computer step of setup finds what is missi
 The kind of login has its check after the clone, in part 3: with an API key in place of a Claude plan, setup stops.
 
 ## 2. Get the repo
+
+When the user told you to clone the repo and it is there, begin with step 3.
 
 1. Ask the user for the link of the repo, when you do not have it. This version is a private share and has no public address.
 2. Clone it, and work in its folder from then on: `git clone LINK agent-find-me-a-job`. Each command below runs from the root of that folder.

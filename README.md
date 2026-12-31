@@ -4,6 +4,18 @@ A job search and application system for one person, on the computer of that pers
 
 This file is the entry page. It says what works, what was tested and what it costs, before your first step. The folder `docs/` has the full documentation.
 
+## Install
+
+Open your agent program (Claude Code, or OpenCode) in the folder where you want the system, and paste this sentence:
+
+```
+Clone https://github.com/davidemarchisio/agent-find-me-a-job into this folder, then read the file INSTALL-FOR-AGENTS.md of the clone and follow it from the first line to the last, to install and set up the system with me.
+```
+
+- The agent makes the folder `agent-find-me-a-job`, checks your computer and runs the setup. It asks you where it needs you, for example for your CV, for a login and for an install line that needs admin rights.
+- Setup runs in the same session. After it, start your agent program in the folder `agent-find-me-a-job`: the commands of the system, such as `/apply`, are there.
+- The repo is a private share. Your GitHub account needs access to it, and git on your computer must be signed in to that account.
+
 ## Documentation
 
 For the user:

@@ -207,7 +207,7 @@ The hooks are in `.githooks/`. `python3 scripts/setup_computer.py hooks` turns t
 - **The reader strings** of the five sites. They are in `scripts/scan-exceptions.json`, and only the excused files hold them.
 - **Patterns.** Each email, phone number, domain, company and person name must be in `examples/invented-values.json` or in `scripts/public-names.json`. A task number, a label ID and a long mixed token are refused.
 
-One file is excused from the check with the private search list: `LICENSE`, because its first line names the owner. `scripts/test_licence.py` holds its other lines to the official text.
+One file is excused from the check with the private search list: `LICENSE`, because its first line names the owner. `scripts/test_licence.py` holds its other lines to the official text. The address of the repo is public: the scan reads it from that line and accepts it in each file, file name and commit message.
 
 The output of the scan never holds a value. A finding names the file, the line when it is known, and the kind.
 
