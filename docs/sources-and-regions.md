@@ -121,7 +121,7 @@ python3 scripts/setup_sources.py optional PACK SOURCE READER on
 
 With no reader, two ways by hand work for each of these sites: set a job alert on the site, and add a job by hand. Never give this system your login of a site.
 
-The count of each live test, the quoted terms and the removal requests are in the section "The five sources whose terms forbid automated reading" of `README.md`. The rules of the readers are in `optional/restricted-sources/README.md`.
+The count of each live test and the quoted terms are in the section "The five sources whose terms forbid automated reading" of `README.md`. The rules of the readers are in `optional/restricted-sources/README.md`.
 
 ## Regions
 

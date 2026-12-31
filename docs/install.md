@@ -20,7 +20,7 @@ You do not install the other programs before setup. The computer step finds what
 
 ## Get the system
 
-1. Clone the repo with the link that you got. This version is a private share and has no public address.
+1. Clone the repo with the link that you got.
 2. Open the folder of the repo in Claude Code.
 3. Type `/setup`.
 

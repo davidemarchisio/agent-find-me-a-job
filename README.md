@@ -21,7 +21,6 @@ davidemarchisio/agent-find-me-a-job
 - The agent asks you when it needs you, for example for your CV or a login.
 - The system is then in the folder `agent-find-me-a-job` of your home folder. After setup, start your agent there.
 - You want another place? Change step 1 before you send it.
-- The repo is private: git must be signed in to a GitHub account that has access to it.
 
 ## Documentation
 
@@ -221,8 +220,6 @@ The agent reads list pages only and uses no login. The page reader then reads th
 This section and the texts of the folder of the readers report what the terms say and what happens in practice. They are not legal advice.
 
 **Notice.** The terms of these five sites forbid automated reading. Most job ads are on these sites, so the search reads them. The readers for them are in the folder `optional/restricted-sources/`, and one reader for each site is on by default, for the packs that the reader is made for (the sections below name them): setup writes it into your sources file with the switch on, and its screen says so in one line. The text for each source comes when you type "show the terms". You can switch each reader off: `python3 scripts/setup_sources.py optional PACK` shows the readers, and `python3 scripts/setup_sources.py optional PACK SOURCE READER off` switches one off. The status of each source stays "forbidden", with the quoted sentence: "on by default" never changes the status to "allowed". Each reader uses no login and no proxy, and reads at a low volume. A request that a site refuses is left out. One reader has a second way after a refusal, the reader for LinkedIn: its section below names it. The use is your own choice. The project is not connected with these sites, and no site approved it.
-
-**Removal requests.** A site that wants a reader removed sends a removal request to the publisher of the repo: the page of the repo names the account. This version is a private share and has no public address. The first answer to a removal request is the removal of the folder of the readers. The talk comes after.
 
 State of the readers: tested live on 2026-12-26, one search for each reader, with the three job titles of the invented person of `examples/person-de/` for the Germany pack. Each site below has the count of that day. A site can change its answer at any time: a count of one day is no promise for the next day. The readers for Indeed and LinkedIn also read live for Brazil and for the UK on that day: the section "Regions" has the job cards. No other pack and neither of the two browser readers that are off was tested live. You can delete the folder. When the folder is not there, setup writes no such reader and shows no switch, these five sites get no request, and all else works.
 

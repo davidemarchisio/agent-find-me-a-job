@@ -30,7 +30,6 @@ MUST = (
     "macOS",
     "Windows with no WSL",
     "project is not connected with these sites",
-    "removal request",
     "Indeed's own connector",
     "https://www.arbeitnow.com/",
     "Remotive",

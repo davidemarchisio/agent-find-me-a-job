@@ -23,7 +23,7 @@ The kind of login has its check after the clone, in part 3: with an API key in p
 
 When the user told you to clone the repo and it is there, begin with step 3.
 
-1. Ask the user for the link of the repo, when you do not have it. This version is a private share and has no public address.
+1. Ask the user for the link of the repo, when you do not have it.
 2. Clone it into the home folder of the user, as the folder `agent-find-me-a-job`: `git clone LINK FOLDER`, with the full path as FOLDER. When the user names another place, use that one. The folder in which you were started can be another project: never clone into it without a word of the user. When that folder is there already, look first: a clone of this repo stays, and you go on in it; for each other content, ask the user for another place. Work in the folder of the clone from then on. Each command below runs from its root.
 3. Read `AGENTS.md` in full. It holds the rules for each agent, and they hold from now on.
 
