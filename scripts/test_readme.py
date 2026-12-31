@@ -111,6 +111,7 @@ class Readme(unittest.TestCase):
         self.assertEqual(len(prompts), 1)
         self.assertIn(repo, prompts[0].splitlines())
         self.assertIn("INSTALL-FOR-AGENTS.md", prompts[0])
+        self.assertIn("into my home folder", prompts[0])  # the agent can be open in another project
         for line in prompts[0].splitlines():
             self.assertLessEqual(len(line), 40, line)  # GitHub does not wrap a code block
 

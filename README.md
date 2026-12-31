@@ -6,20 +6,21 @@ This file is the entry page. It says what works, what was tested and what it cos
 
 ## Install
 
-Open Claude Code or OpenCode in the folder where you want the system. Copy this and paste it:
+Open Claude Code or OpenCode, in any folder. Copy this and paste it:
 
 ```
 Install this GitHub repo for me:
 davidemarchisio/agent-find-me-a-job
 
-1. Clone it into this folder.
+1. Clone it into my home folder.
 2. Read its INSTALL-FOR-AGENTS.md.
 3. Follow that file to the end
    and set up the system with me.
 ```
 
 - The agent asks you when it needs you, for example for your CV or a login.
-- After setup, start your agent in the new folder `agent-find-me-a-job`.
+- The system is then in the folder `agent-find-me-a-job` of your home folder. After setup, start your agent there.
+- You want another place? Change step 1 before you send it.
 - The repo is private: git must be signed in to a GitHub account that has access to it.
 
 ## Documentation
