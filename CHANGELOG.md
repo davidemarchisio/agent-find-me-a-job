@@ -10,7 +10,7 @@ With this version, the agent fills forms with no browser extension and in Firefo
 
 ### The install
 
-- `README.md` has one sentence that you paste into your agent. The agent then clones the repo and runs the setup with you.
+- `README.md` has a short prompt that you paste into your agent. The agent then clones the repo and runs the setup with you.
 
 ### The licence
 

@@ -129,10 +129,15 @@ def header(text):
     return fields
 
 
+def repo_name():
+    """The name of the repo on its host, owner and repo, from the first line of the licence. It is no path."""
+    return re.search(r"\(https://[^/\s]+/(\S+)\)", read("LICENSE").splitlines()[0]).group(1)
+
+
 def exists(path, known, folder=""):
     if folder and exists(f"{folder}/{path}", known):
         return True
-    if path in WEB_FILES:
+    if path in WEB_FILES or path == repo_name():
         return True
     places = [place for place in (*settings.FILES.values(), *settings.PLACES.values())]
     path = path.rstrip("/")

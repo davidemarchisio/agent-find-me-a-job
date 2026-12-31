@@ -1,20 +1,26 @@
 # agent-find-me-a-job
 
-A job search and application system for one person, on the computer of that person. An agent program runs it. It finds job ads, scores them against your profile, writes a CV and a letter for one ad from your facts, fills the form of the employer in a browser of its own, and submits the application. You can switch the submission off: then it stops before the last button. Start with `/setup` in Claude Code.
+A job search and application system for one person, on the computer of that person. An agent program runs it. It finds job ads, scores them against your profile, writes a CV and a letter for one ad from your facts, fills the form of the employer in a browser of its own, and submits the application. You can switch the submission off: then it stops before the last button. Start with the section "Install".
 
 This file is the entry page. It says what works, what was tested and what it costs, before your first step. The folder `docs/` has the full documentation.
 
 ## Install
 
-Open your agent program (Claude Code, or OpenCode) in the folder where you want the system, and paste this sentence:
+Open Claude Code or OpenCode in the folder where you want the system. Copy this and paste it:
 
 ```
-Clone https://github.com/davidemarchisio/agent-find-me-a-job into this folder, then read the file INSTALL-FOR-AGENTS.md of the clone and follow it from the first line to the last, to install and set up the system with me.
+Install this GitHub repo for me:
+davidemarchisio/agent-find-me-a-job
+
+1. Clone it into this folder.
+2. Read its INSTALL-FOR-AGENTS.md.
+3. Follow that file to the end
+   and set up the system with me.
 ```
 
-- The agent makes the folder `agent-find-me-a-job`, checks your computer and runs the setup. It asks you where it needs you, for example for your CV, for a login and for an install line that needs admin rights.
-- Setup runs in the same session. After it, start your agent program in the folder `agent-find-me-a-job`: the commands of the system, such as `/apply`, are there.
-- The repo is a private share. Your GitHub account needs access to it, and git on your computer must be signed in to that account.
+- The agent asks you when it needs you, for example for your CV or a login.
+- After setup, start your agent in the new folder `agent-find-me-a-job`.
+- The repo is private: git must be signed in to a GitHub account that has access to it.
 
 ## Documentation
 

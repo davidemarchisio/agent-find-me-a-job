@@ -105,12 +105,14 @@ class Readme(unittest.TestCase):
             self.assertRegex(part, r"Reader: .*on by default", name)
             self.assertRegex(part, r"Tested live on \d{4}-\d\d-\d\d: \d+ (?:ads|leads)", name)  # or "Blocked on" with the day
 
-    def test_the_install_sentence_names_the_address_of_the_licence_and_the_install_file(self):
-        address = re.search(r"\((https://\S+)\)", read("LICENSE").splitlines()[0]).group(1)
-        sentences = re.findall(r"^```\n(.+)\n```$", "\n".join(section(self.text, "## Install")), re.M)
-        self.assertEqual(len(sentences), 1)
-        self.assertTrue(sentences[0].startswith(f"Clone {address} into this folder"), sentences[0])
-        self.assertIn("INSTALL-FOR-AGENTS.md", sentences[0])
+    def test_the_install_prompt_names_the_repo_and_the_install_file_and_fits_on_a_phone(self):
+        repo = re.search(r"\(https://github\.com/(\S+)\)", read("LICENSE").splitlines()[0]).group(1)
+        prompts = re.findall(r"^```\n(.+?)\n```$", "\n".join(section(self.text, "## Install")), re.M | re.S)
+        self.assertEqual(len(prompts), 1)
+        self.assertIn(repo, prompts[0].splitlines())
+        self.assertIn("INSTALL-FOR-AGENTS.md", prompts[0])
+        for line in prompts[0].splitlines():
+            self.assertLessEqual(len(line), 40, line)  # GitHub does not wrap a code block
 
     def test_readme_holds_each_sentence_that_it_must(self):
         for words in MUST:

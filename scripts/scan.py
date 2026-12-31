@@ -180,8 +180,8 @@ def search_entries(text):
 def repo_address(licence):
     """The pattern of the public address of the repo, from the first line of the licence, or None."""
     found = re.match(r"Required Notice: [^\n]*\(https://([^/\s]+)/([^\s)]+)\)", licence)
-    # Also the form of git with a colon. A longer name of a repo is another address.
-    return found and re.compile(rf"(?<![\w.-]){re.escape(found[1])}[:/]{re.escape(found[2])}(?:\.git)?(?![\w-]|\.\w)", re.I)
+    # Also the form of git with a colon, and the short form owner/repo. A longer name is another address.
+    return found and re.compile(rf"(?:(?<![\w.-]){re.escape(found[1])}[:/]|(?<![\w./:@-])){re.escape(found[2])}(?:\.git)?(?![\w-]|\.\w)", re.I)
 
 
 class Scan:
