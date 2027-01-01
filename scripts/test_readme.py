@@ -190,7 +190,7 @@ class Languages(unittest.TestCase):
             text = re.sub(r"^```\n.+?\n```$", "", read(path), flags=re.M | re.S)
             self.assertLess(len(text.split()), 1300, path)
             for line in text.splitlines()[1:]:
-                line = re.sub(r"`[^`]+`", "CODE", re.sub(r"\]\([^)]+\)", "]", line))
+                line = re.sub(r"`[^`]+`", "CODE", re.sub(r"\]\([^)]+\)", "]", line)).replace("**", "")
                 for sentence in re.split(r"(?<=[.!?:])\s+", line):
                     self.assertLessEqual(len(sentence.split()), 25, f"{path}: {sentence}")  # the limit of ASD-STE100
 
@@ -210,8 +210,8 @@ class Languages(unittest.TestCase):
 
     def test_the_readme_says_what_the_user_must_know_before_the_first_step(self):
         text = read("README.md")
-        for words in ("sends applications and does not ask you first", "profile.apply.submit off", "company that operates the AI model", "do not permit automatic reading",
-                      "We did not send an application to a real employer", "Share the link, never the folder", "not legal advice"):
+        for words in ("The system sends applications automatically", "profile.apply.submit off", "company that operates the AI model", "do not let programs read their pages",
+                      "We did not send an application to a real employer", "Do not send the folder", "not legal advice"):
             self.assertIn(words, text)
 
     def test_each_readme_starts_with_the_links_to_the_other_two(self):
