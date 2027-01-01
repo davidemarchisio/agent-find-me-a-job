@@ -194,10 +194,24 @@ class Languages(unittest.TestCase):
                 for sentence in re.split(r"(?<=[.!?:])\s+", line):
                     self.assertLessEqual(len(sentence.split()), 25, f"{path}: {sentence}")  # the limit of ASD-STE100
 
+    def test_the_english_readme_keeps_the_rules_of_ste_that_a_program_can_measure(self):
+        """ASD-STE100: no passive, no perfect tense, no contraction, no -ing verb, only approved helper verbs,
+        and 6 sentences in a paragraph. The approved words of its dictionary are not checked here."""
+        text = re.sub(r"^```\n.+?\n```$", "", read("README.md"), flags=re.M | re.S)
+        text = re.sub(r"`[^`]+`", "CODE", re.sub(r"\]\([^)]+\)", "]", text))
+        done = r"(?:\w+ed|been|gone|made|found|kept|sent|shown|built|given|left|held|written|done|read)"
+        for name, rule in (("passive", rf"\b(?:is|are|was|were|be|been)\s+(?:not\s+|also\s+)?{done}\b"),
+                           ("perfect", rf"\b(?:has|have|had)\s+(?:not\s+)?{done}\b"),
+                           ("contraction", r"\b\w+(?:n't|'re|'ll|'ve)\b"), ("helper verb", r"\b(?:should|may|might|could|would|shall)\b"),
+                           ("-ing", r"\b(?!during\b|reading\b|nothing\b)[a-z]+ing\b")):
+            self.assertEqual(re.findall(rf"[^.\n]*{rule}[^.\n]*", text), [], name)
+        for line in text.splitlines():
+            self.assertLessEqual(len(re.findall(r"[.!?](?:\s|\*|$)", line)), 6, line)
+
     def test_the_readme_says_what_the_user_must_know_before_the_first_step(self):
         text = read("README.md")
-        for words in ("sends applications without asking you", "profile.apply.submit off", "company that runs the AI model", "forbid automated reading",
-                      "No application has gone to a real employer yet", "Share the link, never the folder", "not legal advice"):
+        for words in ("sends applications and does not ask you first", "profile.apply.submit off", "company that operates the AI model", "do not permit automatic reading",
+                      "We did not send an application to a real employer", "Share the link, never the folder", "not legal advice"):
             self.assertIn(words, text)
 
     def test_each_readme_starts_with_the_links_to_the_other_two(self):
