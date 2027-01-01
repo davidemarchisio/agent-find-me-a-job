@@ -293,16 +293,16 @@ class ScanTest(unittest.TestCase):
             os.remove(os.path.join(self.repo, "scripts/reader.py"))
             self.write("optional/restricted-sources/reader.py", f"URL = '{reader}'\n".encode())
             self.assert_clean()
-        # One README section can be excused. The rest of the README is not.
+        # One section of the details can be excused. The rest of the file is not.
         section = "## Sources\ntext\n### Five sources\n%s\n## Next\n%s\n"
         for entry in rules["exceptions"]:
-            if entry["path"] == "README.md":
+            if entry["path"] == "docs/details.md":
                 entry["section"] = "Five sources"
         self.write(RULES, json.dumps(rules).encode())
-        self.write("README.md", (section % (reader, "text")).encode())
+        self.write("docs/details.md", (section % (reader, "text")).encode())
         self.assert_clean()
-        self.write("README.md", (section % ("text", reader)).encode())
-        self.assert_refused("README.md: reader string of a restricted source")
+        self.write("docs/details.md", (section % ("text", reader)).encode())
+        self.assert_refused("docs/details.md: reader string of a restricted source")
 
     def test_exception_with_values_excuses_these_values_only(self):
         with open(os.path.join(ROOT, RULES), encoding="utf-8") as f:

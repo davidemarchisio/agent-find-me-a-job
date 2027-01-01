@@ -19,10 +19,10 @@
       "about": "The one file with the list of hosts that are not read."
     },
     {
-      "path": "README.md",
+      "path": "docs/details.md",
       "section": "The five sources whose terms forbid automated reading",
       "checks": ["reader"],
-      "about": "The one README section on the five sources."
+      "about": "The one section on the five sources."
     },
     {
       "path": "scripts/test_posting_guard.py",

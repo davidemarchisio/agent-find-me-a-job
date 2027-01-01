@@ -207,8 +207,8 @@ class RulesTest(unittest.TestCase):
     def test_no_copy_for_another_agent_program_is_in_the_repo(self):
         self.assertEqual([path for path in shared() if path.split("/")[0].startswith(OTHER_PROGRAM)], [])
 
-    def test_the_readme_gives_the_state_of_the_other_agent_program(self):
-        lines = [line for line in read(README).splitlines() if "OpenCode" in line]
+    def test_the_details_give_the_state_of_the_other_agent_program(self):
+        lines = [line for line in read("docs/details.md").splitlines() if "OpenCode" in line]
         self.assertTrue(lines)
         self.assertTrue(any("built, not tested" in line for line in lines))
 
@@ -318,10 +318,10 @@ class RulesTest(unittest.TestCase):
                       "No other reader asks for a search in a second way, and you add none."):
             self.assertIn(words, part)
         # Each text of the readers names that fallback, and none says that there is no second way at all.
-        for name in ("GLOSSARY.md", "README.md", "docs/developer.md", "docs/sources-and-regions.md", "docs/when-a-step-fails.md"):
+        for name in ("GLOSSARY.md", "docs/details.md", "docs/developer.md", "docs/sources-and-regions.md", "docs/when-a-step-fails.md"):
             with self.subTest(file=name):
                 self.assertRegex(read(name), r"[^\n]*also (?:after|when)[^\n]*refus[^\n]*one guest search of the same site")
-        for name in ("AGENTS.md", "GLOSSARY.md", "README.md", "docs/developer.md", "docs/sources-and-regions.md"):
+        for name in ("AGENTS.md", "GLOSSARY.md", "README.md", "docs/details.md", "docs/developer.md", "docs/sources-and-regions.md"):
             for old in ("no way around a refusal", "has no way around it", "nothing goes around it"):
                 self.assertNotIn(old, read(name), name)
 

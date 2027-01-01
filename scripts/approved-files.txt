@@ -51,6 +51,7 @@ new	README-it.md
 new	README.md
 new	THIRD-PARTY.md
 new	docs/daily-use.md
+new	docs/details.md
 new	docs/developer.md
 new	docs/install.md
 new	docs/limits-cost-privacy.md

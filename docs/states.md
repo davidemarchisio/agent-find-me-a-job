@@ -1,6 +1,6 @@
 # The states: what is tested, what is built, what is missing
 
-This file says how far each part of this version is. The table of `README.md`, "What works in this version", has one row for each part with its proof. This file sorts the same parts by their state and adds what is missing.
+This file says how far each part of this version is. The table of `details.md`, "What works in this version", has one row for each part with its proof. This file sorts the same parts by their state and adds what is missing.
 
 ## The four words
 
@@ -25,7 +25,7 @@ The agents of the build made three weaker runs, with no Claude login of the test
 
 What follows from this:
 
-- No cost figure for a user. `README.md` states none.
+- No cost figure for a user. `details.md` states none.
 - No proof that an agent fills the local test form in the form browser with the extension. The test of the form (`scripts/test_apply_form.py`) uses the page and the answers, with no extension.
 
 ### The practice run of setup
@@ -169,7 +169,7 @@ The tests of these parts use invented data in the form of the answers of the rea
 | The reader for LinkedIn through the library. Its one live search of 2026-12-26 was refused at the first request | The tests of `optional/restricted-sources/` |
 | The two browser readers of the five sites that are off | The tests of `optional/restricted-sources/` |
 
-Some of these parts made live requests in the build: setup tested sources for three countries, the practice runs tested sources for Austria, Germany and Italy, each reader of the five sites made one live search, and setup tested the browser reader for XING one time. The sections "Regions" and "The five sources whose terms forbid automated reading" of `README.md` have the counts of those days. A count of one day is no promise for the next day.
+Some of these parts made live requests in the build: setup tested sources for three countries, the practice runs tested sources for Austria, Germany and Italy, each reader of the five sites made one live search, and setup tested the browser reader for XING one time. The sections "Regions" and "The five sources whose terms forbid automated reading" of `details.md` have the counts of those days. A count of one day is no promise for the next day.
 
 ## Tested
 
@@ -213,4 +213,4 @@ An automatic test runs each of these parts on invented data.
 | The fresh reader | `scripts/test_fresh_reader.py` |
 | The texts: the README, the docs, the rule files, the licence, the example persons | `scripts/test_readme.py`, `scripts/test_docs.py`, `scripts/test_rules.py`, `scripts/test_licence.py`, `scripts/test_example.py` |
 | All tests in a Linux container, and a fresh clone under an empty home folder | `scripts/container_tests.py` with `scripts/test_container_tests.py`, `scripts/clean_computer.py` with `scripts/test_clean_computer.py` |
-| The readers of the five sites, for the Germany pack | The tests of `optional/restricted-sources/`, and one live search for each reader: see `README.md` |
+| The readers of the five sites, for the Germany pack | The tests of `optional/restricted-sources/`, and one live search for each reader: see `details.md` |

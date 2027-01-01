@@ -43,7 +43,7 @@ Other values that bound work, in the computer file: one search agent stops at 5 
 
 ## What the system costs
 
-This version states no cost figure for a user. The section "What it costs" of `README.md` says why. What is known with no figure:
+This version states no cost figure for a user. The section "What it costs" of `details.md` says why. What is known with no figure:
 
 - Each step uses the tokens of your Claude plan. The system works with a plan, not with an API key: with a key, each search and each application is paid at API prices, and the limits of this system do not count that cost.
 - Applications are the main cost, not the search.

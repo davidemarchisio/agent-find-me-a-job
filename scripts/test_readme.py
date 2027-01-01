@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of the README: the table of states, the sentences that it must hold, and the one section
-that the scan excuses.
+"""Tests of the README and of docs/details.md: the table of states, the sentences that the details must hold,
+the one section that the scan excuses, the short sentences of the README and its translations.
 
 A row of the table of states has four cells: the part, the system, the state, the proof. The state is
 one of STATES. A row with the state "tested" names a test file that exists. Each file that a row
@@ -15,6 +15,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATES = ("tested", "built, not tested", "built, not tested live", "not in this version")
+DETAILS = "docs/details.md"  # the full text behind the short README
 TABLE = "## What works in this version"
 SOURCES = "The five sources whose terms forbid automated reading"
 MUST = (
@@ -69,7 +70,7 @@ def rows(text):
 
 class Readme(unittest.TestCase):
     def setUp(self):
-        self.text = read("README.md")
+        self.text = read(DETAILS)
 
     def test_each_row_has_one_of_the_four_states(self):
         table = rows(self.text)
@@ -106,7 +107,7 @@ class Readme(unittest.TestCase):
 
     def test_the_install_prompt_names_the_repo_and_the_install_file_and_fits_on_a_phone(self):
         repo = re.search(r"\(https://github\.com/(\S+)\)", read("LICENSE").splitlines()[0]).group(1)
-        prompts = re.findall(r"^```\n(.+?)\n```$", "\n".join(section(self.text, "## Install")), re.M | re.S)
+        prompts = re.findall(r"^```\n(.+?)\n```$", "\n".join(section(read("README.md"), "## Install")), re.M | re.S)
         self.assertEqual(len(prompts), 1)
         self.assertIn(repo, prompts[0].splitlines())
         self.assertIn("INSTALL-FOR-AGENTS.md", prompts[0])
@@ -114,7 +115,7 @@ class Readme(unittest.TestCase):
         for line in prompts[0].splitlines():
             self.assertLessEqual(len(line), 40, line)  # GitHub does not wrap a code block
 
-    def test_readme_holds_each_sentence_that_it_must(self):
+    def test_the_details_hold_each_sentence_that_it_must(self):
         for words in MUST:
             self.assertIn(words, self.text)
 
@@ -123,7 +124,7 @@ class Readme(unittest.TestCase):
         for value in ("profile.apply.submit", "profile.apply.consent", "profile.apply.accounts", "profile.email.send"):
             self.assertIn(f"`{value}`", line)
         self.assertIn("on by default", line)
-        for path in ("README.md", "docs/limits-cost-privacy.md"):  # no text promises a question that the command does not ask
+        for path in ("README.md", DETAILS, "docs/limits-cost-privacy.md"):  # no text promises a question that the command does not ask
             for words in ("your yes for that one submission", "your yes to that one email",
                           "Nothing else leaves your computer without your yes"):
                 self.assertNotIn(words, read(path), path)
@@ -150,7 +151,7 @@ class Readme(unittest.TestCase):
 
     def test_the_scan_excuses_the_one_section_on_the_five_sources(self):
         rules = json.loads(read("scripts/scan-exceptions.json"))
-        entries = [entry for entry in rules["exceptions"] if entry["path"] == "README.md"]
+        entries = [entry for entry in rules["exceptions"] if entry["path"] == DETAILS]
         self.assertEqual([entry["section"] for entry in entries], [SOURCES])
         self.assertEqual(len(re.findall(rf"^#+ {re.escape(SOURCES)}$", self.text, re.M)), 1)
         body = "\n".join(section(self.text, f"## {SOURCES}"))
@@ -184,14 +185,20 @@ class Languages(unittest.TestCase):
             for number, (one, other) in enumerate(zip(found, wanted)):
                 self.assertEqual(one, other, f"{path}, part {number}")
 
-    def test_each_state_of_a_translation_is_the_state_of_the_readme(self):
-        states = {"README-de.md": ("getestet", "gebaut, nicht getestet", "gebaut, nicht live getestet", "nicht in dieser Version"),
-                  "README-it.md": ("testato", "costruito, non testato", "costruito, non testato dal vivo", "non in questa versione")}
-        wanted = [row[2] for row in rows(read("README.md"))]
-        for path, names in states.items():
-            lines = [line.strip("|").split("|") for line in read(path).splitlines() if line.startswith("|")]
-            found = [cells[2].strip() for cells in lines if len(cells) == 4][2:]
-            self.assertEqual([STATES[names.index(state)] for state in found], wanted, path)
+    def test_the_readme_is_short_and_so_is_each_sentence(self):
+        for path in ("README.md", "README-de.md", "README-it.md"):
+            text = re.sub(r"^```\n.+?\n```$", "", read(path), flags=re.M | re.S)
+            self.assertLess(len(text.split()), 1300, path)
+            for line in text.splitlines()[1:]:
+                line = re.sub(r"`[^`]+`", "CODE", re.sub(r"\]\([^)]+\)", "]", line))
+                for sentence in re.split(r"(?<=[.!?:])\s+", line):
+                    self.assertLessEqual(len(sentence.split()), 25, f"{path}: {sentence}")  # the limit of ASD-STE100
+
+    def test_the_readme_says_what_the_user_must_know_before_the_first_step(self):
+        text = read("README.md")
+        for words in ("sends applications without asking you", "profile.apply.submit off", "company that runs the AI model", "forbid automated reading",
+                      "No application has gone to a real employer yet", "Share the link, never the folder", "not legal advice"):
+            self.assertIn(words, text)
 
     def test_each_readme_starts_with_the_links_to_the_other_two(self):
         names = {"README.md": "English", "README-de.md": "Deutsch", "README-it.md": "Italiano"}

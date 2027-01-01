@@ -2,7 +2,7 @@
 
 This file is for the user. It says what a source is, how you change your sources, and what the state of your region means.
 
-The results of the live tests are not in this file. They are in two sections of `README.md`: "Regions", and "The five sources whose terms forbid automated reading".
+The results of the live tests are not in this file. They are in two sections of `details.md`: "Regions", and "The five sources whose terms forbid automated reading".
 
 ## What a source is
 
@@ -87,7 +87,7 @@ Some job sites can search for a town. Their entry has a second address, `place_a
 Some job sites have no feed and no list that a script can read. The weekly search starts one agent in a browser for each of them: the agents search. The Germany pack has eight such sites: StepStone, Interamt, JOIN, Wellfound, Welcome to the Jungle, Experteer, t3n and academics.de. With XING, which is one of the five large sites, the agents search reads nine sites. The Italy pack has eight such sites: Adecco, Umana, MAW, Hays, HelpLavoro, LavoroTurismo, IDO Regione Lombardia and Regione Lazio. The last two hold the jobs of one region only: switch them off when you look for no job there.
 
 - Each of them is on by default. In the pack file the source has the mark "default", and setup writes the switch into your sources file at the start of the sources step.
-- The status stays as the pack names it. The tables of these sites in the section "Change your sources" of `README.md` name the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read, and for IDO Regione Lombardia no page of the terms was found.
+- The status stays as the pack names it. The tables of these sites in the section "Change your sources" of `details.md` name the status of each, and what was read for it. For one site, Welcome to the Jungle, no page of the terms was read, and for IDO Regione Lombardia no page of the terms was found.
 - The agent reads list pages only, with no login. The page reader then reads the ad page of each job that the agent found, when the robots.txt of the host permits it. Each of these sources has a second status, for the reader type `pages`: it says what the terms say about the pages.
 - Switch one of them off, or on again, with the `switch` command above. The switch is for the agent and its list. A job that is on your board keeps its weekly check.
 - A sources file from a run before gets these sources at the start of the next run of `/setup sources`. A source that you switched yourself stays as you set it.
@@ -121,7 +121,7 @@ python3 scripts/setup_sources.py optional PACK SOURCE READER on
 
 With no reader, two ways by hand work for each of these sites: set a job alert on the site, and add a job by hand. Never give this system your login of a site.
 
-The count of each live test and the quoted terms are in the section "The five sources whose terms forbid automated reading" of `README.md`. The rules of the readers are in `optional/restricted-sources/README.md`.
+The count of each live test and the quoted terms are in the section "The five sources whose terms forbid automated reading" of `details.md`. The rules of the readers are in `optional/restricted-sources/README.md`.
 
 ## Regions
 
@@ -177,7 +177,7 @@ A search tells you each source that gave no ad in the last 3 searches. `/setup s
 
 ## The duty to name a source
 
-Some sources permit the reading and ask for a name or a link. The section "Job sources: the duty to name them" of `README.md` lists these duties. You keep them when you show a job from such a source to another person.
+Some sources permit the reading and ask for a name or a link. The section "Job sources: the duty to name them" of `details.md` lists these duties. You keep them when you show a job from such a source to another person.
 
 ## Language and script
 
