@@ -11,6 +11,7 @@ With this version, the agent fills forms with no browser extension and in Firefo
 ### The install
 
 - `README.md` has a short prompt that you paste into your agent. The agent then clones the repo and runs the setup with you.
+- The README is there in German (`README-de.md`) and in Italian (`README-it.md`) too. The links are in the first line of each.
 
 ### The licence
 

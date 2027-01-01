@@ -46,6 +46,8 @@ rewritten	GEMINI.md
 rewritten	GLOSSARY.md
 new	INSTALL-FOR-AGENTS.md
 new	LICENSE
+new	README-de.md
+new	README-it.md
 new	README.md
 new	THIRD-PARTY.md
 new	docs/daily-use.md

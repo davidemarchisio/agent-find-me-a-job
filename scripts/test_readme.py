@@ -161,5 +161,53 @@ class Readme(unittest.TestCase):
                 self.assertIn(words, part, name)
 
 
+def shape(text):
+    """What a translation keeps, for each part below a heading: the level of the heading, the code, the links, the numbers
+    and the count of the rows, the points and the paragraphs. The words of the text and of the install prompt are free."""
+    parts = []
+    for part in re.split(r"^(?=#+ )", text, flags=re.M)[1:]:  # the line with the links to the languages is before the first
+        blocks = [block for block in re.findall(r"^```\n(.+?)\n```$", part, re.M | re.S) if "INSTALL-FOR-AGENTS.md" not in block]
+        prose = re.sub(r"^```\n.+?\n```$", "", part, flags=re.M | re.S)
+        parts.append((len(part) - len(part.lstrip("#")), blocks, sorted(re.findall(r"`([^`]+)`", prose)),
+                      re.findall(r"\]\(([^)]+)\)", prose), sorted(re.findall(r"https://[^\s,]+", prose)),
+                      sorted(re.findall(r"\d+", prose)), len(re.findall(r"^\|", prose, re.M)),
+                      len(re.findall(r"^(?:- |\d\. )", prose, re.M)), len(re.findall(r"\n\n", prose))))
+    return parts
+
+
+class Languages(unittest.TestCase):
+    def test_each_translation_has_the_parts_the_commands_the_links_and_the_numbers_of_the_readme(self):
+        wanted = shape(read("README.md"))
+        for path in ("README-de.md", "README-it.md"):
+            found = shape(read(path))
+            self.assertEqual(len(found), len(wanted), path)
+            for number, (one, other) in enumerate(zip(found, wanted)):
+                self.assertEqual(one, other, f"{path}, part {number}")
+
+    def test_each_state_of_a_translation_is_the_state_of_the_readme(self):
+        states = {"README-de.md": ("getestet", "gebaut, nicht getestet", "gebaut, nicht live getestet", "nicht in dieser Version"),
+                  "README-it.md": ("testato", "costruito, non testato", "costruito, non testato dal vivo", "non in questa versione")}
+        wanted = [row[2] for row in rows(read("README.md"))]
+        for path, names in states.items():
+            lines = [line.strip("|").split("|") for line in read(path).splitlines() if line.startswith("|")]
+            found = [cells[2].strip() for cells in lines if len(cells) == 4][2:]
+            self.assertEqual([STATES[names.index(state)] for state in found], wanted, path)
+
+    def test_each_readme_starts_with_the_links_to_the_other_two(self):
+        names = {"README.md": "English", "README-de.md": "Deutsch", "README-it.md": "Italiano"}
+        for path in names:
+            line = " | ".join(f"**{name}**" if other == path else f"[{name}]({other})" for other, name in names.items())
+            self.assertEqual(read(path).splitlines()[0], line, path)
+
+    def test_the_install_prompt_of_each_translation_names_the_repo_and_fits_on_a_phone(self):
+        repo = re.search(r"\(https://github\.com/(\S+)\)", read("LICENSE").splitlines()[0]).group(1)
+        for path in ("README-de.md", "README-it.md"):
+            prompt = re.search(r"^```\n(.+?)\n```$", read(path), re.M | re.S).group(1)
+            self.assertIn(repo, prompt.splitlines(), path)
+            self.assertIn("INSTALL-FOR-AGENTS.md", prompt, path)
+            for line in prompt.splitlines():
+                self.assertLessEqual(len(line), 40, line)
+
+
 if __name__ == "__main__":
     unittest.main()

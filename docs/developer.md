@@ -172,7 +172,7 @@ Tests that keep the texts true:
 
 | Test | What it keeps |
 |---|---|
-| `scripts/test_readme.py` | The table of states of `README.md`, the sentences that it must hold |
+| `scripts/test_readme.py` | The table of states of `README.md`, the sentences that it must hold, and that `README-de.md` and `README-it.md` have the same parts, commands, links and numbers |
 | `scripts/test_docs.py` | The docs: each tool, command and skill is named, and each named file is there |
 | `scripts/test_rules.py` | The texts of the commands, the skills and the agents |
 | `scripts/test_fixed_values.py` | No shared file holds a fixed path, a user name, a port, a device ID or a browser name |

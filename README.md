@@ -1,3 +1,5 @@
+**English** | [Deutsch](README-de.md) | [Italiano](README-it.md)
+
 # agent-find-me-a-job
 
 A job search and application system for one person, on the computer of that person. An agent program runs it. It finds job ads, scores them against your profile, writes a CV and a letter for one ad from your facts, fills the form of the employer in a browser of its own, and submits the application. You can switch the submission off: then it stops before the last button. Start with the section "Install".
